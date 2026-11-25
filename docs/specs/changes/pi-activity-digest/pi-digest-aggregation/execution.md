@@ -256,4 +256,4 @@
   - Requirements covered: R-PDG-001 (grouping, empty → no payload), 002 (`delegate_changes_in_period`), 004 (dedup backstop), 005 (all counters + BUT), 006 (`projects_without_delegate` + AND IT MUST), 007.
   - decisions made: effort raised from the medium default to high (business rules).
   - **spawns:** implementer(grok-4.7-high) not reported by host, ended complete; reviewer(claude) not reported by host, ended complete.
-  - **Budget running totals:** tasks 3/5 · LOC 3859 / ≈3,100 (re-estimated) · review rounds 8 / ≈13. Within the re-estimate.
+  - **Budget running totals:** tasks 3/5 · **LOC 3,859 / ≈3,100 (re-estimate EXCEEDED)** · review rounds 8 / ≈13. T-03 came to 1,748 lines against ≈450 estimated (the spec alone is about 1,300 lines of fixtures). **Second budget tripwire: stop and escalate before T-04.**
