@@ -70,7 +70,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 ### T-02 — Repository: queries Q1–Q7, proven on real MySQL
 
-- **Status:** todo · **Size:** L · **Dependencies:** T-01
+- **Status:** [x] done 2026-11-25 (attempt 3 PASS; see execution.md) · **Size:** L · **Dependencies:** T-01
 - **Requirements covered:**
   - R-PDG-001: both scenarios. 3 of 4 projects are active; name, email and nullable `sec_user_id`; inactive excluded (BUT); unknown carnet → empty Q1.
   - R-PDG-002: scenario and its AND IT MUST (bounds).
@@ -123,10 +123,10 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 - **Consumers:** none (new symbols). Reused helpers are read-only imports; nothing they export changes.
 - **Review:** `full`. The highest-risk task: all SQL semantics live here.
 - **Done when:**
-  - [ ] All 14 integration cases are green under `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest`.
-  - [ ] Six mutation reds are quoted.
-  - [ ] `grep -nE "INSERT|UPDATE|DELETE" src/domain/entities/pi-digest/repositories/*.ts` → 0 hits (NFR-PDG-002). Its falsifier: add a dummy `UPDATE` in a comment → 1 hit.
-  - [ ] Build and bare eslint on `M` are green.
+  - [x] All 14 integration cases are green under `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest`.
+  - [x] Six mutation reds are quoted.
+  - [x] `grep -nE "INSERT|UPDATE|DELETE" src/domain/entities/pi-digest/repositories/*.ts` → 0 hits (NFR-PDG-002). Its falsifier: add a dummy `UPDATE` in a comment → 1 hit.
+  - [x] Build and bare eslint on `M` are green.
 - **Skills:** `nestjs-expert`, `tdd`, `systematic-debugging`, `error-handling-patterns`
 
 ---
@@ -290,5 +290,5 @@ No task is `skip-eligible`. T-01 and T-05 are `checklist`; T-02, T-03 and T-04 a
 
 | Date | Item | Status |
 |---|---|---|
-| 2026-11-25 | `PID_MYSQL_PASSWORD` needed for T-02's integration suite (the scratch MySQL credentials). Without it, T-02 is blocked, not passed | open (owner) |
+| 2026-11-25 | `PID_MYSQL_PASSWORD` needed for T-02's integration suite (the scratch MySQL credentials). Without it, T-02 is blocked, not passed | **closed 2026-11-25:** it is the scratch container's root password, committed in `docker-compose.test.yml`; no owner secret is needed. Start the container with `npm run compose:test:up` |
 | 2026-11-25 | P-15 / P-17 (High) may refute the TIP parts of Q4/Q7 → Pivot at T-01 | **closed 2026-11-25:** both refuted; owner decisions DD-12 (TIP time = live KP `created_at`, P-21) and DD-13 (TIP without contract = accepted limit). Q4 and Q6 amended; T-02 fixtures 13–14 added |

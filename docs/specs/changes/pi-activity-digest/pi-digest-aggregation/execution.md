@@ -108,3 +108,109 @@
 - **decisions made:** spec amendment of 2026-11-25 (see Pivot Record: T-01). Skills as the task listed.
 - **spawns:** implementer(grok) ×3 messages (initial, investigation, resume) not reported by host, ended complete; reviewer(claude) not reported by host, ended complete.
 - **Budget running totals:** tasks 1/5 · LOC 347/≈1,500 · review rounds 1/≈8. Within budget.
+
+### T-02 — Repository: queries Q1–Q7, proven on real MySQL
+
+- **Started:** 2026-11-25 · Implementer Grok `grok-4.7-xhigh` (Cursor, dispatch `ctx_abb07b2db985`), effort xhigh (Leader raised it from the medium default: this task holds all the SQL semantics). Skills: `nestjs-expert`, `tdd`, `systematic-debugging`, `error-handling-patterns`.
+- **Environment pre-check (Leader):** Docker is up. The scratch container `research_indicators_server_test_mysql` is **Exited**; the worker starts it with `npm run compose:test:up`. `PID_MYSQL_PASSWORD` = the scratch root password committed in `docker-compose.test.yml`, so the owner does not need to supply a secret (this corrects the risk row in tasks.md §5).
+- **Brief deviation:** the task text is given by pointer to the tasks.md T-02 section (read verbatim at source), not copied, because it runs to about 60 lines.
+- **Attempt 1 — Implementer report:** `STATUS: COMPLETE`.
+  - files: `src/domain/entities/pi-digest/repositories/pi-digest.repository.ts` (607 lines), `test/pi-digest.integration-spec.ts` (1109 lines).
+  - Fixtures 1–14 all pass.
+  - Mutation reds quoted by the Implementer:
+    - (1) F01 `Expected length: 1 / Received length: 2`
+    - (2) F02 `Expected 0 / Received 1`
+    - (4) F04 `Expected 1 / Received 2`
+    - (8) F08 `["Start Delegate","End Delegate"]` vs `["Start Delegate"]`
+    - (12) F12 `["PA","PB"]` vs `["PA"]`
+    - (13) F13 `TIP-1302` vs `TIP-1301`; KP-IN `0` vs `1`; KP-OUT `1` vs `0`
+    - Mutations 3, 5, 6, 7 and 10 were not run.
+  - Grep gate: 0 hits; its falsifier gave 1 hit.
+  - Declared assumptions: the reporting year is passed into `findResultCounters`; the staff tie-break is `created_at, email, sec_user_id` (no numeric id); Q7 is one SELECT with a `kind` column; the family sync flag is `MAX(is_synced_to_prms)`; `COLLATE utf8mb4_unicode_520_ci` was added after MySQL error 1267; each statement names each table once (MySQL error 1137 on TEMPORARY tables).
+  - KZ-017, what the checks cannot reach (declared by the Implementer): Prod volumes, the assembler, the service query count, the reporting-year resolver.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `PID_MYSQL_PASSWORD=scratch_root_pw npm run test:integration -- pi-digest` → `Tests: 14 passed`
+  - `npx jest src/domain/entities/pi-digest --silent` → 4 passed
+  - eslint exit 0; build exit 0; grep `INSERT|UPDATE|DELETE` on the repository → 0
+- **Leader read-only facts (Dev):**
+  - `VERSION()` = 8.0.46 (LATERAL supported).
+  - Join columns are `utf8mb4_0900_ai_ci`, except `pi_delegate_history.project_id` (`utf8mb3_general_ci`).
+  - The scratch default collation is `utf8mb4_unicode_520_ci`.
+  - These go to the Reviewers as a named check: the forced COLLATE and fixture 11's fidelity.
+- **Review mode:** parallel lens reviewers (effort xhigh) — (A) SQL semantics, reliability + risk; (B) test evidence / fixture fidelity.
+- **Attempt 1 — Reviewer verdicts: FAIL (both lenses).**
+  - Lens B (test evidence) FAIL, issue 1: fixture 11 declares non-Dev collations: `utf8mb3_general_ci` on agresso_contracts / alliance_user_staff / result_contracts / results, and `utf8mb4_unicode_520_ci` on the sync tables, against Dev `utf8mb4_0900_ai_ci`. The sync tables already moved to 0900 in migration `1792681023849-convertPrmsSyncTablesCollation.ts`.
+    - Consequence: F11 is inert for A-18/N-1, and the forced `unicode520()` COLLATE was tuned to the fake fixture's MySQL 1267.
+    - Violated: tasks T-02 Tests item 11 + Disqualifier "inert fixture"; KZ-017.
+    - Remediation: real per-column collations; re-run; re-decide the coercion; prove F11 can go red.
+  - Lens A (SQL semantics) FAIL:
+    - Issue 1: the same collation finding, also citing design §10.
+    - Issue 2: Q3 is not distinct per (live result, event type); violates design §5 C-4 and the assembler-rule note. Remediation: GROUP BY with MAX event date, plus a two-approvals fixture.
+  - Lens A deviation verdicts (accepted):
+    - Staff tie-break: `carnet` is the `@PrimaryColumn`, so "lowest staff id" is moot.
+    - `MAX(is_synced_to_prms)` ≡ EXISTS (the column is NOT NULL).
+    - The one-mention-per-table shape keeps the semantics, but materializes derived tables on every call.
+    - The forced COLLATE is correct on Dev but defeats `idx_result_prms_sync_log_code_year`.
+  - ADVISORY (recorded, non-gating):
+    - Performance: run EXPLAIN on Dev before child 3 schedules the batch (`UNIX_TIMESTAMP(col)` plus derived tables means full scans).
+    - **[T-03 forward pointer]** Q6 returns no row for a project with zero live results; the assembler must default `new_in_period` to 0 from Q1, or `projects_without_results` undercounts.
+    - Inherited monitor risk: the Q7 history lookup matches by code + year without platform.
+    - Not-run mutations 3, 5, 6, 7 and 10 are predictions only (K-004).
+    - F02 has no reverse unit (custom_date inside, created_at outside).
+    - F09 has pool=0 on both projects, so the bilateral branch is unproven against an inactive contract.
+    - The harness conforms (TEMPORARY only, no default password, fails rather than skips).
+  - Leader adjudication: both issues are in scope (C-4 is explicit spec text), so this consumes attempt 1. Rework goes to the same worker (memory `close-workers-when-done`), with the FAIL findings verbatim and an Attempt History line.
+  - effort ceiling: held xhigh. The task started at the T2 ceiling. The Reviewer is already on a distinct model (Claude opus versus the Grok implementer), so no further escalation applies.
+- **Attempt 2:** dispatched 2026-11-25 to the same worker.
+- **Attempt 2 — Implementer report:** `STATUS: COMPLETE`.
+  - Real collations are declared on the TEMPORARY tables; the test connection charset is `utf8mb4_0900_ai_ci`; `unicode520()` was removed and Q5 has no COLLATE.
+  - F11 red: switching `external_reference` to 520 → `QueryFailedError: Illegal mix of collations (utf8mb4_unicode_520_ci,IMPLICIT) and (utf8mb4_0900_ai_ci,IMPLICIT) for operation '='`. Reverted.
+  - Q3 now uses GROUP BY + MAX. New F15 red: `Expected length: 1 / Received length: 2`.
+  - The F01 version copy became an OICR (status 10) so the live-id predicate stays discriminating under C-4.
+  - The six original mutation reds were re-observed against the rewritten SQL.
+  - Kept: `poolFundingSql()` adds `ac.agreement_id COLLATE utf8mb4_unicode_520_ci`. Reason given: MySQL 1267 against a fixture `bilateral_project_mapping.agresso_agreement_id` declared as 520 "per migration 1779190000011".
+- **Evidence re-run (Leader inline): VERIFIED.** Integration `Tests: 15 passed`; unit 4 passed; eslint 0; build 0; grep → 0.
+- **Leader fact (Dev, read-only):** `bilateral_project_mapping.agresso_agreement_id` = `utf8mb4_0900_ai_ci` on Dev (not 520). The remaining 1267 is a fixture artifact again. This was sent to both Reviewers to adjudicate; the Prod collation has not been measured.
+- **Attempt 2 review:** both lens Reviewers resumed with their attempt-1 context.
+- **Attempt 2 — Reviewer verdicts: FAIL (both lenses), one issue.**
+  - Attempt-1 issues: both FIXED (real collations, F11 red genuine, Q3 grouped, F15 and the F01 OICR change non-inert). No regression in Q1–Q7.
+  - Issue (both lenses): `poolFundingSql` forks `effectivePoolFundingContributorSql`, with a string-replace COLLATE 520 and a false Dev claim in its comment.
+    - Dev has the column at 0900. The bare helper already runs in 5 production repositories. The 1267 came from the fixture's 520 declaration.
+    - Violated: design §10 integration row; K-004/KZ-014 (unseen red asserted in a comment); tasks T-02 Scope "Reuse effectivePoolFundingContributorSql"; src/CLAUDE.md §5 (one pool predicate).
+    - Remediation: fixture column at 0900; delete the fork; call the helper as-is; re-run.
+  - ADVISORY:
+    - The monitor's 520 cast in `latestPrmsStatusSql` blocks the history index. It is consistent with the monitor; any change belongs to both.
+    - Rename F01's description (readability).
+    - Mutations 3/5/6/7/10 are still predictions only.
+    - The F02 reverse unit and F09 pool=1 are still open.
+    - [T-03] `new_in_period` defaults to 0 from Q1.
+- **Attempt 3 (last):** dispatched to the same worker, with the FAIL text verbatim and an attempt-history line. Effort ceiling held at xhigh. The F01 rename is tagged `[advisory-grade]`.
+- **Attempt 3 — Implementer report:** `STATUS: COMPLETE`.
+  - `poolFundingSql` deleted; Q7 calls `effectivePoolFundingContributorSql('ac')` as-is.
+  - Fixture `bilateral_project_mapping.agresso_agreement_id` is now 0900. No 1267 appeared, so no coercion was added.
+  - F01 renamed ("drops an OICR history that exists only on the version row").
+  - Mutation reds re-observed: (12) `["PA","PB"]` vs `["PA"]`; (13) TIP-1302 vs TIP-1301.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - Integration `Tests: 15 passed`; unit 4; eslint 0; build 0; grep INSERT|UPDATE|DELETE → 0.
+  - `grep COLLATE` → only the monitor cast (`pi-digest.repository.ts:140`).
+- **Attempt 3 review:** both lens Reviewers resumed.
+- **Attempt 3 — Reviewer verdicts: PASS (both lenses).**
+  - Lens B (test evidence): the attempt-2 issue is fixed. Every join's fixture collation matches the Dev facts. No regression in the a2→a3 delta. Harness and Done-when items are met.
+  - Lens A (SQL semantics): the issue is fixed. Only the monitor cast remains. Q1–Q6 are byte-identical to the attempt-2 state it had already cleared.
+  - ADVISORY (recorded, non-gating):
+    - No fixture seeds a `bilateral_project_mapping` row, so the mapping-only branch of the pool predicate never yields a match. The collation is still checked at parse time.
+    - **[T-03 forward pointer]** `new_in_period` defaults to 0 from Q1, otherwise `projects_without_results` undercounts.
+    - Performance: run EXPLAIN on Dev before child 3 schedules the batch.
+    - Mutations 3, 5, 6, 7 and 10 are not observed (predictions only).
+    - F02 has no reverse unit; F09's bilateral branch is asserted only as `[]`.
+- **Final status T-02: PASS** · 2026-11-25 · Implementer attempts: 3 (FAIL, FAIL, PASS).
+  - files changed: `src/domain/entities/pi-digest/repositories/pi-digest.repository.ts`, `test/pi-digest.integration-spec.ts` (1764 lines in total).
+  - **Requirements covered:** R-PDG-001 (SQL half), R-PDG-002, R-PDG-003, R-PDG-004 (incl. the TIP scenario), R-PDG-005 (SQL counters), R-PDG-006, R-PDG-008 (SQL half), NFR-PDG-002.
+  - **Mutation reds quoted (Done when needs six):** (1), (2), (4), (8), (12), (13), plus F11's collation red and F15's GROUP BY red.
+  - **decisions made:**
+    - Parallel lens review (effort xhigh). Effort ceiling held at xhigh on every rework.
+    - Implementer deviations accepted by Reviewer A: the staff tie-break (`carnet` is the primary key), and `MAX(is_synced_to_prms)` ≡ EXISTS.
+    - F01's version copy is an OICR row, so the live-id predicate stays discriminating under C-4.
+  - **issues encountered:** twice the Implementer derived a collation from migration text or the scratch default instead of measuring it on Dev, and shaped production SQL around the resulting fixture error. The Leader's read-only Dev measurement settled it both times. (Kaizen candidate: a brief that asks for "real collations" must carry the measured values, not the instruction alone.)
+  - **spawns:** implementer(grok-4.7-xhigh) ×3 messages, not reported by host, ended complete; reviewer(claude, SQL lens) ×3 and reviewer(claude, test lens) ×3, not reported by host, ended fail, fail, pass.
+  - **Budget running totals:** tasks 2/5 · **LOC 2111 / ≈1,500 (EXCEEDED)** · review rounds 7 (T-01 1 + T-02 3 rounds × 2 lenses = 6 verdicts) / ≈8. **Budget tripwire fired; stop and escalate before T-03.**
