@@ -32,7 +32,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 ### T-01 — Settle open premises and create the module's contracts
 
-- **Status:** todo · **Size:** M · **Dependencies:** none
+- **Status:** [~] pivot (pivot resolved 2026-11-25, owner approved; resumes at step 2 — see execution.md Pivot Record: T-01) · **Size:** M · **Dependencies:** none
 - **Requirements covered:** R-PDG-009 (both scenarios); R-PDG-010 (contract shape only); the payload shape of R-PDG-001…007 (types, no logic)
 - **Design refs:** §2.1 (`period/`, `dto/`, `enum/`), §4, §14 P-11, P-15, P-16, P-17, P-18, P-19
 - **Scope:**
@@ -43,6 +43,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
      - P-17: where TIP `results.created_at` comes from.
      - P-18: active contracts whose `projectLeadId` matches no staff carnet (count).
      - P-19: distribution of `agresso_contracts.created_at` by day.
+     - *Done 2026-11-25 (attempt 1 + pivot follow-up); evidence in `execution.md` → Pivot Record: T-01. On resume, start at step 2.*
      - Record each as a citation as run in `execution.md`, and update the design §14 row (citation, verified-at). A refuted **High** premise (P-15, P-17) **stops the task and goes to the Pivot Protocol**; it is never a quiet design edit.
   2. `M/period/pi-digest-period.ts`: `defaultPeriod('weekly'|'biweekly', now)` → `{ start, end }` with half-open semantics, and `validatePeriod(start?, end?)`, which rejects only one bound given, an invalid date, or `start ≥ end`.
   3. `M/dto/pi-digest-payload.dto.ts`: the Swagger-annotated payload classes (design §4 = proposal §4 shape, event names `approved · synced_to_prms · completed_in_tip · oicr_approved`).
@@ -79,7 +80,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
   - R-PDG-006: scenario and its AND IT MUST (SUBMITTED before start is still listed).
   - R-PDG-008: the SQL half (scope parameter, no per-PI query).
   - NFR-PDG-002: read-only.
-- **Design refs:** §5 C-1…C-6, Q1–Q7; DD-1, 3, 5, 6, 7, 8, 10; §2.2 reuse rows; §10 integration row
+- **Design refs:** §5 C-1…C-6, Q1–Q7; DD-1, 3, 5, 6, 7, 8, 10, 12, 13; §2.2 reuse rows; §10 integration row
 - **Scope:**
   - `M/repositories/pi-digest.repository.ts`: one method per query (`findPortfolio`, `findDelegateHistory`, `findStatusEvents`, `findTipCompletions`, `findPrmsAccepted`, `findResultCounters`, `findPending`). Each takes `(scope, period)`; `findPending` takes `scope` only.
   - Parameterized SQL only. Reuse `effectivePoolFundingContributorSql` and `prmsExternalReferenceSql`. Copy the monitor's PRMS-status shape (`pooled-funding-monitor.repository.ts:340-344,385-395`). Period through `UNIX_TIMESTAMP(...)` with epoch parameters.
@@ -97,6 +98,8 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
   10. `SUBMITTED` created before `start` → still pending.
   11. `pi_delegate_history` ↔ `agresso_contracts` join, and `result_prms_sync_log` ↔ `prmsExternalReferenceSql` join, under the real column collations (A-18, N-1).
   12. Two PIs in one fixture with different data → scope `pi` returns only one; scope `all` returns both.
+  13. TIP result whose live `result_knowledge_products.created_at` is inside the period while `results.created_at` is two years earlier → one `completed_in_tip` event dated by the KP stamp, and it counts in `new_in_period`. A second TIP result with the reverse (KP stamp outside, `results.created_at` inside) → no event, not counted (DD-12, pivot T-01).
+  14. TIP result with no primary contract → absent from Q4, Q6 and Q7 (DD-13).
 - **Falsifier:** each fixture names its mutation:
   - (1) drop the `sh.result_id = live id` predicate → 2 events.
   - (2) use `created_at` instead of the COALESCE → 1 event.
@@ -108,9 +111,10 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
   - (8) use `<=` for `end` → included.
   - (10) filter pending by period → absent.
   - (12) drop the scope predicate → 2 PIs.
+  - (13) date Q4 / TIP Q6 by `results.created_at` → the inside-KP result is missing and the reverse one appears.
 
-  The executor applies at least mutations (1), (2), (4), (8) and (12) to the shipped SQL and quotes each red.
-- **Red run:** `predicted — greenfield artifact (observed in T-02)`. The reds for mutations 1, 2, 4, 8 and 12 are quoted verbatim in `execution.md`.
+  The executor applies at least mutations (1), (2), (4), (8), (12) and (13) to the shipped SQL and quotes each red.
+- **Red run:** `predicted — greenfield artifact (observed in T-02)`. The reds for mutations 1, 2, 4, 8, 12 and 13 are quoted verbatim in `execution.md`.
 - **Disqualifier:**
   - A fixture where the mutation leaves the reading unchanged (inert fixture).
   - A unit test over a mocked `dataSource.query` offered as SQL evidence (KZ-001).
@@ -119,8 +123,8 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 - **Consumers:** none (new symbols). Reused helpers are read-only imports; nothing they export changes.
 - **Review:** `full`. The highest-risk task: all SQL semantics live here.
 - **Done when:**
-  - [ ] All 12 integration cases are green under `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest`.
-  - [ ] Five mutation reds are quoted.
+  - [ ] All 14 integration cases are green under `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest`.
+  - [ ] Six mutation reds are quoted.
   - [ ] `grep -nE "INSERT|UPDATE|DELETE" src/domain/entities/pi-digest/repositories/*.ts` → 0 hits (NFR-PDG-002). Its falsifier: add a dummy `UPDATE` in a comment → 1 hit.
   - [ ] Build and bare eslint on `M` are green.
 - **Skills:** `nestjs-expert`, `tdd`, `systematic-debugging`, `error-handling-patterns`
@@ -259,6 +263,8 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 | R-PDG-004 | Approved / synced events per project | T-02 fixtures 1, 7 |
 | R-PDG-004 | AND IT MUST: once per event type despite versions | T-02 fixture 1, T-03 dedup |
 | R-PDG-004 | BUT: other projects' results excluded | T-02 fixture 12 |
+| R-PDG-004 | Scenario: TIP completion dated by arrival in STAR (+ BUT: TIP arrival outside period not listed) | T-02 fixture 13 |
+| R-PDG-005 | `new_results_in_period` TIP half dated by arrival in STAR | T-02 fixture 13 |
 | R-PDG-005 | Counts ignore version rows | T-02 fixtures 1, 5, 7 |
 | R-PDG-005 | Inactive-in-period project in counts only (BUT) | T-03 |
 | R-PDG-005 | Status set for `results_submitted_reporting_year` | T-02 (Q6) |
@@ -285,4 +291,4 @@ No task is `skip-eligible`. T-01 and T-05 are `checklist`; T-02, T-03 and T-04 a
 | Date | Item | Status |
 |---|---|---|
 | 2026-11-25 | `PID_MYSQL_PASSWORD` needed for T-02's integration suite (the scratch MySQL credentials). Without it, T-02 is blocked, not passed | open (owner) |
-| 2026-11-25 | P-15 / P-17 (High) may refute the TIP parts of Q4/Q7 → Pivot at T-01 | open |
+| 2026-11-25 | P-15 / P-17 (High) may refute the TIP parts of Q4/Q7 → Pivot at T-01 | **closed 2026-11-25:** both refuted; owner decisions DD-12 (TIP time = live KP `created_at`, P-21) and DD-13 (TIP without contract = accepted limit). Q4 and Q6 amended; T-02 fixtures 13–14 added |

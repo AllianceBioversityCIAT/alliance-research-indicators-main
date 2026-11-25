@@ -54,6 +54,7 @@ Per-event delegate emails were rejected (PARI-261: PRMS fatigue). The epic repla
 | Active project | `agresso_contracts.is_active = TRUE` (same rule as My Projects) |
 | Period | `[start, end)`: start inclusive, end exclusive, UTC |
 | Event date | `COALESCE(custom_date, created_at)` of the history row, the same date Results Center shows (owner, 2026-11-25, judgment J-2) |
+| TIP arrival date | `result_knowledge_products.created_at` of the result's **live** row: the moment STAR first stored the TIP result. TIP results arrive already in `COMPLETED_IN_TIP`, so this is also the `completed_in_tip` event date. `results.created_at` is **not** used for TIP: it holds the TIP-side creation date and is overwritten on every sync (owner, 2026-11-25, T-01 pivot, design P-17/P-21) |
 | Live result | Result row with `is_snapshot = 0` and `is_active = 1` |
 | Project of a result | The result's **primary** active contract (`result_contracts.is_primary = TRUE`) |
 | Pending approval | Live result in status `SUBMITTED (2)`; the PI and the delegates can both approve it |
@@ -121,13 +122,18 @@ The system SHALL list, per project, the result events that happened in the perio
 - AND IT MUST count each result once per event type in the period, even if it has version rows
 - BUT it must NOT include events of results whose primary contract is not one of the PI's projects
 
+#### Scenario: TIP completion dated by arrival in STAR
+- GIVEN TIP result T on project A whose live knowledge-product row was created in the period, and whose `results.created_at` (the TIP-side date) is two years earlier
+- THEN `result_events` holds `T completed_in_tip` under project A, dated with the TIP arrival date
+- BUT it must NOT list a TIP result whose TIP arrival date is outside the period, whatever its `results.created_at`
+
 ### R-PDG-005 — Portfolio statistics
 
 The system SHALL compute:
 - `projects_covered`: the number of active projects
 - `projects_with_activity`
 - `projects_without_results`: projects with **no new result created in the period**, as a list
-- `new_results_in_period`
+- `new_results_in_period`: live results created in the period, dated by `results.created_at` for STAR and by the TIP arrival date for TIP
 - `results_synced_to_prms_in_period`
 - `delegate_changes_in_period`
 - `delegates_per_project`: current active delegates per project
@@ -258,7 +264,10 @@ None. No CLARISA, Agresso, TIP, broker, socket or client change.
 | R-1 | A PI reassignment on an existing contract is invisible (no history) | Accepted. Child 3 may add a snapshot table if the owner asks |
 | R-2 | `submission_history` is written only by the STAR status workflow (`result-status-workflow.service.ts:288,426`); TIP sets `COMPLETED_IN_TIP` directly (`tip-integration.service.ts:318`) and PRMS acceptance lives in `result_prms_sync_log` | Design sources each event type from where it is actually written (design §5) |
 | R-3 | Batch volume on Prod | Measured on Dev (NFR-PDG-001) before child 3 schedules it |
-| A-1 | Agresso-based PI chain is the same for every project type (STAR, TIP, bilateral) | `UNVERIFIED`, settled in the design premise ledger |
+| A-1 | Agresso-based PI chain is the same for every project type (STAR, TIP, bilateral) | **Refuted** at T-01 (design P-18): 1148 of 3368 active contracts carry a `projectLeadId` with no staff row. Those projects reach no PI digest. Accepted as a source-data limit, see R-5 |
+| R-4 | 6725 of 8577 live TIP results (Dev, 2026-11-25) have no primary contract: the TIP mapper skips agreements unknown to Agresso (`tip-projects.mapper.ts:74-87`). Those results belong to no STAR project and reach no PI digest | **Accepted as a known limit** (owner, 2026-11-25, T-01 pivot, design P-15) |
+| R-5 | A project whose PI carnet has no `alliance_user_staff` row has no name or email, so it produces no payload | Accepted (design P-18). Fixing the staff source is outside this spec |
+| R-6 | Three past TIP bulk loads (2026-02-11, 2026-08-09, 2026-08-20) put most TIP arrival dates on three days. A period that covers one of them reports the load as arrivals | Accepted (owner, 2026-11-25). All three dates are in the past; a future bulk reload would repeat the effect |
 
 ## 11. Open questions
 
