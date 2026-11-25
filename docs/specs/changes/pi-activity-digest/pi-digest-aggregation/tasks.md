@@ -32,7 +32,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 ### T-01 — Settle open premises and create the module's contracts
 
-- **Status:** [~] pivot (pivot resolved 2026-11-25, owner approved; resumes at step 2 — see execution.md Pivot Record: T-01) · **Size:** M · **Dependencies:** none
+- **Status:** [x] done 2026-11-25 (after an owner-approved pivot, see execution.md Pivot Record: T-01) · **Size:** M · **Dependencies:** none
 - **Requirements covered:** R-PDG-009 (both scenarios); R-PDG-010 (contract shape only); the payload shape of R-PDG-001…007 (types, no logic)
 - **Design refs:** §2.1 (`period/`, `dto/`, `enum/`), §4, §14 P-11, P-15, P-16, P-17, P-18, P-19
 - **Scope:**
@@ -59,11 +59,11 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 - **Consumers:** none (new symbols).
 - **Review:** `checklist`. Mostly contracts and premise evidence; the logic is a 10-line pure helper.
 - **Done when:**
-  - [ ] Six premise rows in design §14 carry a citation as run or a refutation. Any refuted High premise has been escalated, not edited around.
-  - [ ] Both falsifier reds are observed and quoted in `execution.md`.
-  - [ ] `npx jest src/domain/entities/pi-digest --silent` is green.
-  - [ ] `npm run build` is green. Its falsifier: assign a string to a `number` payload field → build red.
-  - [ ] `npx eslint src/domain/entities/pi-digest` is clean. This is a bare eslint run, not `npm run lint` (K-001).
+  - [x] Six premise rows in design §14 carry a citation as run or a refutation. Any refuted High premise has been escalated, not edited around.
+  - [x] Both falsifier reds are observed and quoted in `execution.md`.
+  - [x] `npx jest src/domain/entities/pi-digest --silent` is green.
+  - [x] `npm run build` is green. Its falsifier: assign a string to a `number` payload field → build red.
+  - [x] `npx eslint src/domain/entities/pi-digest` is clean. This is a bare eslint run, not `npm run lint` (K-001).
 - **Skills:** `nestjs-expert`, `tdd`, `systematic-debugging` (premise settlement)
 
 ---

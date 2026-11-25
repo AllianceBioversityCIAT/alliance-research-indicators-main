@@ -79,3 +79,32 @@
   - Risk row closed.
 - **Correction closure:** forward grep for `created_at` / `completed_in_tip` / `new_in_period` / `Q4` / `P-15` / `P-17` / `P-18` over requirements, design, tasks, proposal and family. `proposal.md` is pre-spec history and was left unchanged; `family.md` had no hit. Backward: the `git diff` of the three documents was read, and every removed line is an intended replacement.
 - **Execute-time spec edit carry:** the T-01 Reviewer brief, and the next task's brief, list conformance to design §5 Q4/Q6, DD-12, DD-13 and requirements R-PDG-004/005 as amended 2026-11-25.
+
+### T-01 — resume after pivot (steps 2–5) — final
+
+- **Final status:** PASS · **Date:** 2026-11-25 · **Implementer attempts:** 1 (pivot follow-ups are not attempts)
+- **Resume spawn:** same Grok worker (dispatch `ctx_1bb2c08942de`, follow-up of `ctx_66985e5cf0f7`), effort medium.
+  - files changed (all new): `src/domain/entities/pi-digest/period/pi-digest-period.ts`, `period/pi-digest-period.spec.ts`, `dto/pi-digest-payload.dto.ts`, `dto/pi-digest-preview.query.dto.ts`, `enum/pi-digest-event.enum.ts` (347 lines)
+  - Falsifier reds (observed by the Implementer, quoted verbatim, then reverted):
+    - weekly offset 6 → `Expected: "2026-11-18T10:00:00.000Z" Received: "2026-11-19T10:00:00.000Z"` (`pi-digest-period.spec.ts:8`)
+    - `validatePeriod` with `>` → `expect(received).toThrow() — Received function did not throw` (start==end case, `:37`)
+    - build: `projects_covered: number = 'not-a-number'` → `pi-digest-payload.dto.ts:138:3 - error TS2322: Type 'string' is not assignable to type 'number'.`
+  - Implementer verification: jest 1 suite / 4 tests passed; eslint exit 0; build exit 0.
+  - **Evidence re-run (Leader inline, non-author): VERIFIED.**
+    - `npx jest src/domain/entities/pi-digest --silent` → `Test Suites: 1 passed · Tests: 4 passed`
+    - `npx eslint src/domain/entities/pi-digest` → exit 0
+    - `npm run build` → exit 0
+  - Not Done / Assumptions (verbatim, assumptions only, no owed item): "validatePeriod lanza Error. El 400 HTTP queda para el endpoint, que este task no incluye. Una cadena vacía cuenta como límite ausente. El now del spec es new Date('2026-11-25T10:00:00Z'), no new Date()."
+  - **Reviewer (Claude `akili-reviewer`, opus, lens checklist): PASS.** Every payload field matches proposal §4 / design §4. The enum is exact. The `at` description conforms to the amended glossary "TIP arrival date" and DD-12. Half-open and validation semantics are correct. Issues: none.
+  - ADVISORY (recorded, non-gating):
+    - **[T-04]** The query DTO validates nothing without a per-controller `ValidationPipe`; `main.ts` has no global pipe. Cover it with a 400 test for a missing `carnet`.
+    - **[T-04]** Empty-string bounds: `validatePeriod` treats `''` as absent, while `@IsISO8601` would 400 on it. Pick one behavior and test it.
+    - **[T-04]** `@IsISO8601` accepts offset-less date-times, which `new Date()` reads as local time, but the period is defined in UTC. Use strict + offset, or document that callers send UTC.
+    - `defaultPeriod` returns the caller's `now` object as `end` (aliasing). Not reachable today.
+    - The enum's `@ApiProperty` has no `enumName`.
+    - Test gap: a valid start with an invalid end is not covered.
+  - **Forward pointers → T-04 brief:** the three [T-04] advisories above. They sit inside T-04's existing scope (R-PDG-010's 400 cases), so this is no new scope.
+- **Requirements covered:** R-PDG-009 (both scenarios); R-PDG-010 contract shape; the payload shape of R-PDG-001…007.
+- **decisions made:** spec amendment of 2026-11-25 (see Pivot Record: T-01). Skills as the task listed.
+- **spawns:** implementer(grok) ×3 messages (initial, investigation, resume) not reported by host, ended complete; reviewer(claude) not reported by host, ended complete.
+- **Budget running totals:** tasks 1/5 · LOC 347/≈1,500 · review rounds 1/≈8. Within budget.
