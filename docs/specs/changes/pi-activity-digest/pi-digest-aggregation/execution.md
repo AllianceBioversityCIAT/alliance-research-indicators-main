@@ -265,3 +265,54 @@
 - **Owner decision (AskUserQuestion):** *Continue, re-estimated* at the same quality.
 - **Execute-time spec edits:** design §15 → ≈4,900 LOC and ≈15 rounds; the tasks.md header likewise.
 - Not logged as `auto-approved`.
+
+### T-04 — Service, endpoint and module registration
+
+- **Started:** 2026-11-25 · Implementer Grok `grok-4.7-high` (Cursor, fresh worker, dispatch `ctx_04b3c8cca62c`), effort high. Skills: `nestjs-expert`, `api-design-principles`, `error-handling-patterns`, `tdd`.
+- **Forward pointers carried into the brief (copied, from the T-01 Reviewer):** a per-controller ValidationPipe plus a 400 test for a missing carnet; one behavior for empty-string bounds, with a test; offset-less ISO / UTC (reject preferred). All three sit inside R-PDG-010 400 scope, so they add no new scope.
+- **Brief deviation:** the task text is given by pointer to the tasks.md T-04 section (read verbatim at source).
+- **Attempt 1 — Implementer report:** `STATUS: COMPLETE`.
+  - Consumer grep before the edits (18 hits):
+    - `test/pooled-funding-monitor.e2e-spec.ts:22,780,781`
+    - `entities.module.spec.ts`: membership of 3 modules and the boot order; it does not pin the full list, so it was not updated
+    - `impersonation.routes.spec.ts:7,60`
+  - files: service, controller and module, each with a spec; `test/pi-digest.e2e-spec.ts`; `entities.module.ts` and `main.routes.ts` (one import each); `dto/pi-digest-preview.query.dto.ts` (forward pointer 3).
+  - Reds quoted (reverted):
+    - registration removed → e2e `Expected: 200 / Received: 404` (`Cannot GET /api/pi-digest/preview?carnet=C12345`)
+    - `@Roles` removed → `Expected: 403 / Received: 200`
+    - ValidationPipe removed → `Expected: 400 / Received: 200`
+    - per-PI loop → `Expected number of calls: 7 / Received: 351`
+    - CurrentUserUtil read → `Rejected to value: [Error: CurrentUserUtil accessed without a request]`
+  - Forward pointers:
+    - (1) the pipe sits on the handler, with a 400 test for a missing carnet;
+    - (2) `?start=&end=` → 400 via the pipe;
+    - (3) offset-less date-times are rejected (`@IsISO8601({strict:true})` + `@Matches(Z|±hh:mm)`).
+  - KZ-017: the controller spec uses `/api/preview` (no RouterModule); only the e2e proves the mounted path. Swagger is asserted from source. The e2e spies on the repository, so it does not exercise the SQL.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - Unit (pi-digest + entities.module.spec + routes + impersonation.routes.spec) → 7 suites, 40 passed.
+  - `npm run test:e2e -- pi-digest` → 4 passed.
+  - eslint 0; build 0.
+- **Review:** single conformance Reviewer, lens checklist with the security lens weighted (override f, auth surface).
+- **Reviewer (Claude `akili-reviewer`, opus, security lens weighted): PASS.**
+  - Covers R-PDG-010 (all scenarios), R-PDG-008, R-PDG-001 (404), NFR-PDG-001 (query count), NFR-PDG-003. P-14 is closed: the e2e boots the real AppModule.
+  - 403 comes from RolesGuard and 401 earlier from JwtMiddleware. The guard runs before the pipe, so validation details are not leaked.
+  - The route is unversioned, and `/api/v1` → 404 is asserted.
+  - All three forward pointers are honored. Issues: none.
+  - ADVISORY (recorded, non-gating):
+    - `forbidNonWhitelisted` sends extra params (`_=1`) to 400. That is acceptable for an admin endpoint.
+    - A whitespace-only carnet passes `@IsNotEmpty` and ends in a 404; harmless.
+    - `Promise.all` takes up to 7 pool connections per call. **[T-05 / child 3 note]** keep this in mind when scheduling.
+    - The `@ApiQuery` descriptions duplicate the DTO metadata.
+    - Bookkeeping: the reds and the consumer grep must be quoted in execution.md. They already are, in the attempt-1 entry above, which was written after the diff was taken.
+- **Final status T-04: PASS** · 2026-11-25 · 1 attempt.
+  - files: service, controller, module, specs, e2e, `entities.module.ts` and `main.routes.ts` registration, preview query DTO (701 lines).
+  - Requirements covered: R-PDG-001 (404), R-PDG-008, R-PDG-010, NFR-PDG-001 (query-count half), NFR-PDG-003.
+  - **spawns:** implementer(grok-4.7-high) not reported by host, ended complete; reviewer(claude) not reported by host, ended complete.
+  - **Budget running totals:** tasks 4/5 · LOC 4560 / ≈4,900 · review rounds 9 / ≈15.
+
+## Constitution Impact: T-04
+
+- **Module created:** `server/researchindicators/src/domain/entities/pi-digest/` (new public endpoint `GET /api/pi-digest/preview`, SYSTEM_ADMIN).
+- **Child guide:** none needed. The module follows the existing entity-module conventions in `server/researchindicators/src/CLAUDE.md`. A one-line index mention can be added at archive.
+- **Parent `## Module Guides`:** no change (there is no new package).
+- **CodeGraph re-index:** pending (`/akili-archive`).

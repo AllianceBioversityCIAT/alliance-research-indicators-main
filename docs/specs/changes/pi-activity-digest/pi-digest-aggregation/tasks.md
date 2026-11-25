@@ -168,7 +168,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 ### T-04 — Service, endpoint and module registration
 
-- **Status:** todo · **Size:** M · **Dependencies:** T-02, T-03
+- **Status:** [x] done 2026-11-25 (PASS first attempt; see execution.md) · **Size:** M · **Dependencies:** T-02, T-03
 - **Requirements covered:**
   - R-PDG-008: scenario. Same query count for 1 vs N PIs; no current-user access (BUT); one payload per PI.
   - R-PDG-010: all scenarios — admin 200 with envelope and description; non-admin 403; 400 for bad dates; 404 for a carnet that is not a PI; the AND IT MUST on Swagger decorators; the BUT on no email and no writes.
@@ -209,10 +209,10 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
   - `entities.module.spec.ts` exists (seen at design time) and may pin the module list.
 - **Review:** `full`. Auth surface and registration.
 - **Done when:**
-  - [ ] Unit and e2e suites are green: `npx jest src/domain/entities/pi-digest --silent`, then `npm run test:e2e -- pi-digest`.
-  - [ ] The registration and roles reds are quoted.
-  - [ ] Build and bare eslint are green.
-  - [ ] The consumer grep result is quoted.
+  - [x] Unit and e2e suites are green: `npx jest src/domain/entities/pi-digest --silent`, then `npm run test:e2e -- pi-digest`.
+  - [x] The registration and roles reds are quoted.
+  - [x] Build and bare eslint are green.
+  - [x] The consumer grep result is quoted.
 - **Skills:** `nestjs-expert`, `api-design-principles`, `error-handling-patterns`, `tdd`
 
 ---
