@@ -224,3 +224,36 @@
   - design §15 LOC → ≈3,100 and review rounds → ≈13, annotated beside the originals;
   - the tasks.md header budget line likewise.
 - Not logged as `auto-approved`.
+
+### T-03 — Assembler: rows → payloads (pure)
+
+- **Started:** 2026-11-25 · Implementer Grok `grok-4.7-high` (Cursor, fresh worker, dispatch `ctx_4567633fffc4`), effort high. Skills: `tdd`, `nestjs-expert`.
+- **Forward pointer carried into the brief (copied):** Q6 returns no row for a project with zero live results, so the assembler defaults the counters to 0 from Q1. A fixture unit plus its red are required.
+- **Brief deviation:** the task text is given by pointer to the tasks.md T-03 section (read verbatim at source).
+- **Attempt 1 — Implementer report:** `STATUS: COMPLETE`.
+  - files: `assembler/pi-digest.assembler.ts`, `assembler/pi-digest.assembler.spec.ts`. 9 units.
+  - Reds quoted, then reverted:
+    - (1) zero-delegate clause removed → `Expected: false / Received: true` (`expect(foundNia.no_activity).toBe(false)`, `:523`)
+    - (2) inactive projects in pending → `projects_without_delegate` received `[{A11-QUIET}]` vs `[]` (`:342`)
+    - (3) dedup removed → second `approved` STAR-1401 event present (`:831`)
+    - (4) `?? 0` default removed → C17-MISS missing from `projects_without_results` (`:1162`)
+  - Assumptions: empty Q1 → `[]` (the 404 belongs to T-04); null title/indicator/at → `''`; Q6 is not an activity signal; the first row per carnet fixes identity; `projects_without_results` = every Q1 project with `new_in_period` 0.
+  - KZ-017: these checks cannot see the SQL, the 404, or `test/`.
+- **Evidence re-run (Leader inline): VERIFIED.** `npx jest src/domain/entities/pi-digest --silent` → 2 suites, 13 passed; eslint 0; build 0.
+- **Review:** single conformance Reviewer, lens checklist (effort high).
+- **Reviewer (Claude `akili-reviewer`, opus): PASS.**
+  - Every rule checked against design §5, DD-8, DD-11, DD-12, DD-13 and R-PDG-001, 002, 004, 005, 006, 007.
+  - The forward pointer is honored: `?? 0`, the C17 fixture and its red.
+  - Fixtures are discriminating and assert content. Issues: none.
+  - ADVISORY (recorded, non-gating):
+    - null `at` → `''` is not ISO 8601. It is unreachable today, because Q2–Q5 filter `at` into the period. If it ever becomes reachable, drop the row or throw.
+    - The `projectIsActive` filters on update rows are redundant by construction. Only `projects_without_delegate` and `new_projects` carry the BUT; a comment would protect that.
+    - PI identity depends on input order, which is safe because Q1 is deterministic.
+    - `result_events` is in first-seen order, not chronological. **[T-04/child 2 note]** sort it there if a rendering order is needed.
+    - O(projects × rows), which is negligible.
+- **Final status T-03: PASS** · 2026-11-25 · 1 attempt.
+  - files: assembler + spec (1748 lines).
+  - Requirements covered: R-PDG-001 (grouping, empty → no payload), 002 (`delegate_changes_in_period`), 004 (dedup backstop), 005 (all counters + BUT), 006 (`projects_without_delegate` + AND IT MUST), 007.
+  - decisions made: effort raised from the medium default to high (business rules).
+  - **spawns:** implementer(grok-4.7-high) not reported by host, ended complete; reviewer(claude) not reported by host, ended complete.
+  - **Budget running totals:** tasks 3/5 · LOC 3859 / ≈3,100 (re-estimated) · review rounds 8 / ≈13. Within the re-estimate.

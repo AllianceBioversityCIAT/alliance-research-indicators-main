@@ -133,7 +133,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 ### T-03 — Assembler: rows → payloads (pure)
 
-- **Status:** todo · **Size:** M · **Dependencies:** T-01 (types). Runs after T-02 (same package).
+- **Status:** [x] done 2026-11-25 (PASS first attempt; see execution.md) · **Size:** M · **Dependencies:** T-01 (types). Runs after T-02 (same package).
 - **Requirements covered:**
   - R-PDG-001: carnet grouping; an empty portfolio gives no payload.
   - R-PDG-002: `delegate_changes_in_period`.
@@ -159,9 +159,9 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 - **Consumers:** none.
 - **Review:** `full`. Business rules that decide what a PI is told.
 - **Done when:**
-  - [ ] `npx jest src/domain/entities/pi-digest/assembler --silent` is green.
-  - [ ] Three reds are quoted.
-  - [ ] Build and bare eslint are green.
+  - [x] `npx jest src/domain/entities/pi-digest/assembler --silent` is green.
+  - [x] Three reds are quoted.
+  - [x] Build and bare eslint are green.
 - **Skills:** `tdd`, `nestjs-expert`
 
 ---
