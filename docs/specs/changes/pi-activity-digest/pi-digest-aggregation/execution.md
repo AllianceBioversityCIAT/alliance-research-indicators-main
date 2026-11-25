@@ -214,3 +214,13 @@
   - **issues encountered:** twice the Implementer derived a collation from migration text or the scratch default instead of measuring it on Dev, and shaped production SQL around the resulting fixture error. The Leader's read-only Dev measurement settled it both times. (Kaizen candidate: a brief that asks for "real collations" must carry the measured values, not the instruction alone.)
   - **spawns:** implementer(grok-4.7-xhigh) ×3 messages, not reported by host, ended complete; reviewer(claude, SQL lens) ×3 and reviewer(claude, test lens) ×3, not reported by host, ended fail, fail, pass.
   - **Budget running totals:** tasks 2/5 · **LOC 2111 / ≈1,500 (EXCEEDED)** · review rounds 7 (T-01 1 + T-02 3 rounds × 2 lenses = 6 verdicts) / ≈8. **Budget tripwire fired; stop and escalate before T-03.**
+
+## Budget Tripwire: after T-02 (2026-11-25)
+
+- **Actual:** 2,111 LOC at 2 of 5 tasks, against ≈1,500 for the whole spec; 7 review rounds of ≈8.
+- **Cause:** the T-02 integration suite (1,109 lines, 15 cases with full TEMPORARY-table fixtures, as the task requires), plus 3 attempts × 2 parallel lenses.
+- **Owner decision (AskUserQuestion):** *Continue, re-estimated.*
+- **Execute-time spec edits:**
+  - design §15 LOC → ≈3,100 and review rounds → ≈13, annotated beside the originals;
+  - the tasks.md header budget line likewise.
+- Not logged as `auto-approved`.
