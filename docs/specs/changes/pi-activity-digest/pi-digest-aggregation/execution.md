@@ -257,3 +257,11 @@
   - decisions made: effort raised from the medium default to high (business rules).
   - **spawns:** implementer(grok-4.7-high) not reported by host, ended complete; reviewer(claude) not reported by host, ended complete.
   - **Budget running totals:** tasks 3/5 · **LOC 3,859 / ≈3,100 (re-estimate EXCEEDED)** · review rounds 8 / ≈13. T-03 came to 1,748 lines against ≈450 estimated (the spec alone is about 1,300 lines of fixtures). **Second budget tripwire: stop and escalate before T-04.**
+
+## Budget Tripwire: after T-03 (2026-11-25)
+
+- **Actual:** 3,859 LOC at 3 of 5 tasks, against the ≈3,100 re-estimate; 8 review rounds of ≈13.
+- **Cause:** T-03 came to 1,748 lines against ≈450 estimated (376 production + 1,372 test). The spec's KZ-004 fixture rule (two PIs, three or more discriminating projects per case) drives the test size; production code is about 1,000 lines in total.
+- **Owner decision (AskUserQuestion):** *Continue, re-estimated* at the same quality.
+- **Execute-time spec edits:** design §15 → ≈4,900 LOC and ≈15 rounds; the tasks.md header likewise.
+- Not logged as `auto-approved`.

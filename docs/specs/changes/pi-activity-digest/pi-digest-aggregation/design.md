@@ -232,8 +232,8 @@ No migration and no flag. Merging exposes only an admin read endpoint. Backout =
 | Measure | Estimate |
 |---|---|
 | Tasks | 5 |
-| LOC | ≈ 1,500 (≈ 600 production, ≈ 900 tests including the integration fixtures) · *revised after judgment round 1: +9 fixtures, +6 premises to settle* · **re-estimated 2026-11-25 (tripwire after T-02: 2,111 actual at 2/5 tasks, owner-approved): ≈ 3,100** |
-| Review rounds | ≈ 8 (1 per task + 3 for the SQL task) · **re-estimated 2026-11-25 (budget tripwire after T-02, owner-approved): ≈ 13** (T-02 used 6: 3 rounds × 2 parallel lenses) |
+| LOC | ≈ 1,500 (≈ 600 production, ≈ 900 tests including the integration fixtures) · *revised after judgment round 1: +9 fixtures, +6 premises to settle* · **re-estimated 2026-11-25 (tripwire after T-02: 2,111 actual at 2/5 tasks, owner-approved): ≈ 3,100** · **re-estimated again 2026-11-25 (tripwire after T-03: 3,859 actual at 3/5 tasks; test fixtures, not production code, drive the overrun — ≈1,000 production lines so far; owner-approved): ≈ 4,900** |
+| Review rounds | ≈ 8 (1 per task + 3 for the SQL task) · **re-estimated 2026-11-25 (budget tripwire after T-02, owner-approved): ≈ 13** (T-02 used 6: 3 rounds × 2 parallel lenses) · **≈ 15 after the T-03 tripwire** |
 
 Depth check: Standard fits. This is a new module with real SQL risk, no schema change and no auth surface beyond one admin read.
 

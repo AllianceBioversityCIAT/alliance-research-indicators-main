@@ -7,7 +7,7 @@
 - **Status:** not-started · **Owner:** David Casañas / ARI · **Last updated:** 2026-11-25
 - **Linked:** [`requirements.md`](requirements.md) · [`design.md`](design.md) · [`judgment.md`](judgment.md) (APPROVED)
 - **Branch:** `AC-1825-PI-Oriented-Periodic-Activity-Digest-Instead-of-Per-Event-Delegate-Notifications`
-- **Budget (design §15):** 5 tasks · ≈ 1,500 LOC · ≈ 8 review rounds — **re-estimated 2026-11-25 after the T-02 tripwire (owner-approved): ≈ 3,100 LOC · ≈ 13 rounds**. `/akili-execute` stops and escalates when actuals exceed it.
+- **Budget (design §15):** 5 tasks · ≈ 1,500 LOC · ≈ 8 review rounds — **re-estimated 2026-11-25 after the T-02 tripwire (owner-approved): ≈ 3,100 LOC · ≈ 13 rounds**; **re-estimated again after the T-03 tripwire (owner-approved): ≈ 4,900 LOC · ≈ 15 rounds**. `/akili-execute` stops and escalates when actuals exceed it.
 
 All paths below are relative to `server/researchindicators/`. Module root `M` = `src/domain/entities/pi-digest/`.
 
