@@ -38,7 +38,7 @@ MoSCoW: all three **Must**. The dependency forces the order. Children are worked
 
 | # | Spec Path | Title / Scope | Depends on | Parallel-safe | Status | Owner |
 |---|---|---|---|---|---|---|
-| 1 | `pi-activity-digest/pi-digest-aggregation` | **AC-1826**: per-PI, per-period payload: delegate changes, new projects, project statistics, pending tasks, `no_activity` flag; batch over all PIs | `none` | `yes` | `active` (T-01…T-05 executed 2026-11-27; validate pending) | David Casañas |
+| 1 | `pi-activity-digest/pi-digest-aggregation` | **AC-1826**: per-PI, per-period payload: delegate changes, new projects, project statistics, pending tasks, `no_activity` flag; batch over all PIs | `none` | `yes` | `done` (archived 2026-11-27: `archive/2026-11-27-changes--pi-activity-digest--pi-digest-aggregation`) | David Casañas |
 | 2 | `pi-activity-digest/pi-digest-email` | **AC-1827**: email content: header and period, three sections (PI updates, Project statistics, Pending tasks), hide empty sections, counts-only version, deep links, standard STAR template (AC-1186) | `pi-digest-aggregation` | `no` | `pending` | David Casañas |
 | 3 | `pi-activity-digest/pi-digest-schedule` | **AC-1828**: STAR Parameters (enabled, frequency, day, time), scheduled job, To PI / CC delegates, non-Prod redirect, failure isolation, delivery log table and period resolver | `pi-digest-aggregation`, `pi-digest-email` | `no` | `pending` | David Casañas |
 
