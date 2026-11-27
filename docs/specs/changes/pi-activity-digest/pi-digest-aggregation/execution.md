@@ -316,3 +316,24 @@
 - **Child guide:** none needed. The module follows the existing entity-module conventions in `server/researchindicators/src/CLAUDE.md`. A one-line index mention can be added at archive.
 - **Parent `## Module Guides`:** no change (there is no new package).
 - **CodeGraph re-index:** pending (`/akili-archive`).
+
+### T-05 — Dev verification (HITL), batch timing and full gates
+
+- **Status: in progress** · 2026-11-27 · no worker dispatched (evidence collection, no code).
+- **Candidate selection (Leader, read-only on Dev, `SET SESSION TRANSACTION READ ONLY` + SELECT only, connection charset `utf8mb4_0900_ai_ci` as in `orm.config.ts`).**
+  - Ad-hoc SELECTs mirroring Q2–Q7 were run with `since 2026-10-28` to find PIs with activity. Dev `NOW()` = `2026-11-27 17:24:16` (UTC).
+  - Candidates handed to the owner, with the expected content per window:
+    - `13722` (Wuletawu Abera Worku; 6 projects, 1 active delegate), `[2026-11-09T00:00:00Z, 2026-11-11T00:00:00Z)`: 1 delegate assign (11-09), 2 approved (11-09/10), 1 PRMS accepted (11-09).
+    - `10748` (María Fernanda Álvarez Vargas; 42 projects, 3 active delegates), `[2026-10-27T00:00:00Z, 2026-11-12T00:00:00Z)`: 3 delegate assigns (11-09), 1 TIP completion and 2 PRMS accepted (10-28), 3 new STAR results (11-11).
+    - `BIO101706` (Riina Jalonen; 8 projects), `[2026-11-10T00:00:00Z, 2026-11-19T00:00:00Z)`: 3 approved, 3 PRMS accepted, 3 new results, 7 pending approval (period-independent).
+    - No-activity control: `13722`, `[2026-11-01T00:00:00Z, 2026-11-02T00:00:00Z)`.
+  - **Finding [child 3 note]:** the Q5 PRMS join (`prmsExternalReferenceSql` vs `result_prms_sync_log.external_reference`) raised `Illegal mix of collations (utf8mb4_0900_ai_ci,IMPLICIT) and (utf8mb4_bin,NONE) for operation '='` on a mysql2 connection with the default charset. It ran clean with `charset: 'utf8mb4_0900_ai_ci'`, which `orm.config.ts:60` already sets. The endpoint is not affected. The child 3 batch job must run through the application DataSource, never a separately configured connection.
+- **HITL (owner, Dev, server run natively):** the owner called the preview for the candidates above and compared it with the data handed over (delegate history, approvals, PRMS sync, pending approval). Owner's observation, verbatim: *"si esta funcionando revisando esos datos"* ("yes, it works, checking those data"). The fields compared are the ones the candidate list names: delegate history, approved events, synced-to-PRMS events, new results, pending approval. The owner did not itemise a mismatch.
+- **Full gates (Leader inline, no worker active, 2026-11-27):**
+  - `npm test -- --silent` → `Test Suites: 467 passed, 467 total` · `Tests: 4917 passed, 4917 total`.
+  - `npm run build` → exit 0.
+  - `npx eslint src/domain/entities/pi-digest` → exit 0.
+  - `npm run test:e2e` → **NOT GREEN, environmental.** `Test Suites: 6 failed, 1 skipped, 2 passed` · `Tests: 27 failed, 20 skipped, 26 passed`. Failing suites: `pooled-funding-monitor.e2e-spec.ts`, `results-ai-formalize-bulk.e2e-spec.ts`, `prms-sync.e2e-spec.ts`, `pi-digest.e2e-spec.ts`, `pooled-funding-monitor.app-boot.e2e-spec.ts`, `prms-webhook.e2e-spec.ts`. Cause, verbatim: `[TypeOrmModule] Unable to connect to the database. Retrying (1)...` / `Error: connect ECONNREFUSED 127.0.0.1:3307`. The scratch MySQL container is down because the Docker daemon is not running (`failed to connect to the docker API at unix:///Users/pelitos/.docker/run/docker.sock`). Must be re-run with the container up.
+  - `npm run test:integration` → **not run**, same blocker (scratch container on 3307).
+- **Timing (3× `aggregateAll` on Dev):** pending. Needs the owner's OK for the one-off, uncommitted, read-only script.
+- **Open to close T-05:** start Docker → re-run e2e and integration; timing ×3; family manifest row 1.
