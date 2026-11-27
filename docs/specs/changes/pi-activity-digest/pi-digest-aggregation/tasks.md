@@ -219,7 +219,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 ### T-05 — Dev verification (HITL), batch timing and full gates
 
-- **Status:** in progress · **Size:** S · **Dependencies:** T-04
+- **Status:** done · **Size:** S · **Dependencies:** T-04
 - **Requirements covered:**
   - Real-data correctness for R-PDG-001…007, via the HITL. Requirements §9 lists no automated gate for it.
   - NFR-PDG-001: timing half.
@@ -243,10 +243,10 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 - **Consumers:** none.
 - **Review:** `checklist`. Evidence collection, no code.
 - **Done when:**
-  - [ ] The owner's observation is quoted in `execution.md`, naming which fields were compared.
-  - [ ] Three timings and the spread are recorded.
-  - [ ] All gates are green, or any failure is reported verbatim.
-  - [ ] Family manifest row 1 status updated.
+  - [x] The owner's observation is quoted in `execution.md`, naming which fields were compared.
+  - [x] Three timings and the spread are recorded.
+  - [x] All gates are green, or any failure is reported verbatim.
+  - [x] Family manifest row 1 status updated.
 - **Skills:** `systematic-debugging` (if a mismatch appears)
 
 ---
