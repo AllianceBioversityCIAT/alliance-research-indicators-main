@@ -228,7 +228,7 @@ The system SHALL expose `GET /api/pi-digest/preview` with query `carnet`, `start
 
 ## 6. Data requirements
 
-None. No new tables, columns, indexes or migrations. Reads: `agresso_contracts`, `alliance_user_staff`, `sec_users`, `pi_delegates`, `pi_delegate_history`, `results`, `result_contracts`, `submission_history`, `result_prms_sync_log`, `result_prms_sync_history`, `indicators`, `app_config`.
+None. No new tables, columns, indexes or migrations. Reads: `agresso_contracts`, `alliance_user_staff`, `sec_users`, `pi_delegates`, `pi_delegate_history`, `results`, `result_contracts`, `result_knowledge_products`, `bilateral_project_mapping`, `submission_history`, `result_prms_sync_log`, `result_prms_sync_history`, `indicators`, `app_config`.
 
 ## 7. API surface delta
 

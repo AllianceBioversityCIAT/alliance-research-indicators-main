@@ -1,6 +1,6 @@
 # Validation Report — PI digest data aggregation (AC-1826)
 
-> **Verdict: WARN. Archive-ready once the owner accepts the WARNs or remediation 1 is done.** The code matches the spec: no requirement fails and every gate is green. The WARNs come from 4 requirement clauses without SQL-level test evidence and from stale figures in the spec documents.
+> **Verdict: PASS (after remediation, 2026-11-27). Archive-ready.** The code matches the spec, and every gate is green. The first pass (WARN) found 4 requirement clauses with no SQL-level test evidence, plus stale figures in the spec documents. All five remediations were applied: fixtures F16–F19 (Reviewer PASS) and the document fixes. See execution.md § Validation Remediation.
 
 ## 1. Document Control
 
@@ -19,9 +19,9 @@
 | Task completion | PASS: 5/5 `[x]`, each with recorded evidence |
 | File existence | PASS |
 | Build integrity | PASS |
-| Requirement coverage | WARN: 26 clauses PASS, 4 WARN, 0 FAIL |
+| Requirement coverage | PASS: 30 clauses PASS (4 raised from WARN by F16–F19) |
 | Code quality / constitution | PASS (advisories in §7) |
-| Design conformance | WARN: one undocumented drift (Q1 tie-break) plus document figure drift |
+| Design conformance | PASS: Q1 tie-break and figures reconciled in the documents |
 | Constitution impact | WARN: pending `/akili-archive` sync (expected) |
 
 ## 3. Task Completion
@@ -52,7 +52,7 @@ All commands were run by the Leader on 2026-11-27, with no worker active.
 | `npx tsc --noEmit -p tsconfig.json` (includes spec files) | exit 0 |
 | `npx eslint src/domain/entities/pi-digest test/pi-digest.*` | exit 0 |
 | `npx jest src/domain/entities/pi-digest src/domain/entities/entities.module src/domain/routes` | 6 suites, 34 tests passed |
-| `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest` | 1 suite, 15 tests passed |
+| `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest` | 1 suite, 15 tests passed; **19 after remediation** |
 | `npm run test:e2e -- pi-digest` | 1 suite, 4 tests passed |
 | Full `npm test -- --silent` (T-05) | 467/467 suites, 4917 tests |
 
@@ -63,18 +63,18 @@ Other e2e and integration suites outside this spec fail because of the local scr
 | Requirement / clause | Owner | Evidence | Result |
 |---|---|---|---|
 | R-PDG-001: portfolio, staff name and email | T-02/03 | IT F04, F09, F12 | PASS |
-| R-PDG-001: `sec_user_id` null when there is no STAR account | T-02/03 | Assembler spec only; no IT fixture with a staff row and no `sec_users` row | **WARN** |
+| R-PDG-001: `sec_user_id` null when there is no STAR account | T-02/03 | IT F19 (LEFT→INNER red) | PASS (remediated) |
 | R-PDG-001: BUT inactive projects excluded; unknown carnet → 404 | T-02/04 | IT F09; e2e 404 | PASS |
-| R-PDG-002: assign + revoke with actor | T-02/03 | Assembler spec only. The IT never seeds a revoke and never asserts `actor_name`. The HITL samples held assigns only | **WARN** |
+| R-PDG-002: assign + revoke with actor | T-02/03 | IT F18 (actor-path red) | PASS (remediated) |
 | R-PDG-002: AND `[start, end)` bounds | T-02 | IT F08, mutation-8 red | PASS |
 | R-PDG-003: new project (BUT PI change: accepted R-1) | T-02/03 | Assembler spec | PASS |
 | R-PDG-004: approved / synced events; once per type; other projects excluded | T-02/03 | IT F01, F05, F07, F12, F15 | PASS |
-| R-PDG-004: `oicr_approved` event | T-02 | No positive fixture. F01 only proves that a status-10 row on a version is dropped. The HITL did not cover it | **WARN** |
+| R-PDG-004: `oicr_approved` event | T-02 | IT F17 (`IN (6)` red) | PASS (remediated) |
 | R-PDG-004: TIP dated by arrival (+BUT) | T-02 | IT F13, mutation-13 red | PASS |
 | R-PDG-005: counters; version rows ignored; BUT inactive project in counts only | T-02/03 | IT F01, F05, F07, F13; assembler red | PASS |
 | R-PDG-006: SUBMITTED pending; zero-delegate project; submitted before start | T-02/03 | IT F10; assembler red | PASS |
 | R-PDG-006: bilateral Not sent (STAR and TIP sources) | T-02 | IT F06, F14 | PASS |
-| R-PDG-006: bilateral **Rejected** verdict branch | T-02 | No fixture with synced=1 and a CORRELATED `REJECTED` verdict | **WARN** |
+| R-PDG-006: bilateral **Rejected** verdict branch | T-02 | IT F16 (dropped-branch red) | PASS (remediated) |
 | R-PDG-007: `no_activity` with full statistics | T-03 | Assembler spec | PASS |
 | R-PDG-008: same query count for 1 and N PIs; no current user | T-04 | Service spec 7 = 7; red 7 vs 351 | PASS |
 | R-PDG-009: weekly / biweekly defaults | T-01 | Period spec; 6-day red | PASS |
@@ -145,7 +145,7 @@ There is no `test-report.md`. The evidence lives in execution.md:
 - The owner's HITL on Dev.
 - 3 timing runs on Dev.
 
-The 4 coverage WARNs in §6 are the gaps.
+The 4 coverage gaps in §6 are closed by F16–F19. New advisory A-13: F16 does not tell `COALESCE(decided_at, occurred_at)` ordering apart from ordering by `occurred_at` or by `id`, and no decoy rows test the correlated filters (Reviewer, worked out on paper).
 
 ## 10. Agent Guide / Constitution Impact
 
@@ -166,4 +166,4 @@ execution.md `## Constitution Impact: T-04` records the new module `pi-digest/` 
 
 ## 12. Archive Readiness Recommendation
 
-**Ready after the owner's decision on remediation 1.** Remediations 2–5 are document fixes the Leader can apply before `/akili-archive`. No FAIL is open. Advisories A-1…A-5 should be carried into children 2 and 3; A-6…A-10 are follow-up candidates.
+**Ready.** Remediations 1–5 are applied (§11 kept as the record). No FAIL or WARN is open. Advisories A-1…A-5 should be carried into children 2 and 3; A-6…A-10 are follow-up candidates.

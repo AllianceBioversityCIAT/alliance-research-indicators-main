@@ -4,7 +4,7 @@
 - **Spec path:** `docs/specs/changes/pi-activity-digest/pi-digest-aggregation/`
 - **Parent Spec:** [`changes/pi-activity-digest`](../family.md) (row 1)
 - **Type:** Change · **Deliverable:** software · **Depth:** Standard · **Approval Mode:** gated
-- **Status:** not-started · **Owner:** David Casañas / ARI · **Last updated:** 2026-11-25
+- **Status:** done · **Owner:** David Casañas / ARI · **Last updated:** 2026-11-27
 - **Linked:** [`requirements.md`](requirements.md) · [`design.md`](design.md) · [`judgment.md`](judgment.md) (APPROVED)
 - **Branch:** `AC-1825-PI-Oriented-Periodic-Activity-Digest-Instead-of-Per-Event-Delegate-Notifications`
 - **Budget (design §15):** 5 tasks · ≈ 1,500 LOC · ≈ 8 review rounds — **re-estimated 2026-11-25 after the T-02 tripwire (owner-approved): ≈ 3,100 LOC · ≈ 13 rounds**; **re-estimated again after the T-03 tripwire (owner-approved): ≈ 4,900 LOC · ≈ 15 rounds**. `/akili-execute` stops and escalates when actuals exceed it.
@@ -100,6 +100,11 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
   12. Two PIs in one fixture with different data → scope `pi` returns only one; scope `all` returns both.
   13. TIP result whose live `result_knowledge_products.created_at` is inside the period while `results.created_at` is two years earlier → one `completed_in_tip` event dated by the KP stamp, and it counts in `new_in_period`. A second TIP result with the reverse (KP stamp outside, `results.created_at` inside) → no event, not counted (DD-12, pivot T-01).
   14. TIP result with no primary contract → absent from Q4, Q6 and Q7 (DD-13).
+  15. *(added in T-02 rework)* Two in-period history rows of the same live result and status → one Q3 row dated by the latest stamp (C-4 grouping).
+  16. *(validation remediation, 2026-11-27)* Bilateral synced result whose latest CORRELATED verdict is `REJECTED` → listed in `bilateral_not_synced`; one whose latest verdict is `APPROVED` after an older `REJECTED` → not listed.
+  17. *(validation remediation)* Live result with an in-period status-10 history row → one `oicr_approved` event.
+  18. *(validation remediation)* `revoke` row in the period → `action`, delegate name/email and `actor_name` asserted.
+  19. *(validation remediation)* PI staff row with no matching `sec_users` → portfolio row with `sec_user_id = null`.
 - **Falsifier:** each fixture names its mutation:
   - (1) drop the `sh.result_id = live id` predicate → 2 events.
   - (2) use `created_at` instead of the COALESCE → 1 event.
@@ -123,7 +128,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 - **Consumers:** none (new symbols). Reused helpers are read-only imports; nothing they export changes.
 - **Review:** `full`. The highest-risk task: all SQL semantics live here.
 - **Done when:**
-  - [x] All 14 integration cases are green under `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest`.
+  - [x] All 14 integration cases are green (15 after the T-02 rework added F15; 19 after validation remediation F16–F19, 2026-11-27) under `PID_MYSQL_PASSWORD=… npm run test:integration -- pi-digest`.
   - [x] Six mutation reds are quoted.
   - [x] `grep -nE "INSERT|UPDATE|DELETE" src/domain/entities/pi-digest/repositories/*.ts` → 0 hits (NFR-PDG-002). Its falsifier: add a dummy `UPDATE` in a comment → 1 hit.
   - [x] Build and bare eslint on `M` are green.
@@ -255,12 +260,12 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 
 | Requirement | Scenario / clause | Owner task |
 |---|---|---|
-| R-PDG-001 | PI with/without STAR account; inactive project excluded (BUT) | T-02 (SQL), T-03 (grouping) |
+| R-PDG-001 | PI with/without STAR account; inactive project excluded (BUT) | T-02 (SQL; fixture 19 for no STAR account), T-03 (grouping) |
 | R-PDG-001 | Unknown carnet → no payload / 404 | T-02 (empty Q1), T-03 (no payload), T-04 (404) |
-| R-PDG-002 | Assign + revoke with actor; `delegate_changes_in_period` | T-02, T-03 |
+| R-PDG-002 | Assign + revoke with actor; `delegate_changes_in_period` | T-02 (fixtures 8, 18), T-03 |
 | R-PDG-002 | AND IT MUST: exclude events outside `[start,end)` | T-02 fixture 8 |
 | R-PDG-003 | New contract listed, old one not; PI change not detected (BUT, accepted limit) | T-02 |
-| R-PDG-004 | Approved / synced events per project | T-02 fixtures 1, 7 |
+| R-PDG-004 | Approved / synced / OICR-approved events per project | T-02 fixtures 1, 7, 15, 17 |
 | R-PDG-004 | AND IT MUST: once per event type despite versions | T-02 fixture 1, T-03 dedup |
 | R-PDG-004 | BUT: other projects' results excluded | T-02 fixture 12 |
 | R-PDG-004 | Scenario: TIP completion dated by arrival in STAR (+ BUT: TIP arrival outside period not listed) | T-02 fixture 13 |
@@ -268,7 +273,7 @@ T-02 and T-03 are independent in logic, but both are in the server package, so t
 | R-PDG-005 | Counts ignore version rows | T-02 fixtures 1, 5, 7 |
 | R-PDG-005 | Inactive-in-period project in counts only (BUT) | T-03 |
 | R-PDG-005 | Status set for `results_submitted_reporting_year` | T-02 (Q6) |
-| R-PDG-006 | SUBMITTED + no-delegate pending | T-02, T-03 |
+| R-PDG-006 | SUBMITTED + no-delegate pending; bilateral Not sent / Rejected | T-02 (fixtures 6, 10, 14, 16), T-03 |
 | R-PDG-006 | AND IT MUST: SUBMITTED before start still listed | T-02 fixture 10 |
 | R-PDG-006 | AND IT MUST: zero-delegate project = activity | T-03 |
 | R-PDG-007 | `no_activity` with full statistics | T-03 |

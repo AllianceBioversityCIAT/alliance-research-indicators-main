@@ -398,13 +398,18 @@ describe('PiDigestRepository Q1–Q7 (real MySQL)', () => {
     code: string;
     status: string;
     at?: string;
+    decidedAt?: string | null;
+    occurredAt?: string;
   }): Promise<void> {
+    const occurredAt = row.occurredAt ?? row.at ?? INSIDE;
+    const decidedAt =
+      row.decidedAt === undefined ? (row.at ?? INSIDE) : row.decidedAt;
     await dataSource.query(
       `INSERT INTO result_prms_sync_history
         (id, result_official_code, result_year, correlation_outcome, duplicate_of_id,
          is_active, status, decided_at, occurred_at)
        VALUES (?, ?, ?, 'CORRELATED', NULL, 1, ?, ?, ?)`,
-      [row.id, row.code, YEAR, row.status, row.at ?? INSIDE, row.at ?? INSIDE],
+      [row.id, row.code, YEAR, row.status, decidedAt, occurredAt],
     );
   }
 
@@ -1152,5 +1157,162 @@ describe('PiDigestRepository Q1–Q7 (real MySQL)', () => {
       event: 'approved',
       at: '2026-11-21T15:00:00Z',
     });
+  });
+
+  it('F16 lists a family-synced STAR result only when the latest PRMS verdict is REJECTED', async () => {
+    await contract({ code: 'P16', carnet: 'C16', title: 'Pool', pool: 1 });
+    await staff({
+      carnet: 'C16',
+      first: 'Ada',
+      last: 'Lovelace',
+      email: 'ada@ex.com',
+    });
+    await result({
+      id: 1601,
+      code: 1601,
+      title: 'Latest rejected',
+      status: 6,
+      platform: 'STAR',
+      synced: 1,
+    });
+    await result({
+      id: 1602,
+      code: 1602,
+      title: 'Approved after an older reject',
+      status: 6,
+      platform: 'STAR',
+      synced: 1,
+    });
+    await link({ id: 1601, resultId: 1601, contractId: 'P16' });
+    await link({ id: 1602, resultId: 1602, contractId: 'P16' });
+    await prmsHistory({ id: 1601, code: '1601', status: 'REJECTED' });
+    // Latest key is COALESCE(decided_at, occurred_at). The APPROVED row's
+    // decided_at is null, so its occurred_at is the key and it is later.
+    await prmsHistory({
+      id: 1602,
+      code: '1602',
+      status: 'REJECTED',
+      decidedAt: '2026-11-20 12:00:00',
+      occurredAt: BEFORE,
+    });
+    await prmsHistory({
+      id: 1603,
+      code: '1602',
+      status: 'APPROVED',
+      decidedAt: null,
+      occurredAt: '2026-11-22 12:00:00',
+    });
+
+    const pending = await repository.findPending(ALL);
+
+    expect(pending.bilateral_not_synced).toEqual([
+      expect.objectContaining({
+        result_code: 'STAR-1601',
+        source: 'STAR',
+        project_code: 'P16',
+      }),
+    ]);
+    expect(
+      pending.bilateral_not_synced.map((row) => row.result_code),
+    ).not.toContain('STAR-1602');
+  });
+
+  it('F17 returns one oicr_approved event for a live status-10 history in the period', async () => {
+    await contract({ code: 'P17', carnet: 'C17', title: 'Seventeen' });
+    await staff({
+      carnet: 'C17',
+      first: 'Ada',
+      last: 'Lovelace',
+      email: 'ada@ex.com',
+    });
+    await result({
+      id: 1701,
+      code: 1701,
+      title: 'OICR approved',
+      status: 10,
+      platform: 'STAR',
+    });
+    await link({ id: 1701, resultId: 1701, contractId: 'P17' });
+    await statusHistory({
+      id: 1701,
+      resultId: 1701,
+      toStatus: 10,
+      customDate: null,
+      createdAt: INSIDE,
+    });
+
+    const events = await repository.findStatusEvents(ALL, PERIOD);
+
+    expect(events).toEqual([
+      expect.objectContaining({
+        result_code: 'STAR-1701',
+        event: 'oicr_approved',
+        at: '2026-11-20T12:00:00Z',
+      }),
+    ]);
+  });
+
+  it('F18 returns a revoke naming the delegate and the actor who revoked', async () => {
+    await contract({ code: 'P18', carnet: 'C18', title: 'Eighteen' });
+    await staff({
+      carnet: 'C18',
+      first: 'Ada',
+      last: 'Lovelace',
+      email: 'ada@ex.com',
+    });
+    await user({
+      id: 1801,
+      first: 'Actor',
+      last: 'Alpha',
+      email: 'actor@ex.com',
+    });
+    await user({
+      id: 1802,
+      first: 'Delegate',
+      last: 'Delta',
+      email: 'delta@ex.com',
+    });
+    await delegateHistory({
+      id: 1801,
+      project: 'P18',
+      delegateId: 1802,
+      actorId: 1801,
+      action: 'revoke',
+      at: INSIDE,
+    });
+
+    const rows = await repository.findDelegateHistory(ALL, PERIOD);
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        action: 'revoke',
+        delegate_name: 'Delegate Delta',
+        delegate_email: 'delta@ex.com',
+        actor_name: 'Actor Alpha',
+        project_code: 'P18',
+      }),
+    ]);
+  });
+
+  it('F19 returns the portfolio row of a PI whose staff email has no STAR account', async () => {
+    await contract({ code: 'P19', carnet: 'C19', title: 'Nineteen' });
+    await staff({
+      carnet: 'C19',
+      first: 'Una',
+      last: 'Starless',
+      email: 'unastar@ex.com',
+    });
+
+    const rows = await repository.findPortfolio(ALL, PERIOD);
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        carnet: 'C19',
+        name: 'Una Starless',
+        email: 'unastar@ex.com',
+        sec_user_id: null,
+        project_code: 'P19',
+      }),
+    ]);
   });
 });

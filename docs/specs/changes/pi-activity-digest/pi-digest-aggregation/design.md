@@ -80,7 +80,7 @@ Registration: `entities.module.ts` **and** `routes/main.routes.ts` (`path: 'pi-d
 
 ## 3. Data model
 
-No change. Read set: `agresso_contracts`, `alliance_user_staff`, `sec_users`, `pi_delegates`, `pi_delegate_history`, `results`, `result_contracts`, `indicators`, `submission_history`, `result_prms_sync_log`, `result_prms_sync_history`, `app_config`.
+No change. Read set: `agresso_contracts`, `alliance_user_staff`, `sec_users`, `pi_delegates`, `pi_delegate_history`, `results`, `result_contracts`, `result_knowledge_products` (DD-12), `bilateral_project_mapping` (through `effectivePoolFundingContributorSql`), `indicators`, `submission_history`, `result_prms_sync_log`, `result_prms_sync_history`, `app_config`.
 
 ## 4. API surface
 
@@ -117,7 +117,7 @@ Every query receives `scope`; every query except Q7 also receives `[start, end)`
 
 | # | Query | Source and rule | Feeds |
 |---|---|---|---|
-| Q1 | **Portfolio** | Active contracts (`ac.is_active = TRUE`). The PI staff row is resolved **inside the query** with a deterministic correlated subquery (lowest staff id per carnet; email compared `LOWER(TRIM())` as the monitor does, `pooled-funding-monitor.repository.ts:716-722`), so a duplicate carnet cannot multiply rows (W-5). Returns carnet, PI name and email, `sec_user_id`, project code and title, `ac.created_at`, active delegate count | R-PDG-001, 003, 005 (`projects_covered`, `delegates_per_project`), 006 (`projects_without_delegate`) |
+| Q1 | **Portfolio** | Active contracts (`ac.is_active = TRUE`). The PI staff row is resolved **inside the query** with a deterministic `LATERAL` subquery: one staff row per carnet, ordered by `created_at`, then `email`, then `sec_user_id`, `LIMIT 1` (staff has no numeric id, and carnet is its primary key: T-02 Lens A, execution.md); email compared `LOWER(TRIM())` as the monitor does, `pooled-funding-monitor.repository.ts:716-722`, so a duplicate carnet cannot multiply rows (W-5). Returns carnet, PI name and email, `sec_user_id`, project code and title, `ac.created_at`, active delegate count | R-PDG-001, 003, 005 (`projects_covered`, `delegates_per_project`), 006 (`projects_without_delegate`) |
 | Q2 | **Delegate history** | `pi_delegate_history` with `created_at` in period (C-1) on Q1's projects, with delegate and actor names (`created_by → sec_users`) | R-PDG-002 |
 | Q3 | **Status events** | `submission_history` rows with `sh.is_active = 1` **and `sh.result_id` = the live row's id** (C-2), `to_status_id IN (APPROVED 6, OICR_APPROVED 10)`, event date (C-5) in period, by primary contract (C-3). Rows that `SP_versioning` copies onto version rows are excluded by construction (J-1) | R-PDG-004 `approved`, `oicr_approved` |
 | Q4 | **TIP completions** | Live TIP results with status `COMPLETED_IN_TIP (20)` whose **live** `result_knowledge_products.created_at` (the TIP arrival date, DD-12) is in period (C-1), by primary contract. Never `results.created_at`: for TIP it is the TIP-side date, overwritten on every sync (P-17 refuted). TIP results without a primary contract return nothing, by design (DD-13) | R-PDG-004 `completed_in_tip` |

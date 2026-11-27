@@ -12,7 +12,7 @@
 | Implementer | Grok `grok-4.7-high` via Cursor (Orca `/orchestration`) — standing split: Grok implements, Claude reviews |
 | Reviewer | Claude `akili-reviewer` wrapper (fresh context, `opus`) |
 | Approval mode | Spec says `gated`; owner standing direction: continue task to task, stop only on FATAL_FAIL / HALT / Pivot / budget tripwire (memory `execute-autonomously-until-fatal-fail`) |
-| Budget (design §15) | 5 tasks · ≈ 1,500 LOC · ≈ 8 review rounds |
+| Budget (design §15) | 5 tasks · ≈ 4,900 LOC · ≈ 15 review rounds (re-estimated twice, owner-approved; was ≈ 1,500 / ≈ 8) |
 
 ## 2. Task Execution History
 
@@ -276,7 +276,7 @@
     - `test/pooled-funding-monitor.e2e-spec.ts:22,780,781`
     - `entities.module.spec.ts`: membership of 3 modules and the boot order; it does not pin the full list, so it was not updated
     - `impersonation.routes.spec.ts:7,60`
-  - files: service, controller and module, each with a spec; `test/pi-digest.e2e-spec.ts`; `entities.module.ts` and `main.routes.ts` (one import each); `dto/pi-digest-preview.query.dto.ts` (forward pointer 3).
+  - files: service, controller and module; service and controller each with a spec (no module spec: registration is proven by the e2e registration red; corrected at validation 2026-11-27); `test/pi-digest.e2e-spec.ts`; `entities.module.ts` and `main.routes.ts` (one import each); `dto/pi-digest-preview.query.dto.ts` (forward pointer 3).
   - Reds quoted (reverted):
     - registration removed → e2e `Expected: 200 / Received: 404` (`Cannot GET /api/pi-digest/preview?carnet=C12345`)
     - `@Roles` removed → `Expected: 403 / Received: 200`
@@ -355,4 +355,28 @@
 - **Final status T-05: PASS (REVIEW_SKIPPED, evidence VERIFIED)** · 2026-11-27 · 1 attempt.
   - Requirements covered: R-PDG-001…007 real-data correctness (HITL); NFR-PDG-001 timing half.
   - **spawns:** implementer(grok-4.7-high) not reported by host, ended complete.
-  - **Budget running totals:** tasks 5/5 · LOC 4560 / ≈4,900 · review rounds 9 / ≈15.
+  - **Budget running totals:** tasks 5/5 · LOC 4555 (branch server diff, `git diff --stat` 2026-11-27; the 4560 running total was a rounding of per-task counts) / ≈4,900 · review rounds 9 / ≈15.
+
+## Validation Remediation (2026-11-27)
+
+Source: `validation-report.md` §11. The owner chose option A (fix everything).
+
+- **Remediation 1: four integration fixtures (test only).**
+  - Implementer: Grok `grok-4.7-high` (dispatch `ctx_9c31fdffe784`), STATUS: COMPLETE. Files: `test/pi-digest.integration-spec.ts` (+163/−1). The `prmsHistory` helper now accepts `decidedAt` and `occurredAt` separately.
+  - F16 covers the Q7 bilateral `REJECTED` branch plus the APPROVED-after-REJECTED case. F17 covers Q3 `oicr_approved`. F18 covers a Q2 revoke with `actor_name`. F19 covers a Q1 PI without a STAR account (`sec_user_id` null).
+  - Reds on the shipped SQL, observed and reverted:
+    - (16) drop the REJECTED OR-branch → F16 `Expected [STAR-1601…] / Received []`.
+    - (17) `IN (6, 10)` → `IN (6)` → F17 `Expected [oicr_approved STAR-1701] / Received []`. The first attempt, `WHEN 10`→`WHEN 99`, threw `Unexpected PI digest event "null"` instead of failing an assertion.
+    - (18) actor path set to `delegate_user_id` → `"Actor Alpha"` vs `"Delegate Delta"`.
+    - (19) `LEFT JOIN sec_users` → INNER → F19 `Expected [C19 row] / Received []`.
+    - `git diff --stat src/` is empty: no production change.
+  - **Evidence re-run (Leader inline): VERIFIED.** `npm run test:integration -- pi-digest` → 19 passed. eslint 0. `tsc --noEmit` 0.
+  - **Reviewer (Claude `akili-reviewer`, opus): PASS.** Each fixture discriminates its clause, the seeded rows meet the pool predicate the normal way, and there are no production edits.
+  - ADVISORY, recorded and not gating; both worked out on paper by the reviewer, not run:
+    - F16's APPROVED-after-REJECTED half catches an order by `decided_at` alone. It does not catch `ORDER BY occurred_at` or `ORDER BY id`. Fix: give REJECTED the later `occurred_at` and APPROVED the lower id.
+    - No decoy rows test the correlated filters (non-CORRELATED, inactive, duplicate, other year). That SQL is copied from the monitor, so the monitor's own suite is where to test it.
+- **Remediations 2–5 (Leader, documents):**
+  - The `result_knowledge_products` and `bilateral_project_mapping` tables were added to the read sets in requirements §6 and design §3.
+  - design §5 Q1 now describes the LATERAL tie-break. Forward sweep for "lowest staff id": 0 other hits.
+  - tasks.md: header status set to done; T-02 fixtures 15–19 listed; §3 coverage updated.
+  - execution.md: Document Control budget updated, T-04 module-spec claim corrected, LOC reconciled.
