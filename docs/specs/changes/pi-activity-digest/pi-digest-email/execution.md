@@ -106,3 +106,64 @@
   - Review rounds: 2 of ≈ 10.
   - No overrun yet. T-01 alone came to ≈ 1,442 LOC against its ≈ 930 estimate (view ~330 + spec ~600), so the LOC total is likely to pass 1,900 during T-03. The tripwire will stop the run at that gate.
 - **Final verification:** green, as in the evidence re-run above.
+
+---
+
+### T-02 — Template HTML, idempotent seed migration, mirror guard
+
+**Status:** PASS (attempt 1) · **Date:** 2026-11-30 · **Skills:** `nestjs-expert`, `tdd` (task defaults) · **Effort:** medium
+
+#### Attempt 1
+
+- **Implementer:** fresh Orca worker, dispatch `ctx_c85fb7949434` (Cursor, `grok-4.7-high`).
+- **Files changed** (all under `server/researchindicators/`):
+  - `src/domain/shared/auxiliar/template/enum/template.enum.ts`: adds `PI_ACTIVITY_DIGEST`.
+  - `src/db/migrations/1796050481943-insertPiActivityDigestTemplate.ts`: new.
+  - `src/domain/shared/auxiliar/template/template/pi-activity-digest.html`: new.
+  - `src/domain/shared/auxiliar/template/template/pi-activity-digest.template.spec.ts`: new.
+  - The diff is 231 lines.
+- **OQ-E1 applied:** the template is plain inline-styled HTML, and RB-1 is closed.
+- **P-10 consumer grep** (`grep -rn 'TemplateEnum' src test`): 126 hits outside the enum file.
+  - The hits are member access, imports and five typed fields: `template.service.ts`, `config-workflow.ts`, `green-checks.service.ts`, `result-status.enum.ts` and `reporting-feedback.service.ts`.
+  - There is no `switch`, no `Object.values/keys/entries`, no `Record<TemplateEnum` and no `keyof typeof`. No consumer is exhaustive.
+- **Falsifier reds, quoted from the Implementer report** (each was observed, then reverted):
+  1. Mirror `Hello,` → `Hell0,`: byte identity `toBe` fails at spec:22 (`- <p …>Hello,</p>` / `+ <p …>Hell0,</p>`); `Tests: 1 failed, 5 passed`.
+  2. `{{{x}}}` added to the constant: `expect(received).not.toContain(expected)` with `Expected substring: not "{{{"` at :36. Byte identity also failed.
+  3. `😀` added to the constant: `Expected: <= 65535 / Received: 128512` at :31.
+  4. `up` changed to a plain `INSERT … VALUES (?,?,?)` and re-run by hand on scratch: count 2. The guard was restored and the duplicate row (highest `sec_template_id`) deleted, which brought the count back to 1.
+- **Scratch migration counts.** All ran on 127.0.0.1:3307 `ari_scratch_test` via `ARI_TEST_MYSQL_*`; no connection was made to Dev. Result: **1 / 0 / 1 / 1**.
+  1. `migration:test:execute` → 1.
+  2. `migration:test:revert` (reverted `InsertPiActivityDigestTemplate1796050481943`) → 0.
+  3. `migration:test:execute` → 1.
+  4. Hand re-run of the guarded `up` → `affectedRows 0`, count 1.
+- **Evidence re-run (Leader inline, non-author):** `VERIFIED`.
+  - `npx jest src/domain/shared/auxiliar/template --silent`: 4 suites, 12 tests pass.
+  - eslint on the 3 touched `.ts` files: exit 0.
+  - `npm run build`: exit 0.
+  - `ls dist/db/migrations | grep insertPiActivityDigestTemplate`: `.d.ts`, `.js` and `.js.map` (DC-10).
+  - Leader read-only scratch count: 1.
+- **Reviewer (`akili-reviewer`, Claude) verdict:** `PASS`.
+  - Every template key exists on `PiDigestEmailView`, at the top level and inside each `#each`, so strict mode in T-03 is safe.
+  - Lines follow amended design §5.1 exactly.
+  - R-PDE-002 copy matches character for character, including the item-5 edits.
+  - Section order and the `show.*` guards are correct, and there is no Announcements section.
+  - The R-PDE-007 counts-only branch is correct, and there is no `{{{`.
+  - `up` and `down` are parameterised exactly as specified.
+  - The mirror spec checks copy with exact `toContain` literals.
+  - The timestamp is newer than every other migration.
+  - The amended §5.1 and §5.2 named checks were confirmed.
+- **ADVISORY (recorded, not gating):**
+  - RISK: `down` deletes every row named `pi-activity-digest`, including one that existed before `up` ran (for example a hand-applied copy edit, which design §3 allows). The spec names this `down` exactly. A revert therefore removes any row with this name; owner awareness only.
+  - RELIABILITY: the `{{#if openStarUrl}}` guard can never be false at runtime, because `resolveClientHost` throws first. It is harmless.
+  - READABILITY: the mirror spec does not check section order. **Forward pointer to T-03:** assert heading order on the rendered HTML, not just that each heading is present. T-03's test list already says "every section heading in order".
+  - RISK (DC-9, accepted): inline hex colours are fine for email. Outlook rendering is unverified until child 3.
+- **Requirements covered:**
+  - R-PDE-002: copy, order and guards in the markup.
+  - R-PDE-007: markup.
+  - R-PDE-009: no `{{{`.
+  - R-PDE-010: idempotent seed and seeded name.
+  - Requirements §6: size and BMP.
+  - DC-3, DC-5 (constant), DC-6 (scratch) and DC-10.
+- **spawns:** implementer (cursor/grok-4.7-high) not reported by host, ended complete; reviewer (akili-reviewer) not reported by host, ended pass.
+- **Running totals vs budget (design §14):** tasks 2 of 5 · LOC ≈ 1,673 (1,442 + 231) of ≈ 1,900 · review rounds 3 of ≈ 10. There is no overrun yet. T-03 (estimated ~450) will cross the LOC tripwire, and the run will stop at T-03's gate if it does.
+- **Final verification:** green.

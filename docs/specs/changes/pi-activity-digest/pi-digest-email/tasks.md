@@ -89,7 +89,7 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 
 ### T-02 — Template HTML, idempotent seed migration, mirror guard
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** none (OQ-E1 answered by the owner before starting)
+- **Status:** [x] done · **Size:** M · **Dependencies:** none (OQ-E1 answered by the owner before starting)
 - **Requirements covered:**
   - R-PDE-002: the fixed copy, items 1, 2, 4, 5 and 6 verbatim, and the item-5 edits
   - R-PDE-002: the "no Announcements" clause
@@ -139,12 +139,12 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 - **Consumers:** `TemplateEnum`: member access only (P-10). The grep result must be quoted.
 - **Review:** `full` (a migration plus the copy the reporting team signs off).
 - **Done when:**
-  - [ ] All four falsifier reds are quoted.
-  - [ ] The scratch up/revert/up/re-up counts are quoted as 1/0/1/1.
-  - [ ] `npx jest src/domain/shared/auxiliar/template --silent` is green.
-  - [ ] `npm run build` is green.
-  - [ ] `ls dist/db/migrations/ | grep insertPiActivityDigestTemplate` returns one hit (DC-10, K-017).
-  - [ ] `npx eslint` on the touched files is clean.
+  - [x] All four falsifier reds are quoted.
+  - [x] The scratch up/revert/up/re-up counts are quoted as 1/0/1/1.
+  - [x] `npx jest src/domain/shared/auxiliar/template --silent` is green.
+  - [x] `npm run build` is green.
+  - [x] `ls dist/db/migrations/ | grep insertPiActivityDigestTemplate` returns one hit (DC-10, K-017).
+  - [x] `npx eslint` on the touched files is clean.
 - **Skills:** `nestjs-expert`, `tdd`
 
 ---
@@ -327,7 +327,7 @@ No `skip-eligible` task.
 
 | # | Date | Risk / Blocker | Mitigation | Owner | Status |
 |---|---|---|---|---|---|
-| RB-1 | 2026-11-30 | OQ-E1 (AC-1186 shared layout) unanswered | T-02 does not start until the owner answers | David Casañas | open |
+| RB-1 | 2026-11-30 | OQ-E1 (AC-1186 shared layout) unanswered | T-02 does not start until the owner answers | David Casañas | closed 2026-11-30: no shared layout; plain HTML |
 | RB-2 | 2026-11-30 | The local scratch container must be up and bootstrapped for T-02 and T-04 | Check `ARI_TEST_MYSQL_*` reachability at each task's first step; FP-49 for bootstrap | Leader | open |
 | RB-3 | 2026-11-30 | OQ-E2 copy sign-off by the reporting team | Does not block execution; it blocks release (AC-1827 §5) | Owner | open |
 
