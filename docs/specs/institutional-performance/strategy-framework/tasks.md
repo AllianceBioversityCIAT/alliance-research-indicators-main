@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/strategy-framework/` + client *ODS Admin* pages
 - **Spec id:** 2026-11-strategy-framework
-- **Status:** rev 4 amendment drafted 2026-11-24 (T-18…T-22, Phase 3 gate pending). T-01…T-16 done; T-17 in progress
+- **Status:** **all 23 tasks done (2026-11-30)** — T-17 with accepted gaps; validated (`validation-report.md`). Earlier: rev 4 amendment drafted 2026-11-24 (T-18…T-22, Phase 3 gate pending). T-01…T-16 done; T-17 in progress
 - **Owner:** Hector F. Tobón (requester) · dev lead
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 4)
 - **Linked design:** [`./design.md`](design.md) (r9, Judgment Day lineage 3 approved — [`judgment.md`](judgment.md))
@@ -273,6 +273,7 @@ Parallel-safe pairs (different packages): T-09 with T-04…T-07; T-11 with T-10.
 - **Falsifier:** build the title from `name` → the title test reads *Portfolio 2 – …* → red; route framework errors through `ActionsService.handleBadRequest` → the "no result-title alert" test red.
 - **Red run:** baseline observed — `grep -c 'exportSheetsToXlsx' client/research-indicators/src/app/shared/utils/xlsx-export.util.ts` → `0` (2026-11-17); page specs: predicted — greenfield artifact (observed in T-12).
 - **Disqualifier:** an export test that inspects the row arrays only and never the sheet names/count cannot show "one sheet per level"; assert the workbook object's sheets.
+- *Note 2026-11-30 (validation):* the per-level export this task built was replaced by T-23 follow-up 9 (B-11, D-STF-45: one sheet mirroring the Table view); the task text is kept as the record of what T-12 delivered.
 - **Consumers:** `xlsx-export.util.spec.ts`, `data-table.component.spec.ts`, `organizational-structure.component.spec.ts`, `control-lists.component.spec.ts` (pin `xlsx-export`; `exportRowsToXlsx` must stay unchanged) and `actions.service.spec.ts` (P-36: `handleBadRequest` is not used by the framework and must keep its result-title conflict behaviour) — run them.
 - **Review:** checklist — shell and plumbing; behaviour-heavy parts are T-13…T-15.
 - **Done criteria:** specs green incl. consumers; falsifier reds quoted; `ng build` green; touched-files `tsc` error set unchanged or reduced; completion report names playbook, polish result and `finish review: not run (AKILI execute)`.
@@ -577,14 +578,14 @@ No task is `skip-eligible`. `full`: T-01, T-02, T-05, T-06, T-08, T-09, T-10, T-
 
 | # | Date | Risk / Blocker | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- |
-| RB-1 | 2026-11-17 | ROAR may not return role 11 (P-3) | T-17 Dev check before `/akili-test`; escalate as an external dependency | dev lead | open |
-| RB-2 | 2026-11-17 | A hand-made `sec_roles` row 11 or an overlapping portfolio on Dev (P-17, P-31) | read-only queries before merge | dev lead | open |
+| RB-1 | 2026-11-17 | ROAR may not return role 11 (P-3) | T-17 Dev check before `/akili-test`; escalate as an external dependency | dev lead | **closed 2026-11-30** — ROAR returns 11 (T-17 live check) |
+| RB-2 | 2026-11-17 | A hand-made `sec_roles` row 11 or an overlapping portfolio on Dev (P-17, P-31) | read-only queries before merge | dev lead | **closed 2026-11-30** — row 11 is the migration's; no overlap (T-17) |
 | RB-3 | 2026-11-17 | The Tracking Tool keeps changing | T-09 records file dates; later edits in the pages | T-09 | open |
 
 ## 6. Done definition
 
-- [ ] All tasks `done` with evidence in `execution.md`.
-- [ ] T-17 performed in the running product **before** `/akili-validate` (KZ-007).
+- [x] All tasks `done` with evidence in `execution.md`.
+- [x] T-17 performed in the running product **before** `/akili-validate` (KZ-007) — with owner-accepted gaps.
 - [x] Rev 4: T-18…T-22 done; T-22's measurements and the owner's visual approval recorded before any UI commit. (T-23 added 2026-11-25, also done.)
 - [ ] Every requirement-level AC checked; Swagger documents every endpoint; coverage thresholds green.
 - [ ] Rollout note: Dev pre-merge checks, role assignment owner, backout (design §11).

@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server + client
 - **Spec id:** 2026-11-strategy-framework
-- **Status:** **rev 4 (layout amendment), 2026-11-24 — draft at the Phase 1 gate** (§0b; proposal [`proposal-layout-amendment.md`](proposal-layout-amendment.md)). Previous: rev 3.1, 2026-11-17 — rev 2 approved at the Phase 1 gate; rev 3 amended by the dev lead at the Phase 2 gate (§0, A-6…A-10); rev 3.1 carries the Judgment Day lineage 2 clarifications (R-STF-003 cap and AC.2, R-STF-006 IOB blocking, R-STF-007 title and empty state, R-STF-011 email source, R-STF-012 registry, R-STF-013 AC.2, R-STF-014 machine tokens); **approved 2026-11-17**
+- **Status:** **rev 4 + B-6…B-11, implemented and validated 2026-11-30** (rev 4 approved by the owner when `/akili-execute` was called, 2026-11-24; owner visual OK on every follow-up). Earlier: **rev 4 (layout amendment), 2026-11-24 — draft at the Phase 1 gate** (§0b; proposal [`proposal-layout-amendment.md`](proposal-layout-amendment.md)). Previous: rev 3.1, 2026-11-17 — rev 2 approved at the Phase 1 gate; rev 3 amended by the dev lead at the Phase 2 gate (§0, A-6…A-10); rev 3.1 carries the Judgment Day lineage 2 clarifications (R-STF-003 cap and AC.2, R-STF-006 IOB blocking, R-STF-007 title and empty state, R-STF-011 email source, R-STF-012 registry, R-STF-013 AC.2, R-STF-014 machine tokens); **approved 2026-11-17**
 - **Depth:** **Full** — new role, five new tables (the strategy in **one** self-referencing table), a seed from three workbooks, a cross-module contract (KPIs and mapping attach to Indicators later)
 - **Owner:** Hector F. Tobón (requester) · PISA4 / Strategy Refresh. Scope decisions 2026-11-17 by the dev lead
 - **Parent spec:** [`../family.md`](../family.md) — child 3 of 5. Shared rules **F-2 … F-9** apply and are cited, not restated. **F-1, F-3 and F-8 carry child-3 exceptions** (family amendment 2026-11-17)
@@ -236,6 +236,7 @@ A new sidebar group, **ODS Admin**, gives ODS Admins and System Admins two pages
 
 **Details**
 - Header: eyebrow *ADMIN · ODS*, title `Strategy <start year>–<end year> – Monitoring framework` from the selected portfolio, subtitle, portfolio selector. Toolbar: **Tree | Table** toggle and **Export .xlsx**.
+- *Amended 2026-11-30 (validation; B-10, B-11):* the Portfolio selector and the view toggle (icon buttons, Table left, Tree right) sit inside the list card on the find-field row, not in the page header; the header keeps **New <level-1>** and **Export .xlsx**. The counts show once, as count chips, as the first row of the list band.
 - Summary line per level (*4 performance areas · 13 dimensions · 31 indicators*) and an info banner: *"Changes apply to every module that uses the framework. Items in use cannot be deleted."*
 - *Amended 2026-11-26 (B-8):* no info banner; the summary line sits inside the list card, above the find field, in both the Tree and the Table view.
 - **Tree table** with the details panel beside it (R-STF-016). Columns:
@@ -293,12 +294,13 @@ A new sidebar group, **ODS Admin**, gives ODS Admins and System Admins two pages
 - Level chips (*Performance Areas · 4*, *Dimensions · 13*, *Indicators · 31*) are **count summaries only**; they do not filter.
 - **Clicking a row selects it and opens it in the side details panel (R-STF-016)**; delete is in the panel. The Table view has **no add button**: the page header's **New <level-1>** creates a level-1 element, and children are added from the tree's **+** (R-STF-007).
 - **Export .xlsx** (toolbar) writes one workbook with one sheet per level, all elements of the selected portfolio, sorted by code.
+- *Amended 2026-11-30 (validation; B-11, D-STF-45) — wins over the line above:* the workbook has **one sheet** (named *Values*, the export utility's default) holding every element as the Table view lists it: same rows, default order and columns (Code, Level, Name, Parent, Responsibles). The find field does not narrow it.
 - *Amended 2026-11-25 (B-7):* the header Export is the only Export (the table's own is hidden), and the search is the page's *Find by code or name* field over code and name, the same field as the Tree view.
 
 **Acceptance criteria**
 - [ ] AC.1 — The single table lists all 48 seeded elements (4 + 13 + 31) and passes the F-7 checks with the shared `DataTable`.
 - [ ] AC.2 — Selecting a row and deleting from the panel behave as in the tree.
-- [ ] AC.3 — The workbook has one sheet per level with the seeded counts.
+- [ ] AC.3 — ~~The workbook has one sheet per level with the seeded counts.~~ *Amended 2026-11-30 (B-11):* the workbook has one sheet with all 48 seeded elements in the Table view's order and columns.
 
 ### R-STF-009 — Institutional Objectives page
 
@@ -426,6 +428,7 @@ A new sidebar group, **ODS Admin**, gives ODS Admins and System Admins two pages
 - **Fits the viewport (from 1024 px wide; owner decision 2026-11-24):** at every scroll position of the page, the whole panel (top to bottom edge) is inside the viewport, and its content scrolls inside the panel. The user never has to scroll the page to reach the panel's bottom. *Organizational Structure* has this defect (C-13); these pages must not.
 - **Header:** eyebrow `<LEVEL NAME> · LEVEL <depth>` (Framework) or `INSTITUTIONAL OBJECTIVE`, then the code pill and title. Create mode reads `New <level name>` / `New institutional objective`.
 - **Delete:** in edit mode, a red outlined **Delete** at the **top** of the panel, under the header.
+  - *Amended 2026-11-30 (validation; D-STF-41, owner 2026-11-25) — wins over the line above:* Delete sits in the panel **footer**, left-aligned, with Cancel · Save on the right.
   - It follows the delete rules (R-STF-006) and the existing delete flow.
   - When blocked, it is muted, with `aria-disabled` and the reason.
   - There is no Delete in create mode.

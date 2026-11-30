@@ -69,7 +69,7 @@ Configure the Alliance Strategy 2026–2030 framework once in STAR, under Portfo
 
 Views: **Framework** tab with Tree (Strategy / Monitoring toggle) and Table (level chips); **Institutional Objectives** tab with table and side form. Copy the framework to a new portfolio; export `.xlsx`.
 
-Seed (F-8): 5 IO · 5 SO · 5 EN · 4 PA · 14 DIM · 30 IND from `Alliance-Strategy-2026-2030_20260902.xlsx` (no *Cost Efficiency*, no *Strength of Institutional Partnerships*, no *Powering Impact…* dimension); 28 IOB as illustrative examples, IOB-7 and IOB-27 both kept.
+*(Superseded by revision 6 — the shipped seed is 4 PA · 13 DIM · 31 IND · 28 IOB · 36 links; see the banner.)* Seed (F-8): 5 IO · 5 SO · 5 EN · 4 PA · 14 DIM · 30 IND from `Alliance-Strategy-2026-2030_20260902.xlsx` (no *Cost Efficiency*, no *Strength of Institutional Partnerships*, no *Powering Impact…* dimension); 28 IOB as illustrative examples, IOB-7 and IOB-27 both kept.
 
 ## 6. Non-Goals
 - KPIs (Idea 2), reporting (Idea 3), the mapping module.

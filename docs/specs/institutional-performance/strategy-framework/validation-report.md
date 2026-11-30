@@ -12,7 +12,7 @@
 
 ## 2. Summary
 
-**Verdict: FAIL (conditional) — no functional or security defect; three document/constitution findings block archive.**
+**Verdict: PASS with accepted WARNs (re-validated 2026-11-30).** The first pass was a conditional FAIL on three findings; all three are closed (§11). No functional or security defect.
 
 | Area | Result |
 | --- | --- |
@@ -21,9 +21,9 @@
 | Requirements R-STF-001…016, NFR-STF-001…005 | **PASS** on behaviour; 2 doc FAILs, several WARNs |
 | Security / authorization | **PASS** |
 | Design conformance | **PASS** on code; doc drift inside design.md |
-| Constitution | **FAIL** — hex literals in component styles; guides and TRD not synced |
+| Constitution | **PASS** — hex literals replaced by tokens (FAIL-2 closed); guide/TRD sync left to archive Step 3 (WARN) |
 
-Counts: **3 FAIL · 11 WARN** (4 owner-accepted) · advisories carried in §7.
+Counts: **0 open FAIL** (3 closed) · **10 WARN** (4 owner-accepted; viewport WARN closed) · advisories carried in §7.
 
 ## 3. Task Completion
 
@@ -67,17 +67,17 @@ Not run: Swagger boot, coverage thresholds report.
 | R-STF-003 | WARN | "parent in another Dimension" rejection covered at util level only, no service/integration row |
 | R-STF-006 | WARN | tooltip shows the way-out text, not the blocker name; IOB confirm lacks "· name" — both open owner calls |
 | R-STF-007 | PASS / WARN | behaviour PASS; Details line 238 still places the toggle in the page toolbar (B-10 moved it into the card) |
-| **R-STF-008** | **FAIL (doc)** | Details line 295 and AC.3 still require one sheet per level; code (B-11/D-STF-45) writes one sheet "Values" |
+| R-STF-008 | PASS | *was FAIL (doc):* Details and AC.3 amended 2026-11-30 to one sheet (B-11/D-STF-45) |
 | R-STF-009 | PASS | |
 | R-STF-011 | PASS / WARN-accepted | Dev counts 3 / 48 / 35 / 28 / 36 match; requester review not recorded |
-| **R-STF-016** | **FAIL (doc)** / WARN | Details line 428 still says Delete "at the top"; code puts it in the footer (D-STF-41). AC.4 viewport fit last measured at one height after fu5–fu9 |
+| R-STF-016 | PASS | *was FAIL (doc) + WARN:* Delete line amended to the footer (D-STF-41); AC.4 re-measured 2026-11-30 at 1280×800 and 1280×650 on both pages, page scroll 0, panel inside the viewport |
 | NFR-STF-001 | WARN-accepted | not measured on Dev; local server against Dev DB: editor 353–521 ms (> 300 ms) — open risk |
 | NFR-STF-002, 003, 005 | PASS | |
 | NFR-STF-004 | WARN | `aria-label` on the role-less `p-treeTable` host; no screen-reader pass |
 
 ## 7. Linting & Code Quality
 
-**FAIL — constitution (root `CLAUDE.md` §4.2: no hex literals in components):** `framework.component.scss` `#d9e1eb`, `#b8d4e8` (D-STF-44 documents them) and `ods-field.scss` `#4c5158` ×2 (not documented as an exception).
+**Closed — constitution (root `CLAUDE.md` §4.2):** the hex literals are now tokens: `--ac-grey-800` (existing) and new `--ac-light-blue-75` / `--ac-light-blue-95` (light identical, dark #8197b1 / #93a7bd, icon contrast 3.24:1 / 3.94:1); Reviewer PASS round 30; no colour literal left in ods-admin. `framework.component.scss` is 4.28 kB (warning budget 4 kB) — WARN.
 
 **Advisory (4R), carried from `execution.md`, unresolved:**
 1. Swagger schemas omit the `data` envelope and the 409 `blockers` / 400 `field` bodies (child 4 consumes this contract).
@@ -112,11 +112,11 @@ No `## Constitution Impact` section in `execution.md`. Stale for archive:
 
 | # | Finding | Level | Recommendation |
 | --- | --- | --- | --- |
-| 1 | R-STF-008 Details/AC.3 and design §6.4 say one sheet per level | FAIL | Fix now (docs) |
-| 2 | Hex literals in ods-admin styles | FAIL | Fix now: tokens in `colors.scss` (light + dark), or owner records an explicit exception |
-| 3 | R-STF-016 Details says Delete at the top | FAIL | Fix now (docs) |
-| 4 | Viewport fit not re-measured after fu5–fu9 | WARN | Measure 1280×800 and 1280×650 before archive |
-| 5 | Spec doc sweep (R-STF-007 toolbar, design §6.2/§10/header, proposal counts, 23 tasks, sign-off row, tasks status/RB/Done, family row) | WARN | Fix now (docs) |
+| 1 | R-STF-008 Details/AC.3 and design §6.4 say one sheet per level | ~~FAIL~~ **closed** | Amended inline 2026-11-30 |
+| 2 | Hex literals in ods-admin styles | ~~FAIL~~ **closed** | Tokens (owner choice), Reviewer PASS round 30 |
+| 3 | R-STF-016 Details says Delete at the top | ~~FAIL~~ **closed** | Amended inline 2026-11-30 |
+| 4 | Viewport fit not re-measured after fu5–fu9 | ~~WARN~~ **closed** | Measured 2026-11-30: PASS on both pages, both heights |
+| 5 | Spec doc sweep | **mostly closed** | Amended 2026-11-30; `family.md` row 3 flips at archive (Step 3 item 5) |
 | 6 | Constitution/guide sync (§10) | WARN | At archive (Step 3) |
 | 7 | Style budget 4.22 kB | WARN | Follow-up (trim partial) or accept |
 | 8 | NFR-STF-001 on Dev, live write, seed review | WARN-accepted | Follow-up list |
@@ -127,4 +127,8 @@ No `## Constitution Impact` section in `execution.md`. Stale for archive:
 
 ## 12. Archive Readiness Recommendation
 
-**Not ready yet.** Close FAIL-1 and FAIL-3 (document amendments), decide FAIL-2 (tokens or a recorded exception), and run the viewport re-measure (WARN-4). Everything else is either accepted or can travel as follow-ups in `archive-summary.md`. Then run `/akili-archive institutional-performance/strategy-framework`.
+**Ready to archive** (re-validated 2026-11-30). Open items travel as follow-ups in `archive-summary.md`: NFR-STF-001 on Dev, live write, requester seed review, style budget, dead code, undecided product calls, advisories (1–3 to the child-4 spec), and the guide/TRD sync (archive Step 3).
+
+```text
+/akili-archive institutional-performance/strategy-framework
+```

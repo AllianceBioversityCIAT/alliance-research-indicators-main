@@ -1163,6 +1163,18 @@ Read-only session on `ARI_MYSQL_*` (`SET SESSION TRANSACTION READ ONLY; START TR
 - **Client:** `npm run build` exit 0 with **one ods-admin budget warning** — `framework.component.scss` 4.22 kB vs 4 kB warning (error 8 kB); `npm run lint -- --quiet` clean; `tsc -p tsconfig.spec.json` 0 ods-admin errors; `npm test -- --silent` 413/413 suites, 9,445 tests.
 - Independent coverage audit (`akili-reviewer`, opus) running.
 
+### /akili-validate — findings and remediation (2026-11-30)
+- **Report:** `validation-report.md` (commit `d03cca814`) — conditional FAIL: FAIL-1 R-STF-008/§6.4 per-level export text, FAIL-2 hex literals in ods-admin styles, FAIL-3 R-STF-016 Delete "at the top"; 11 WARN.
+- **Owner (AskUserQuestion):** FAIL-2 → convert to tokens (worker `ctx_55bba38b2359`); viewport re-measure at 1280×800 / 1280×650 → yes, after the worker.
+- **Leader doc fixes (FAIL-1, FAIL-3, sweep), amended inline with "Amended 2026-11-30" lines:** requirements status, R-STF-007 toolbar, R-STF-008 export line + AC.3, R-STF-016 Delete; design status header, §6.2 toolbar, §6.4 export, §10 client-unit note, §14 final row (23 tasks); tasks status, RB-1/RB-2 closed, Done definition, T-12 note; proposal seed line marked superseded. Correction closure grep: remaining "one sheet per level" / "top of the panel" hits are each followed by an amendment, or are D-STF-33 (superseded by D-STF-41's own row) and B-11's own text.
+- *Log-order note:* the "Session handoff (2026-11-26)" entry below is older than the entries above it; entries from 2026-11-26 on were inserted before it.
+
+- **Token worker** (`ctx_55bba38b2359`): `#4c5158` → `var(--ac-grey-800)`; new `--ac-light-blue-75` (#d9e1eb) / `--ac-light-blue-95` (#b8d4e8) in `:root`, dark #8197b1 / #93a7bd, SCSS map entries; client README + `docs/ux-ui/design.md` §7.1 rows; new `ods-field.spec.ts`; K-004 red seen. **Leader re-run:** build exit 0 (`framework.component.scss` 4.28 kB, warning budget still exceeded); jest ods-admin 21/21, 160 tests; lint clean; spec tsc 0 ods-admin; no hex left in ods-admin scss outside comments. Reviewer round 30/34 running.
+- **WARN-4 viewport re-measure (Leader Chrome, 2026-11-30, final tree incl. tokens, owner's role-11 session, a tall element selected):** Framework Tree and Table with 1.1.1, IOB with IOB-1, at **1280×800** and **1280×650** inner viewport: `document.scrollHeight − innerHeight = 0` everywhere; panel bottom 784 / 634 (inside the viewport), content overflow scrolls inside the panel (298 / 447 px Framework, 23 / 172 px IOB); list slot bottom 783 / 633. **D-STF-31 / R-STF-016 AC.4: PASS.**
+
+- **Reviewer** (`akili-reviewer`, opus, round **30/34**): **`STATUS: PASS`** on FAIL-2 (no literal left; light identical; names fit the scale; `$colors` map adds harmless `.abc-/.atc-light-blue-75/95` classes; dark contrast 3.24:1 / 3.94:1 recomputed). Leader closed its two gaps: `git diff docs/ux-ui/design.md` = the light-blue token row only; the three other specs that read `colors.scss` pass (3 suites, 507 tests).
+- **Re-validation: PASS with accepted WARNs** — `validation-report.md` updated (FAIL-1/2/3 and the viewport WARN closed). Ready for `/akili-archive`.
+
 ### Session handoff (2026-11-26)
 The owner is closing this session and will continue in a new one with more UI changes. State at close:
 - **Branch** `institutional-kpis`, HEAD `8e7daaae7`. The working tree is clean, except that this handoff entry is committed on its own. **Nothing is pushed**; the owner pushes.
