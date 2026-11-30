@@ -202,7 +202,7 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 
 ### T-04 — Preview `format=html`: DTO, controller, Swagger, e2e
 
-- **Status:** [~] in progress (parked 2026-11-30) · **Size:** M · **Dependencies:** T-03
+- **Status:** [x] done · **Size:** M · **Dependencies:** T-03
 - **Requirements covered:**
   - R-PDE-011: all six scenarios (200 html, 403, 400 `format=xml`, 503 missing template, 503 unset host, 500 render failure) and its BUT (no send, no write)
   - R-PDE-011: JSON byte-for-byte unchanged
@@ -237,12 +237,12 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 - **Consumers (P-10 preview grep):** `pi-digest.controller.ts`, `pi-digest.module.ts`, `pi-digest.controller.spec.ts`, `dto/pi-digest-preview.query.dto.ts`, `test/pi-digest.e2e-spec.ts`. All five are in scope. Client: 0 hits.
 - **Review:** `checklist` (thin HTTP edge over T-03; the risk is the envelope and the JSON path, both pinned by tests).
 - **Done when:**
-  - [ ] The baseline red and the three falsifier reds are quoted.
-  - [ ] `npx jest src/domain/entities/pi-digest --silent` is green.
-  - [ ] `npm run test:e2e -- pi-digest` is green on scratch.
-  - [ ] `npm run build` is green.
-  - [ ] `npx eslint` on the touched files is clean.
-  - [ ] The `format` query shows in `/swagger`, quoted from the generated document or a screenshot.
+  - [x] The baseline red and the three falsifier reds are quoted.
+  - [x] `npx jest src/domain/entities/pi-digest --silent` is green.
+  - [x] `npm run test:e2e -- pi-digest` is green on scratch.
+  - [x] `npm run build` is green.
+  - [x] `npx eslint` on the touched files is clean.
+  - [x] The `format` query shows in `/swagger`, quoted from the generated document or a screenshot.
 - **Skills:** `nestjs-expert`, `api-design-principles`, `tdd`
 
 ---

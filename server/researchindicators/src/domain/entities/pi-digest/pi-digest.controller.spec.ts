@@ -2,22 +2,36 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { INestApplication } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
 import { PiDigestPayloadDto } from './dto/pi-digest-payload.dto';
+import {
+  PiDigestEmailConfigException,
+  PiDigestRenderException,
+} from './email/pi-digest-email.errors';
+import { PiDigestEmailRenderer } from './email/pi-digest-email.renderer';
 import { PiDigestController } from './pi-digest.controller';
 import { PiDigestService } from './pi-digest.service';
 
 describe('PiDigestController', () => {
   const payload = { pi: { carnet: 'C12345' } } as PiDigestPayloadDto;
+  const email = {
+    subject: 'STAR Portfolio Digest | 18-25 November 2026',
+    html: '<p>preview</p>',
+  };
   const aggregateForPi = jest.fn().mockResolvedValue(payload);
+  const render = jest.fn().mockResolvedValue(email);
   let app: INestApplication;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [PiDigestController],
-      providers: [{ provide: PiDigestService, useValue: { aggregateForPi } }],
+      providers: [
+        { provide: PiDigestService, useValue: { aggregateForPi } },
+        { provide: PiDigestEmailRenderer, useValue: { render } },
+      ],
     }).compile();
     app = moduleRef.createNestApplication();
     app.use((req, _res, next) => {
@@ -35,6 +49,8 @@ describe('PiDigestController', () => {
   beforeEach(() => {
     aggregateForPi.mockClear();
     aggregateForPi.mockResolvedValue(payload);
+    render.mockReset();
+    render.mockResolvedValue(email);
   });
 
   it('delegates the preview and returns the PI digest payload envelope', async () => {
@@ -139,9 +155,71 @@ describe('PiDigestController', () => {
     expect(source).toContain("@ApiTags('PI Digest')");
     expect(source).toContain('@ApiBearerAuth()');
     expect(source).toContain('@ApiOperation(');
-    expect(source.match(/@ApiQuery\(/g)).toHaveLength(3);
+    expect(source.match(/@ApiQuery\(/g)).toHaveLength(4);
+    expect(source).toContain("name: 'format'");
     expect(source).toContain('@Roles(SecRolesEnum.SYSTEM_ADMIN)');
     expect(source).toContain('@UseGuards(RolesGuard)');
     expect(source).toContain('new ValidationPipe(');
+  });
+
+  it('returns { subject, html } when format is html', async () => {
+    const res = await request(app.getHttpServer()).get(
+      '/api/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      description: 'PI digest email preview',
+      status: 200,
+      data: email,
+      errors: null,
+    });
+    expect(render).toHaveBeenCalledWith(payload);
+  });
+
+  it('passes an unset host through as 503', async () => {
+    render.mockRejectedValue(new PiDigestEmailConfigException());
+
+    const res = await request(app.getHttpServer()).get(
+      '/api/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(res.body)).toContain('ARI_CLIENT_HOST');
+  });
+
+  it('passes a render failure through as 500', async () => {
+    render.mockRejectedValue(new PiDigestRenderException('strict-mode miss'));
+
+    const res = await request(app.getHttpServer()).get(
+      '/api/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).toContain('strict-mode miss');
+  });
+
+  it('lists format in the generated OpenAPI document', () => {
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder()
+        .setTitle('Research Indicators API')
+        .setVersion('1.0')
+        .addBearerAuth()
+        .build(),
+    );
+    const parameters = Object.values(document.paths).flatMap(
+      (path) => path.get?.parameters ?? [],
+    );
+    const format = parameters.find(
+      (parameter) => 'name' in parameter && parameter.name === 'format',
+    );
+
+    expect(format).toMatchObject({
+      name: 'format',
+      in: 'query',
+      required: false,
+      schema: { type: 'string', enum: ['json', 'html'] },
+    });
   });
 });

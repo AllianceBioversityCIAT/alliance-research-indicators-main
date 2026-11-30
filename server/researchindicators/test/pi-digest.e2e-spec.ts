@@ -10,9 +10,13 @@ import { INestApplication, VersioningType } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { JwtMiddleware } from '../src/domain/shared/middlewares/jwr.middleware';
-import { SecRolesEnum } from '../src/domain/shared/enum/sec_role.enum';
+import { PI_ACTIVITY_DIGEST_TEMPLATE_HTML } from '../src/db/migrations/1796050481943-insertPiActivityDigestTemplate';
+import { PiDigestEventEnum } from '../src/domain/entities/pi-digest/enum/pi-digest-event.enum';
 import { PiDigestRepository } from '../src/domain/entities/pi-digest/repositories/pi-digest.repository';
+import { Template } from '../src/domain/shared/auxiliar/template/entities/template.entity';
+import { TemplateEnum } from '../src/domain/shared/auxiliar/template/enum/template.enum';
+import { SecRolesEnum } from '../src/domain/shared/enum/sec_role.enum';
+import { JwtMiddleware } from '../src/domain/shared/middlewares/jwr.middleware';
 
 const requireInherited = (name: string): string => {
   const value = process.env[name];
@@ -53,8 +57,10 @@ for (const key of [
 }
 process.env.ARI_MQ_HOST = '127.0.0.1:9';
 process.env.ARI_IS_PRODUCTION = 'false';
+process.env.ARI_CLIENT_HOST = 'https://star.example';
 
 let roles: number[] = [SecRolesEnum.SYSTEM_ADMIN];
+let digestTemplate: string | null = PI_ACTIVITY_DIGEST_TEMPLATE_HTML;
 
 describe('PI digest preview mounted by the real AppModule (P-14)', () => {
   let app: INestApplication;
@@ -115,13 +121,38 @@ describe('PI digest preview mounted by the real AppModule (P-14)', () => {
       return [];
     });
     jest.spyOn(repo, 'findDelegateHistory').mockResolvedValue([]);
-    jest.spyOn(repo, 'findStatusEvents').mockResolvedValue([]);
+    jest.spyOn(repo, 'findStatusEvents').mockResolvedValue([
+      {
+        carnet: 'C12345',
+        project_code: 'P-1',
+        project_title: 'Title',
+        result_id: 100,
+        result_code: 'STAR-100',
+        result_title: 'A result',
+        indicator: 'Knowledge product (KP)',
+        event: PiDigestEventEnum.APPROVED,
+        at: '2026-11-20T15:04:00.000Z',
+      },
+    ]);
     jest.spyOn(repo, 'findTipCompletions').mockResolvedValue([]);
     jest.spyOn(repo, 'findPrmsAccepted').mockResolvedValue([]);
     jest.spyOn(repo, 'findResultCounters').mockResolvedValue([]);
     jest.spyOn(repo, 'findPending').mockResolvedValue({
       results_pending_approval: [],
       bilateral_not_synced: [],
+    });
+
+    const templateRepo = ds.getRepository(Template);
+    const findTemplate = templateRepo.findOne.bind(templateRepo);
+    jest.spyOn(templateRepo, 'findOne').mockImplementation((options) => {
+      const where = options?.where as { name?: string } | undefined;
+      if (where?.name === TemplateEnum.PI_ACTIVITY_DIGEST) {
+        if (digestTemplate === null) return Promise.resolve(null);
+        return Promise.resolve({
+          template: digestTemplate,
+        } as Template);
+      }
+      return findTemplate(options);
     });
   }, 180_000);
 
@@ -131,6 +162,7 @@ describe('PI digest preview mounted by the real AppModule (P-14)', () => {
 
   beforeEach(() => {
     roles = [SecRolesEnum.SYSTEM_ADMIN];
+    digestTemplate = PI_ACTIVITY_DIGEST_TEMPLATE_HTML;
   });
 
   it('SYSTEM_ADMIN receives 200 and the PI digest payload envelope', async () => {
@@ -172,5 +204,48 @@ describe('PI digest preview mounted by the real AppModule (P-14)', () => {
     );
 
     expect(res.status).toBe(404);
+  });
+
+  it('format=html returns the email preview for a SYSTEM_ADMIN', async () => {
+    const res = await request(app.getHttpServer()).get(
+      '/api/pi-digest/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.description).toBe('PI digest email preview');
+    expect(res.body.data.subject.startsWith('STAR Portfolio Digest |')).toBe(
+      true,
+    );
+    expect(res.body.data.html).toContain('https://star.example/result/');
+    expect(res.headers['content-type']).toContain('application/json');
+  });
+
+  it('a non-admin receives 403 for format=html', async () => {
+    roles = [SecRolesEnum.CONTRIBUTOR];
+
+    const res = await request(app.getHttpServer()).get(
+      '/api/pi-digest/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(403);
+  });
+
+  it('format=xml is 400', async () => {
+    const res = await request(app.getHttpServer()).get(
+      '/api/pi-digest/preview?carnet=C12345&format=xml',
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  it('a missing template is 503 and errors names pi-activity-digest', async () => {
+    digestTemplate = null;
+
+    const res = await request(app.getHttpServer()).get(
+      '/api/pi-digest/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.body.errors).toContain('pi-activity-digest');
   });
 });

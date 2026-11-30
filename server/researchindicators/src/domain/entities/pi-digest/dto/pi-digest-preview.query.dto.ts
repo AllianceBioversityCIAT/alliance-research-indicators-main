@@ -1,6 +1,7 @@
 // @akili-spec changes/pi-activity-digest/pi-digest-aggregation
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsIn,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
@@ -50,4 +51,14 @@ export class PiDigestPreviewQueryDto {
     message: 'end must be UTC with a Z or numeric offset',
   })
   end?: string;
+
+  @ApiPropertyOptional({
+    enum: ['json', 'html'],
+    description:
+      'json (default) returns the digest payload. html returns the email subject and HTML inside the same envelope. Any other value is rejected.',
+    example: 'html',
+  })
+  @IsOptional()
+  @IsIn(['json', 'html'])
+  format?: 'json' | 'html';
 }

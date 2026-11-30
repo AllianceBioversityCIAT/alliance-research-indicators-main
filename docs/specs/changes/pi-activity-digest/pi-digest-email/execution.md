@@ -270,7 +270,7 @@
 
 ### T-04 — Preview `format=html`: DTO, controller, Swagger, e2e
 
-**Status:** `[~]` parked (owner paused the session on 2026-11-30) · **Skills:** `nestjs-expert`, `api-design-principles`, `tdd` · **Effort:** medium
+**Status:** PASS (attempt 1; parked once at the owner's pause and resumed) · **Date:** 2026-11-30 · **Skills:** `nestjs-expert`, `api-design-principles`, `tdd` (task defaults) · **Effort:** medium
 
 - **Attempt 1, in flight at the pause:** a fresh Orca worker, dispatch `ctx_716bf4ee1374` (Cursor, `grok-4.7-high`), terminal `term_c0681868-493d-48c6-9b59-82b915f41089`, run `run_5595416db0c0`. The brief is at the session scratchpad `t04-brief.md`; it is not durable, so rebuild it from tasks.md T-04 if needed.
 - The worker was left running and its `worker_done` will land in the Orca inbox. To resume:
@@ -279,3 +279,42 @@
   3. Spawn the Reviewer (override (b): response shape).
 - If the report is lost, the working tree holds whatever uncommitted T-04 edits exist (expected files: `pi-digest.controller.ts`, its spec, `dto/pi-digest-preview.query.dto.ts`, the new `dto/pi-digest-email.dto.ts`, and `test/pi-digest.e2e-spec.ts`). A fresh worker audits that partial diff and continues (runtime ladder rung 4).
 - Nothing about T-04 has been reviewed or committed yet.
+
+#### Attempt 1: resumed and closed
+
+- **Runtime events:** network death ×1 (the worker's Cursor session logged `Connection failed`, 11 times, during the final verification; the session was alive and its context had survived, 65%). **Recovered at rung 3, resume-by-message** (`msg_6b19a1b6194d`). Delivery was verified at the target terminal. No attempt was consumed.
+- **Files changed** (≈ 234 added LOC):
+  - `server/researchindicators/src/domain/entities/pi-digest/dto/pi-digest-preview.query.dto.ts` (+11)
+  - `…/dto/pi-digest-email.dto.ts` (new, 22)
+  - `…/pi-digest.controller.ts` (+36/−2)
+  - `…/pi-digest.controller.spec.ts` (+80/−2)
+  - `server/researchindicators/test/pi-digest.e2e-spec.ts` (+78/−3)
+- **Consumer grep** (`grep -rn "pi-digest/preview\|PiDigestPreviewQueryDto" src test ../../client/research-indicators/src`): hits only in the query DTO, the email DTO, the controller and the e2e spec. The client has 0 hits.
+- **Baseline red** (e2e `format=html`, run before the DTO change): `{"status":400,"body":{"description":"BadRequestException","status":400,"errors":["property format should not exist"],…,"path":"/api/pi-digest/preview?carnet=C12345&format=html"}}`.
+- **Falsifier reds.** All three were seen before the network drop and reverted:
+  1. `format` removed from the DTO. Under the stock ts-jest config the suite fails to compile: TS2339 "Property 'format' does not exist on type 'PiDigestPreviewQueryDto'". With diagnostics off, the 200 case returns 400 "property format should not exist".
+  2. JSON routed through the renderer. The deep-equal fails: it expected `data.pi.carnet` "C12345" and received `data.subject` "STAR Portfolio Digest | 18-25 November 2026" and `data.html`.
+  3. `PiDigestTemplateMissingException` caught and returned as 200: "Expected 503, Received 200" in "a missing template is 503 and errors names pi-activity-digest".
+- **Swagger:** `SwaggerModule.createDocument` on the controller test app produced `{"name":"format","required":false,"in":"query",…,"schema":{"enum":["json","html"],"type":"string"}}`. An assertion locks its name, `in`, `required` and `enum`.
+- **Fixture change:** the e2e `findStatusEvents` spy now returns one approved STAR-100 row on P-1, so the seeded template emits a result URL.
+- **Evidence re-run (Leader inline, non-author, scratch DB):** `VERIFIED`.
+  - Unit: 6 suites, 81 tests pass.
+  - `npx jest --config ./test/jest-e2e.json pi-digest`: 8 pass.
+  - Build: exit 0.
+  - eslint on the 5 files: exit 0.
+- **Reviewer (`akili-reviewer`, Claude) verdict:** `PASS`. T-04 conforms to R-PDE-011, design §4, D-PDE-5, D-PDE-11, I-5 and DC-8.
+  - The JSON path is unchanged, and its unit and e2e assertions are untouched. The STAR-100 row weakens no JSON assertion.
+  - 503 is asserted on `errors`, not `description`.
+  - The HTML goes out inside the JSON envelope; the e2e checks `content-type` is `application/json`.
+  - All six scenarios are covered: e2e covers 200, 403, 400 (`xml`) and 503 (template); the controller spec covers 503 (host) and 500 (render).
+  - There is no send or write path, and the scratch guard is intact.
+  - Red 1 counts as seen: a compile failure turns the committed suite red, and the runtime 400 was also observed.
+- **ADVISORY (recorded, not gating):**
+  1. The unit tests for the unset host and the render failure assert Nest's default body, because the controller-spec app has no `GlobalExceptions` filter. So "`errors` names `ARI_CLIENT_HOST`" is inferred from the same mapping the 503 e2e proves, not asserted directly.
+  2. No test asserts the no-send/no-write BUT; it holds by code review.
+  3. If someone loosens `@IsIn`, the e2e `format=xml → 400` case is the only guard.
+  4. Pre-existing: the e2e `if (!repo) return;` at line 105 would skip the template spy. It is unreachable while the module is registered.
+- **Requirements covered:** R-PDE-011 (all six scenarios plus the BUT), requirements §7, DC-8, and R-PDE-005's Unknown event → HTTP 500 (traceability row).
+- **spawns:** implementer (cursor/grok-4.7-high), not reported by host, ended died (network) → resumed → complete · reviewer (akili-reviewer), not reported by host, ended pass.
+- **Running totals vs budget** (design §14, re-estimated by the owner at the T-03 tripwire): tasks 4/5 · LOC ≈ 2,525 of ≈ 2,600 · review rounds 6 of ≈ 10. Within budget.
+- **Final verification:** green.

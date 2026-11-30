@@ -11,17 +11,21 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExtraModels,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
+  getSchemaPath,
 } from '@nestjs/swagger';
 import { Roles } from '../../shared/decorators/roles.decorator';
 import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
 import { RolesGuard } from '../../shared/guards/roles.guard';
 import { ResponseUtils } from '../../shared/utils/response.utils';
+import { PiDigestEmailDto } from './dto/pi-digest-email.dto';
 import { PiDigestPayloadDto } from './dto/pi-digest-payload.dto';
 import { PiDigestPreviewQueryDto } from './dto/pi-digest-preview.query.dto';
+import { PiDigestEmailRenderer } from './email/pi-digest-email.renderer';
 import {
   defaultPeriod,
   PiDigestPeriodBounds,
@@ -31,11 +35,15 @@ import { PiDigestService } from './pi-digest.service';
 
 @ApiTags('PI Digest')
 @ApiBearerAuth()
+@ApiExtraModels(PiDigestPayloadDto, PiDigestEmailDto)
 @Roles(SecRolesEnum.SYSTEM_ADMIN)
 @UseGuards(RolesGuard)
 @Controller()
 export class PiDigestController {
-  constructor(private readonly piDigestService: PiDigestService) {}
+  constructor(
+    private readonly piDigestService: PiDigestService,
+    private readonly piDigestEmailRenderer: PiDigestEmailRenderer,
+  ) {}
 
   @Get('preview')
   @ApiOperation({
@@ -66,7 +74,24 @@ export class PiDigestController {
       'Period end, ISO 8601 UTC, exclusive. Must include a Z or numeric offset (offset-less values are rejected). Send with start, or omit both for the weekly default.',
     example: '2026-11-25T10:00:00.000Z',
   })
-  @ApiOkResponse({ type: PiDigestPayloadDto })
+  @ApiQuery({
+    name: 'format',
+    required: false,
+    enum: ['json', 'html'],
+    description:
+      'json (default) returns the digest payload. html returns the email subject and HTML inside the same envelope. Any other value is rejected.',
+    example: 'html',
+  })
+  @ApiOkResponse({
+    description:
+      'format json or omitted returns the digest payload. format=html returns { subject, html } inside the same envelope.',
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(PiDigestPayloadDto) },
+        { $ref: getSchemaPath(PiDigestEmailDto) },
+      ],
+    },
+  })
   @UsePipes(
     new ValidationPipe({
       whitelist: true,
@@ -79,6 +104,15 @@ export class PiDigestController {
       query.carnet,
       this.periodFrom(query),
     );
+    if (query.format === 'html') {
+      const email = await this.piDigestEmailRenderer.render(data);
+      return ResponseUtils.format({
+        data: email,
+        description: 'PI digest email preview',
+        status: HttpStatus.OK,
+        errors: null,
+      });
+    }
     return ResponseUtils.format({
       data,
       description: 'PI digest payload',
