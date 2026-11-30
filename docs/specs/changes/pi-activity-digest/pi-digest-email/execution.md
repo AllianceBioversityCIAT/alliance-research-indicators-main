@@ -353,3 +353,32 @@
   - `migration:show` after the apply: `[X] 413 InsertPiActivityDigestTemplate1796050481943`, with 0 pending. The single `error` grep hit is the migration name `AddedErrorMessageAiReport`, not an error.
   - Row in `sec_template`: `sec_template_id 22`, `name pi-activity-digest`, `is_active 1`, `description "PI Activity Digest email (AC-1827)"`, `LENGTH(template) 2747`.
   - The template byte length matches the compiled constant (`Buffer.byteLength` = 2747).
+- **HITL candidates (Leader, read-only on Dev).** The compiled `PiDigestRepository` queries were run with `SET SESSION TRANSACTION READ ONLY` and charset `utf8mb4_0900_ai_ci`. These were handed to the owner:
+  - **`13238` (JONATHAN YAW MOCKSHELL, 7 projects), `[2026-10-06T00:00:00Z, 2026-11-14T00:00:00Z)`.** This is the only PI with both OICR and TIP links.
+    - S231 `TIP-28727` (Knowledge Product) synced to PRMS on 10-28.
+    - `STAR-554` OICR approved on 10-06, and `STAR-704` OICR approved on 11-13.
+    - Bilateral pending `TIP-18463` (A1585).
+  - **`BIO101871` (Bartholomeus PANIS, 7 projects), `[2026-10-19T00:00:00Z, 2026-11-25T00:00:00Z)`.**
+    - A1080: 5 STAR approvals.
+    - `STAR-698` approved and synced, so it should merge into one line.
+    - 3 OICR approvals: STAR-634, STAR-635, STAR-713.
+    - Bilateral pending `STAR-640`.
+- **Timing (NFR-PDE-002 / R-1), owner authorized 2026-11-30:** *"si, corre la medición de tiempos"*.
+  - **Grok worker:** dispatch `ctx_3ecdd3d7a3be` died from a provider limit (`You're out of usage`) before writing anything. The tree was clean and the terminal was closed. Runtime ladder: the owner chose a different transport, so this is not an attempt.
+  - **Owner choice:** a Claude Sonnet subagent (`akili-implementer` wrapper).
+  - **Script** (scratchpad, uncommitted): `timing/digest-email-timing.js`, which extends child-1's `aggregate-all-timing.js`.
+    - It registers the real compiled `Template` entity, so the renderer's real loader runs (no stub).
+    - Host comes from `.env` `ARI_CLIENT_HOST`. Period is `[2026-11-20T00:00:00Z, 2026-11-27T00:00:00Z)`. Reporting-year stub is 2026.
+  - **Read-only proof:** `transaction_read_only = 1`. The `INSERT` probe fails with errno `1792` `ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION`.
+  - **Implementer runs, render-only:**
+    - 46.17 / 56.73 / 69.91 ms; mean 57.60 ms; spread 41.85%.
+    - aggregate ≈ 6.0–6.2 s.
+    - 304 PIs per run, 304 ok, 0 failed.
+    - Longest HTML: carnet `06214`, 27,920 bytes.
+  - **Leader re-run 1:** 50.65 / 68.95 / **421.6** ms; spread 538%. **Not evidence** under the >50% falsifier. One render leg spiked; that leg includes a template read over the VPN.
+  - **Leader re-run 2:** 48.33 / 53.01 / 44.81 ms; mean 48.72 ms; median 48.33; spread 16.97%; 304/304 ok; longest HTML `06214` 27,920 bytes. **VERIFIED** against the Implementer's numbers.
+    - Every valid run is far below the ≤ 2 s render-only target.
+    - R-1: the longest body, 27,920 bytes, is far below the column's 65,535 limit, which applies to the template, not the output.
+  - **KZ-017 scope:** these runs cannot reach production load, real SMTP, or the real reporting-year resolver.
+  - **Observation:** one of six render legs spiked to about 420 ms. Render-only is not immune to the network, because each run reads the template once.
+- **Pending owner action:** the HITL click-through (preview HTML, then STAR / TIP / OICR links as a non-admin), and OQ-E2's copy hand-off.
