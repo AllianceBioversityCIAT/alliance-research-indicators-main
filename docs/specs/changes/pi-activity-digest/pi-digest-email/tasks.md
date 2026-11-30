@@ -7,7 +7,7 @@
 - **Status:** not-started · **Owner:** David Casañas / ARI · **Last updated:** 2026-11-30
 - **Linked:** [`requirements.md`](requirements.md) · [`design.md`](design.md) · [`judgment.md`](judgment.md) (APPROVED)
 - **Branch:** `AC-1825-PI-Oriented-Periodic-Activity-Digest-Instead-of-Per-Event-Delegate-Notifications`
-- **Budget (design §14):** 5 tasks · ≈ 1,900 LOC · ≈ 10 review rounds. `/akili-execute` stops and escalates when actuals exceed it.
+- **Budget (design §14):** 5 tasks · ≈ 1,900 LOC · ≈ 10 review rounds. **Re-estimated 2026-11-30 by the owner, at the T-03 tripwire: ≈ 2,600 LOC.** `/akili-execute` stops and escalates when actuals exceed it.
 
 All paths below are relative to `server/researchindicators/`. Module root `M` = `src/domain/entities/pi-digest/`. Template dir `TPL` = `src/domain/shared/auxiliar/template/`.
 
@@ -202,7 +202,7 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 
 ### T-04 — Preview `format=html`: DTO, controller, Swagger, e2e
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-03
+- **Status:** [~] in progress (parked 2026-11-30) · **Size:** M · **Dependencies:** T-03
 - **Requirements covered:**
   - R-PDE-011: all six scenarios (200 html, 403, 400 `format=xml`, 503 missing template, 503 unset host, 500 render failure) and its BUT (no send, no write)
   - R-PDE-011: JSON byte-for-byte unchanged

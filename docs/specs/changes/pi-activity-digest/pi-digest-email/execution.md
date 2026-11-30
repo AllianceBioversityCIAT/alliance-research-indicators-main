@@ -264,3 +264,18 @@
   - T-02 (231 against ~280) and T-03 (618 against ~450) were close to estimate.
   - Nothing was added beyond the approved scope. Both FAILs were requirement clauses the spec already owned.
 - **Decision required:** the owner decides whether to continue to T-04 and T-05 with the budget re-estimated to ≈ 2,600 LOC, or to stop here. This entry is not `auto-approved`.
+- **Owner decision (2026-11-30):** *"Continue, re-estimate ≈2,600 (Recommended)"*. The budget is re-estimated to ≈ 2,600 LOC; tasks (5) and review rounds (≈ 10) are unchanged. The tripwire compares future tasks against the new figure.
+
+---
+
+### T-04 — Preview `format=html`: DTO, controller, Swagger, e2e
+
+**Status:** `[~]` parked (owner paused the session on 2026-11-30) · **Skills:** `nestjs-expert`, `api-design-principles`, `tdd` · **Effort:** medium
+
+- **Attempt 1, in flight at the pause:** a fresh Orca worker, dispatch `ctx_716bf4ee1374` (Cursor, `grok-4.7-high`), terminal `term_c0681868-493d-48c6-9b59-82b915f41089`, run `run_5595416db0c0`. The brief is at the session scratchpad `t04-brief.md`; it is not durable, so rebuild it from tasks.md T-04 if needed.
+- The worker was left running and its `worker_done` will land in the Orca inbox. To resume:
+  1. Run `orca orchestration inbox --terminal run:run_5595416db0c0 --limit 50` and read the T-04 report.
+  2. Re-run the evidence (unit + e2e on scratch + build + eslint).
+  3. Spawn the Reviewer (override (b): response shape).
+- If the report is lost, the working tree holds whatever uncommitted T-04 edits exist (expected files: `pi-digest.controller.ts`, its spec, `dto/pi-digest-preview.query.dto.ts`, the new `dto/pi-digest-email.dto.ts`, and `test/pi-digest.e2e-spec.ts`). A fresh worker audits that partial diff and continues (runtime ladder rung 4).
+- Nothing about T-04 has been reviewed or committed yet.
