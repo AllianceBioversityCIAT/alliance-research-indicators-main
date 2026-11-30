@@ -342,7 +342,7 @@ Parallel-safe pairs (different packages): T-09 with T-04…T-07; T-11 with T-10.
 ### Phase D — Verification in the running product
 
 ### T-17 — Dev deploy checks and HITL visual pass
-- **Status:** todo · **Size:** S · **Depends:** T-10, T-15, T-16
+- **Status:** done with accepted gaps (2026-11-30 — `execution.md` § T-17: DB checks, P-3 live 200/403 and menu PASS; live write → 200, NFR-STF-001 on Dev and requester seed review accepted as follow-ups by the owner) · **Size:** S · **Depends:** T-10, T-15, T-16
 - **Requirements:** R-STF-013 AC.2 and R-STF-014 AC.2 (live, with a real ODS-only user), R-STF-007 / R-STF-009 visual fidelity, NFR-STF-001 (re-timed on Dev), NFR-STF-004 (manual keyboard pass), R-STF-011 (requester review of seeded content and unmatched list); requirements §10 rows without an automated check
 - **Design:** §10 Dev and HITL rows, §11; P-3, P-17, P-31
 - **Scope:**
