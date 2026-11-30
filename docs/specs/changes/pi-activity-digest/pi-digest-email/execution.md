@@ -318,3 +318,21 @@
 - **spawns:** implementer (cursor/grok-4.7-high), not reported by host, ended died (network) → resumed → complete · reviewer (akili-reviewer), not reported by host, ended pass.
 - **Running totals vs budget** (design §14, re-estimated by the owner at the T-03 tripwire): tasks 4/5 · LOC ≈ 2,525 of ≈ 2,600 · review rounds 6 of ≈ 10. Within budget.
 - **Final verification:** green.
+
+---
+
+### T-05 — Dev HITL, timing, full gates
+
+**Status:** in progress · **Date:** 2026-11-30
+
+- **Full gates (Leader; no worker active; server package):**
+  - `npm test -- --silent`: `Test Suites: 470 passed, 470 total` · `Tests: 4978 passed, 4978 total`.
+  - `npx jest --config ./test/jest-e2e.json pi-digest` (scratch): `Test Suites: 1 passed` · `Tests: 8 passed`.
+  - `npm run build`: exit 0.
+  - `npx eslint src/domain/entities/pi-digest src/domain/shared/auxiliar/template`: exit 0.
+  - **Scope (KZ-017):** the e2e run covers only `pi-digest`. The other e2e and integration configs were not run here.
+- **Dev read-only probe:** a P-15 `indicators` query on `ARI_MYSQL_*` returned `connect ETIMEDOUT` after the owner changed networks. Waiting for the owner to reconnect (VPN).
+- **Pending owner actions:**
+  - apply migration `1796050481943` on Dev;
+  - HITL click-through: preview `format=html`, then STAR, TIP and OICR links as a non-admin;
+  - authorize the read-only timing run on Dev.
