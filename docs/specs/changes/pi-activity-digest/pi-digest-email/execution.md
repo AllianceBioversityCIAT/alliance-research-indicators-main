@@ -336,3 +336,20 @@
   - apply migration `1796050481943` on Dev;
   - HITL click-through: preview `format=html`, then STAR, TIP and OICR links as a non-admin;
   - authorize the read-only timing run on Dev.
+- **Dev read-only probe (owner on VPN, 2026-11-30):**
+  - **P-15 is settled.** `SELECT indicator_id, name FROM indicators` returned:
+    - 1 Capacity Sharing for Development
+    - 2 Innovation Development
+    - 3 Knowledge Product
+    - 4 Policy Change
+    - 5 Outcome Impact Case Report (OICR)
+    - 6 Innovation Use
+
+    Only id 5 ends in `(X)`, so the short label is `OICR`. Every other indicator prints its full name (D-PDE-8).
+  - **Before the owner applied the migration:**
+    - `sec_template` `pi-activity-digest` active count: 0.
+    - `migration:show` (ANSI stripped): no errors. Exactly one pending migration, `[ ] InsertPiActivityDigestTemplate1796050481943`.
+- **Migration applied on Dev by the owner** (*"ya la apliqué, verifica"*). The agent wrote nothing.
+  - `migration:show` after the apply: `[X] 413 InsertPiActivityDigestTemplate1796050481943`, with 0 pending. The single `error` grep hit is the migration name `AddedErrorMessageAiReport`, not an error.
+  - Row in `sec_template`: `sec_template_id 22`, `name pi-activity-digest`, `is_active 1`, `description "PI Activity Digest email (AC-1827)"`, `LENGTH(template) 2747`.
+  - The template byte length matches the compiled constant (`Buffer.byteLength` = 2747).
