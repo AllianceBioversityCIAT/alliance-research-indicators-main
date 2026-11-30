@@ -143,7 +143,7 @@ Common helpers, each with its own test:
 - **Line join.** Segments are joined with ` | `, and empty segments are dropped, so there are no double spaces.
 - **Ordering.** One collator, `Intl.Collator('en', { numeric: true })`, with a fixed locale. It gives a numeric-aware order (W-15).
 - **Date sort key.** Epoch milliseconds parsed from `at`. A comparator, not a sentinel value: a blank or invalid date always sorts **after** every valid date, whatever the direction, then by code (R-PDE-012).
-- **Every key is always present.** Each line object always carries `text`, `linkLabel` and `url`. A line without a link has `''` for the last two, never a missing key, and the template guards links with `{{#if url}}`. Strict mode then cannot throw on a link-less line, which the renderer spec checks with delegate, new-project and no-results lines.
+- **Every key is always present.** Each line object always carries `text`, `linkLabel` and `url`. `text` stops **before** the link segment; the visible line is `text` + ` | ` + the anchor `linkLabel` (clarified 2026-11-30 at T-01 review, so the template renders `{{text}}{{#if url}} | <a href="{{url}}">{{linkLabel}}</a>{{/if}}`). A line without a link has `''` for the last two, never a missing key, and the template guards links with `{{#if url}}`. Strict mode then cannot throw on a link-less line, which the renderer spec checks with delegate, new-project and no-results lines.
 - **Text is raw.** Escaping is the template's job only, so nothing is escaped twice (D-PDE-4).
 
 ### 5.2 Activity blocks
@@ -153,7 +153,7 @@ Common helpers, each with its own test:
 3. **Block 2.** Added and removed delegates are merged and sorted by `at`, descending, then by `project_code`. The delegate falls back from name to email to `A delegate`. The actor clause is dropped when the actor is blank.
 4. **Block 3.** New projects, sorted by `project_code`. The `: <title>` part is dropped when the title is blank.
 5. **Block 4.** OICR approvals. The labels follow block 1's rules (distinct, fixed order, same joiners), with `approved` and `oicr_approved` both giving `Approved`. No event is dropped (e.g. `OICR Approved and Synchronized to PRMS`). The link label is `View OICR` and the sort is the same as block 1.
-6. The short indicator is taken from the group's first event. Every event of one `result_code` belongs to one result.
+6. The short indicator is taken from the group's first event with a **non-blank** indicator (judgment I-6; aligned 2026-11-30 at T-01). Every event of one `result_code` belongs to one result.
 7. An event value outside the four-value enum → `PiDigestRenderException` (D-PDE-7).
 
 ### 5.3 Renderer (stateless)

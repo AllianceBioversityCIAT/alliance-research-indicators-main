@@ -33,7 +33,7 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 
 ### T-01 — Pure view builder
 
-- **Status:** [ ] todo · **Size:** L · **Dependencies:** none
+- **Status:** [x] done · **Size:** L · **Dependencies:** none
 - **Requirements covered:**
   - R-PDE-001: all four label formats, both scenarios, the AND IT MUST (`end − 1 ms`), the BUT (no timezone shift) and the unparsable-date scenario (error thrown here, mapped in T-03)
   - R-PDE-003: the scenario, its AND IT MUST (zero shown) and its BUT (no `delegates_per_project` / `results_submitted_reporting_year`)
@@ -78,11 +78,11 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 - **Consumers:** none (new symbols).
 - **Review:** `full` (the logic-heavy core of the spec; every rule of the email lives here).
 - **Done when:**
-  - [ ] All eight falsifier reds are observed and quoted in `execution.md`.
-  - [ ] `npx jest src/domain/entities/pi-digest/email --silent` is green.
-  - [ ] The same run is green under `TZ=Pacific/Kiritimati` and under `TZ=America/Bogota`.
-  - [ ] `npm run build` is green.
-  - [ ] `npx eslint src/domain/entities/pi-digest/email` is clean (bare eslint, not `npm run lint`; K-001).
+  - [x] All eight falsifier reds are observed and quoted in `execution.md`.
+  - [x] `npx jest src/domain/entities/pi-digest/email --silent` is green.
+  - [x] The same run is green under `TZ=Pacific/Kiritimati` and under `TZ=America/Bogota`.
+  - [x] `npm run build` is green.
+  - [x] `npx eslint src/domain/entities/pi-digest/email` is clean (bare eslint, not `npm run lint`; K-001).
 - **Skills:** `nestjs-expert`, `tdd`, `error-handling-patterns`
 
 ---
