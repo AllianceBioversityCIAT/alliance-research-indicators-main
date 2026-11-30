@@ -4,6 +4,12 @@
   // blue next to --ac-grey-100. Used for selected chips and other "active but
   // quiet" backgrounds.
   --ac-light-blue-50: #e6f2ff;
+  // 75 and 95 are surface fills, not ramp steps. Lightness falls
+  // 50 → 75 → 95 → 100 (Y 0.875, 0.746, 0.631, 0.609), so 95 stays
+  // above 100. Active view-toggle and its hover. Light values are the
+  // colours ods-admin used to write as literals.
+  --ac-light-blue-75: #d9e1eb;
+  --ac-light-blue-95: #b8d4e8;
   --ac-light-blue-100: #79d9ff;
   --ac-light-blue-200: #00b6ff;
   --ac-light-blue-300: #1689ca;
@@ -182,6 +188,8 @@
 // Color map to be used in the mixins
 $colors: (
   'light-blue-50': #e6f2ff,
+  'light-blue-75': #d9e1eb,
+  'light-blue-95': #b8d4e8,
   'light-blue-100': #79d9ff,
   'light-blue-200': #00b6ff,
   'light-blue-300': #1689ca,
@@ -224,6 +232,12 @@ $colors: (
 [data-theme='dark'] {
   --ac-background: #191919;
   --ac-light-blue-50: #2f3d4d;
+  // Same hue and saturation as dark -50 (hsl 212 24%), lifted until the
+  // dark -400 icon (#23466b) clears 3:1. On #2f3d4d that icon is 1.14:1;
+  // against black the ceiling is 2.16:1, so a darker surface cannot hold it.
+  // Hover is one step lighter.
+  --ac-light-blue-75: #8197b1;
+  --ac-light-blue-95: #93a7bd;
   --ac-light-blue-100: #4a708b;
   --ac-light-blue-200: #369;
   --ac-light-blue-300: #2b5986;

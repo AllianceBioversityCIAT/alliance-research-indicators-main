@@ -348,7 +348,7 @@ Tokens live in `client/research-indicators/src/styles/colors.scss`, `src/styles/
 
 | Family | Token range | Use |
 |---|---|---|
-| Light blue | `--ac-light-blue-50`, `-100` … `-500` | Informational accents, links. `-50` is a **surface tint**, not a ramp step: the quietest blue that still reads as blue beside `--ac-grey-100`, for "selected but calm" backgrounds such as filter chips. Never use it for text. |
+| Light blue | `--ac-light-blue-50`, `-75`, `-95`, `-100` … `-500` | Informational accents, links. `-50` is a **surface tint**, not a ramp step: the quietest blue that still reads as blue beside `--ac-grey-100`, for "selected but calm" backgrounds such as filter chips. Never use it for text. `-75` (`#d9e1eb`) and `-95` (`#b8d4e8`) are further surface fills between `-50` and `-100` (active view-toggle and its hover); both stay lighter than `-100`. Dark: `#8197b1` and `#93a7bd`, the same hue as dark `-50` lifted so the dark `-400` icon (`#23466b`) clears 3:1 (3.24:1 on `-75`, 3.94:1 on `-95`). |
 | Warning (amber) | `--ac-warning-1`, `--ac-warning-surface`, `--ac-warning-fg` | The three tokens an amber notice needs: left rule, surface, foreground. Same values in dark mode. Used by the inactive-delegate warning in the Assign PI Delegate modal and the Administrator-view banner. |
 | Primary blue | `--ac-primary-blue-100` … `-700` | Brand, navbar, primary CTAs |
 | Green | `--ac-green-100` … `-700` | Indicators 1–3 (capacity sharing, innovation dev, policy change A) |
