@@ -1,5 +1,6 @@
 // @akili-spec changes/pi-activity-digest/pi-digest-aggregation
 import { Module } from '@nestjs/common';
+import { PiDigestEmailRenderer } from './email/pi-digest-email.renderer';
 import { PiDigestController } from './pi-digest.controller';
 import { PiDigestService } from './pi-digest.service';
 import { PiDigestRepository } from './repositories/pi-digest.repository';
@@ -10,6 +11,7 @@ import { PiDigestRepository } from './repositories/pi-digest.repository';
  */
 @Module({
   controllers: [PiDigestController],
-  providers: [PiDigestService, PiDigestRepository],
+  providers: [PiDigestService, PiDigestRepository, PiDigestEmailRenderer],
+  exports: [PiDigestEmailRenderer],
 })
 export class PiDigestModule {}

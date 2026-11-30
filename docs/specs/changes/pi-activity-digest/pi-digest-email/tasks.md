@@ -151,7 +151,7 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 
 ### T-03 — Stateless renderer with named errors, tested on the real template
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-01, T-02
+- **Status:** [x] done · **Size:** M · **Dependencies:** T-01, T-02
 - **Requirements covered:**
   - R-PDE-002: the Empty-sections scenario and its BUT (no empty heading or list), and the Fixed-copy scenario, on rendered HTML
   - R-PDE-007: its scenario and its BUT, on rendered HTML; the same subject for both bodies
@@ -192,10 +192,10 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 - **Consumers:** `PiDigestModule` exports gain one provider. `grep -rn 'PiDigestModule' src test` must be quoted to show which modules import it (today `entities.module.ts:209`); none of them breaks on a new export.
 - **Review:** `full`.
 - **Done when:**
-  - [ ] All four reds are quoted.
-  - [ ] `npx jest src/domain/entities/pi-digest --silent` is green.
-  - [ ] `npm run build` is green.
-  - [ ] `npx eslint src/domain/entities/pi-digest` is clean.
+  - [x] All four reds are quoted.
+  - [x] `npx jest src/domain/entities/pi-digest --silent` is green.
+  - [x] `npm run build` is green.
+  - [x] `npx eslint src/domain/entities/pi-digest` is clean.
 - **Skills:** `nestjs-expert`, `tdd`, `error-handling-patterns`
 
 ---

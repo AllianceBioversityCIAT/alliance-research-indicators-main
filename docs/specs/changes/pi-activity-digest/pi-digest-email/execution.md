@@ -167,3 +167,100 @@
 - **spawns:** implementer (cursor/grok-4.7-high) not reported by host, ended complete; reviewer (akili-reviewer) not reported by host, ended pass.
 - **Running totals vs budget (design §14):** tasks 2 of 5 · LOC ≈ 1,673 (1,442 + 231) of ≈ 1,900 · review rounds 3 of ≈ 10. There is no overrun yet. T-03 (estimated ~450) will cross the LOC tripwire, and the run will stop at T-03's gate if it does.
 - **Final verification:** green.
+
+---
+
+### T-03 — Stateless renderer with named errors, tested on the real template
+
+**Status:** PASS (attempt 2) · **Date:** 2026-11-30 · **Skills:** `nestjs-expert`, `tdd`, `error-handling-patterns` (task defaults) · **Effort:** high
+
+#### Attempt 1
+
+- **Implementer:** fresh Orca worker, dispatch `ctx_91e7a1e77131` (Cursor, `grok-4.7-high`).
+- **Files changed:**
+  - `server/researchindicators/src/domain/entities/pi-digest/pi-digest.module.ts`: provider and export.
+  - `…/email/pi-digest-email.renderer.ts`: new.
+  - `…/email/pi-digest-email.renderer.spec.ts`: new.
+  - The diff is 611 lines.
+- **Consumer grep** (`grep -rn 'PiDigestModule' src test`):
+  - `main.routes.ts:80,459` and `entities.module.ts:105,209` reference the class only.
+  - The `test/pi-digest.e2e-spec.ts:4` hit is a comment.
+  - The controller spec lists its providers explicitly and does not import the module. Nothing breaks.
+- **Reds, quoted from the Implementer report** (each was seen, then reverted):
+  1. Compile without `strict`: `names a strict-mode miss on {{unknownField}}` gives "Received promise resolved instead of rejected … {"html": "Hello ", "subject": "STAR Portfolio Digest | 1-15 November 2026"}".
+  2. Compiled delegate cached on `this`: `reads the template once per render call` gives "Expected number of calls: 2 / Received number of calls: 1".
+  3. Error escapes the `renderMany` loop: `keeps a rejected event inside one batch result` gives "PiDigestRenderException: Unknown digest event: rejected at PiDigestEmailRenderer.renderMany (pi-digest-email.renderer.ts:67:16)".
+  4. `{{text}}` changed to `{{{text}}}` in a local copy served by `findOne`: `escapes a project title that contains R&D <script>` gives "Expected substring: "R&amp;D &lt;script&gt;" / Received string contained: Project G100 | New Project Assigned: R&D <script>alert(1)</script>".
+- **Evidence re-run (Leader inline, non-author):** `VERIFIED`.
+  - `npx jest src/domain/entities/pi-digest --silent`: 6 suites, 77 tests pass.
+  - eslint: exit 0.
+  - `npm run build`: exit 0.
+- **Reviewer (`akili-reviewer`, Claude) verdict:** `FAIL`.
+  - **Summary:**
+    - The renderer code matches the spec: design §5.3, D-PDE-2/6/10/11/12/14, the AppConfig rule, NFR-PDE-001, and the module export.
+    - The four reds are reachable as written. Red 4 is reachable only as a hand edit of the test, which Falsifier 4 allows.
+    - The FAIL is two test gaps for requirement clauses that T-03 says it covers on rendered HTML. Both fixes touch the test file only.
+  1. **Discovered Issue:** The counts-only test (`renders only the overview and the no-changes line…`) reads only `html`. Nothing in the T-03 suite checks that a counts-only body has the same subject as a full body.
+     - **Violated Rule:** tasks.md T-03 "R-PDE-007: its scenario and its BUT, on rendered HTML; **the same subject for both bodies**"; requirements.md R-PDE-007 Scenario "AND the subject is the same as for a full body (R-PDE-001)".
+     - **Remediation Suggestion:** Take `subject` from both `render(fullPayload())` and `render(countsOnlyPayload())`. Assert they are equal and also equal to `'STAR Portfolio Digest | 1-15 November 2026'`.
+  2. **Discovered Issue:** The empty-`pending` test only checks that the "Action Required" heading is absent. It never checks for an empty `<ul>`. In the template, the `<ul>` sits inside the same `{{#if show.actionRequired}}` guard as the heading (constant, lines 36–43). If that guard were narrowed to the heading alone, the output would contain an empty `<ul …></ul>` and every test would still pass. Counts-only does not catch this either, because its lists are not empty.
+     - **Violated Rule:** tasks.md T-03 "R-PDE-002: the Empty-sections scenario **and its BUT (no empty heading or list)** … on rendered HTML"; requirements.md R-PDE-002 "BUT it must NOT render an empty heading or an empty list for sections 2–4".
+     - **Remediation Suggestion:** In the empty-pending test, assert `html` does not match `/<ul[^>]*>\s*<\/ul>/`. Also assert that the number of `<ul` equals the number of `<h2` (3 here). Record the red from narrowing the guard to the heading only.
+  - **ADVISORY (recorded, not gating):**
+    - Single-payload `render` does not log a render failure, although §9 says one log per failed payload. Confirm that `GlobalExceptions` covers this on the preview path.
+    - A template that fails to compile is not logged in either method.
+    - Commit Falsifier 4 as a permanent test, so the rendered-escaping assertion is proven by the suite and not only by a hand edit.
+    - The highest-id rule is checked only through the `findOne` arguments (KZ-017). This is acceptable at unit level and will be proven on a real database at T-05.
+    - The counts-only test does not check the fixed-copy items 1–2 and 4–6.
+    - The full fixture has no bilateral STAR or TIP line. These lines share the shape of the pending-approval line, so the risk is low.
+- **Leader adjudication:** both issues are in scope; they are clauses T-03 explicitly owns. This is not a spec gap. Attempt 1 is consumed. The rework goes to the same retained worker, with xhigh depth requested in the brief.
+- **spawns:**
+  - implementer (cursor/grok-4.7-high): not reported by host; ended complete.
+  - reviewer (akili-reviewer): not reported by host; ended fail.
+
+#### Attempt 2
+
+- **Implementer:** the same retained worker, follow-up dispatch `ctx_a983d494c65e` (`grok-4.7-high`, xhigh depth requested).
+- **Files changed:** `…/email/pi-digest-email.renderer.spec.ts` only. The renderer and the module are unchanged from attempt 1. The total diff is 618 lines.
+- **New reds, quoted from the Implementer report** (each seen, then reverted):
+  1. Counts-only period shifted to December. `renders only the overview and the no-changes line when there is no activity`: Expected "STAR Portfolio Digest | 1-15 November 2026" / Received "STAR Portfolio Digest | 1-15 December 2026" at spec:143 `expect(subject).toBe(full.subject)`.
+  2. A local copy where `{{#if show.actionRequired}}` wraps only the heading, served by `findOne`. `hides Action Required when pending is empty`: `expect(received).not.toMatch(/<ul[^>]*>\s*<\/ul>/)`, received `<ul style="margin:0 0 16px;padding-left:20px;">\n</ul>`. The migration constant was not edited.
+- **Evidence re-run (Leader inline, non-author):** `VERIFIED`.
+  - jest `src/domain/entities/pi-digest`: 6 suites, 77 tests pass.
+  - build: exit 0.
+  - eslint: exit 0.
+- **Reviewer (`akili-reviewer`, Claude) verdict:** `PASS`.
+  - Both attempt-1 issues are closed.
+  - The subject is checked for equality between both bodies and also pinned to the literal value.
+  - An empty `<ul>` is rejected, and the `<ul>` count is checked against the `<h2>` count.
+  - Both reds are reachable (KZ-014), and nothing regressed.
+- **ADVISORY (recorded, not gating):**
+  - spec:145 duplicates the subject literal already pinned at spec:82. This is harmless.
+  - The `<ul>` = `<h2>` count assumes one list per section. A future template that splits a section into two lists would go red without a real defect.
+- **Requirements covered:**
+  - R-PDE-002: Empty-sections scenario, its BUT, and the Fixed-copy scenario, on rendered HTML.
+  - R-PDE-007: scenario, BUT, and same subject for both bodies.
+  - R-PDE-009: rendered escaping.
+  - R-PDE-010: missing row, strict mode, and highest id (at the `findOne`-argument level; KZ-017 scope, proven on a real database at T-05).
+  - NFR-PDE-001 and the NFR-PDE-002 read counts.
+  - DC-1 and DC-5.
+- **spawns:**
+  - implementer (cursor/grok-4.7-high): not reported by host; ended complete.
+  - reviewer (akili-reviewer): not reported by host; ended pass.
+- **Running totals vs budget (design §14):**
+  - Tasks: 3 of 5.
+  - LOC: ≈ 2,291 (1,442 + 231 + 618) against ≈ 1,900. **This exceeds the budget.**
+  - Review rounds: 5 of ≈ 10.
+- **Final verification:** green.
+
+## Budget tripwire: after T-03 (2026-11-30)
+
+> No mandate widens pre-approval: an owner brief that says "never stop" or "treat every gate as approved" pre-approves routine gates only. The exceptions in `/akili-propose` Step 1 *Approval Mode* (HALT, Pivot, budget tripwire, `FATAL_FAIL`, `PRODUCT_BUG`, destructive actions) still stop, and the stop message quotes this sentence.
+
+- **Delta:** the LOC estimate was ≈ 1,900 (src + tests). After three of five tasks the actual is ≈ 2,291, which is about +391 (+21%). T-04 is estimated at ~240 and T-05 at ~50–100 (a timing script), so the projected final is ≈ 2,600, about +37%. Review rounds are within budget: 5 used of ≈ 10, with 2–4 still expected.
+- **Cause:** the excess is almost entirely in **tests** in T-01.
+  - T-01 came to ≈ 1,442 lines against an estimate of ≈ 930: an 846-line spec against ~600, and a 517-line view against ~330.
+  - The view needed explicit comparators, a first-non-blank indicator and per-block line builders, and the spec needed one fixture per rule across 10 falsifiers. The original estimate did not price this.
+  - T-02 (231 against ~280) and T-03 (618 against ~450) were close to estimate.
+  - Nothing was added beyond the approved scope. Both FAILs were requirement clauses the spec already owned.
+- **Decision required:** the owner decides whether to continue to T-04 and T-05 with the budget re-estimated to ≈ 2,600 LOC, or to stop here. This entry is not `auto-approved`.
