@@ -13,13 +13,16 @@ import { KpiReadService } from './kpi-read.service';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
 import { KpiRulesService } from './kpi-rules.service';
 import { KpiWriteService } from './kpi-write.service';
+import { KpiControlListUsageProvider } from './usage/kpi-control-list-usage.provider';
+import { KpiFrameworkUsageProvider } from './usage/kpi-framework-usage.provider';
+import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
 
 /**
  * Institutional KPIs module shell (design 2.1). T-05 declares the
  * repositories; T-06 adds the rules service, T-07 the write service and the
  * report-count registry, T-08 adds delete, carry forward and the reporting
- * deadline to the write service; T-09 adds the read service; the usage providers
- * (T-10) and the controller (T-11) follow. The route node is `main.routes.ts` (`institutional-kpis`);
+ * deadline to the write service; T-09 adds the read service; T-10 the three usage providers
+ * (registered in `onModuleInit`); the controller (T-11) follows. The route node is `main.routes.ts` (`institutional-kpis`);
  * this module is imported by `EntitiesModule` (KZ-017: the route node alone
  * does not mount it).
  */
@@ -40,6 +43,9 @@ import { KpiWriteService } from './kpi-write.service';
     KpiReportCountRegistry,
     KpiWriteService,
     KpiReadService,
+    KpiFrameworkUsageProvider,
+    KpiControlListUsageProvider,
+    KpiOrgUnitUsageProvider,
   ],
   exports: [
     InstitutionalKpiRepository,

@@ -215,7 +215,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`
 
 ### T-10 — Usage providers into Framework, Control Lists and Org units
-- **Status:** todo · **Size:** S · **Depends:** T-09
+- **Status:** done · **Size:** S · **Depends:** T-09
 - **Requirements:** R-KPI-020 (all Details; AC.1, AC.2, AC.3); src R-IND-2, R-LIST-5
 - **Design:** §5.5; P-2, P-3, P-4, P-10, P-25, P-28
 - **Scope:** three providers registered in `onModuleInit`; framework roll-up via own `parent_id` query; Control Lists registration behind the `getConsumerNamesForKey` guard (as `org-level-usage.provider.ts:38-44`).

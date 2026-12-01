@@ -273,3 +273,15 @@
 - Reviewer (same reviewer, re-review): **PASS** — both issues resolved (issue 1 by the owner's spec amendment); advisories covered on real rows
 - ADVISORY carried: T-12 must assert K11 returns the seeded 2026 year; T-11 must not widen K11 email exposure
 - Requirements covered: R-KPI-011 (people view), R-KPI-012 (units of a year), R-KPI-014 (K8, AC.2), R-KPI-018 (data half), R-KPI-019 (data), R-KPI-021 (consumer read; empty year — seeded half → T-12), NFR-KPI-001
+
+### T-10 — Usage providers into Framework, Control Lists and Org units — PASS (attempt 1)
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort medium; skills `nestjs-expert`
+- files changed (6; +862/−2): new `institutional-kpis/usage/kpi-framework-usage.provider.ts` (consumer `KPIs`; elements roll up through `framework_elements.parent_id` with own queries, no `resolve` 200-id cap; objectives per `objective_id`), `kpi-control-list-usage.provider.ts` (`KPI setup`; four `kpi.*` keys; guard as `org-level-usage.provider.ts:38-44`), `kpi-org-unit-usage.provider.ts` (`KPI setup`; DISTINCT KPI years per unit), `kpi-usage.providers.spec.ts` (9), `test/institutional-kpis-usage.integration-spec.ts` (7); module registers the three providers
+- consumers: framework provider via `FrameworkReadService` (editor rows; `deleteElement`/`deleteObjective` blockers inside their transactions); Control Lists via `removeValue` (no transaction), `getInUseCounts`, `usedBy`; org unit via `assertNoLinkedRecords` (inside the delete transaction) and `getLinkedData`. All plain non-locking reads on live rows (never the change log)
+- Implementer verification: unit (institutional-kpis, strategy-framework, control-lists, organizational-structure) 59 / 1,488; integration (`test/jest-integration.json`) 11 / 124; eslint, build clean; fixtures 0. No pre-provider red observed (tests written after) — the falsifier reds stand in
+- Falsifiers: Control Lists provider without the guard, init twice → `Expected length: 1 / Received length: 3` (boot + 2 manual); direct ids only → area `"4290": 7 expected, 0 received`, both dimensions 0. Disqualifier honoured: dimension with indicators 2 + 1 → 3 (max would give 2), area 7
+- evidence re-run (Leader, non-author): **VERIFIED** — same unit set 59 / 1,488; integration (all `test/institutional-kpis*` + strategy-framework-crud, -module-wiring, control-lists-usage, -values, -module-wiring, org-structure-consumers, -module-wiring) 12 / 126; eslint exit 0; build exit 0; full server `npm test` 528 suites / 6,416 passed
+- Reviewer (`akili-reviewer`, opus, checklist): **PASS** — roll-up walks every ancestor level, terminates, filters to requested ids; guard matches the exemplar; assumptions 1–3 conform
+- ADVISORY (non-gating): `countByElementIds` reads KPI years across all portfolios (design §5.5 says "for the portfolio"; no wrong count reachable, cost only — inside the framework delete transaction); `KPI_LIST_KEYS` exported mutable array (make `readonly`); Control Lists provider issues four queries per call (`UNION ALL` would do one)
+- Requirements covered: R-KPI-020 (AC.1, AC.2, AC.3); src R-IND-2, R-LIST-5
