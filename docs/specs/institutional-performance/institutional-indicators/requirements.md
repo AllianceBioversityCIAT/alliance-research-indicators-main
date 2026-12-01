@@ -2,8 +2,8 @@
 
 - **Module:** institutional-performance — server + client
 - **Spec id:** 2026-12-institutional-indicators
-- **Status:** **approved 2026-12-01** (Phase 1 gate, owner); OQ-1 decided
-- **Depth:** **Full** — new module (five tables), an extension of the archived Control Lists module (two tables, a changed consumer read), a one-time seed from a workbook, cross-module seams (Strategy Framework, Control Lists, Organizational Structure, child 5)
+- **Status:** **approved 2026-12-01** (Phase 1 gate, owner); OQ-1 decided · **rev 2 (2026-12-01)** — Judgment Day round 1 fixes: KPI lists already exist (R-KPI-004), physical delete with snapshot (R-KPI-013, Q-JD-1), audit wording (R-KPI-014), reject-vs-coerce (R-KPI-009, 010)
+- **Depth:** **Full** — new module (six tables), an extension of the archived Control Lists module (two tables, a changed consumer read), a one-time seed from a workbook, cross-module seams (Strategy Framework, Control Lists, Organizational Structure, child 5)
 - **Type:** Change · **Deliverable:** software · **Approval Mode:** `gated`
 - **Owner:** Hector F. Tobón (requester) · Manuel Almánzar (IBD, source spec author; decisions Q-1…Q-15)
 - **Parent spec:** [`../family.md`](../family.md) — child 4 of 5. Shared rules F-2, F-4, F-5, F-7, F-9 apply and are cited, not restated. **F-1, F-3, F-6 and F-8 carry child-4 exceptions** (family amendment 2026-12-01)
@@ -34,7 +34,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 | Term | Meaning |
 | --- | --- |
 | **KPI** | Permanent identity with a code `KPI-###` (3+ digits), shared by all years |
-| **KPI year** | One KPI's row for one portfolio and year. A KPI "exists in year Y" when it has a non-deleted KPI year for Y |
+| **KPI year** | One KPI's row for one portfolio and year. A KPI "exists in year Y" when it has a KPI year row for Y (deleting it in Y removes that row, R-KPI-013) |
 | **Indicator** | A framework element at the indicator level of the portfolio (child 3) |
 | **Institutional Objective (IOB)** | Child 3's annual objective of a portfolio and year |
 | **Contributing unit** | An org unit (permanent ID) that reports a value for the KPI in that year |
@@ -61,6 +61,8 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 | C-8 | The org structure is global, versioned per year, with permanent unit IDs | archived `organizational-structure` R-ORG-010; family F-2, F-9 |
 | C-9 | Child 3 copies a year's IOBs to the next year (`409` when the target year already has IOBs, all or nothing) | archived `strategy-framework` R-STF-010 |
 | C-10 | Role `ODS_ADMIN = 11` exists | `server/…/domain/shared/enum/sec_role.enum.ts:12` |
+| C-12 | The four KPI vocabularies **already exist** in Control Lists, seeded with fixed ids: category 1 *Key Performance Indicators (KPIs)*; lists 1 `kpi.unit_of_measure` (UOM), 2 `kpi.direction` (DIR), 3 `kpi.measurement_frequency` (FRQ), 4 `kpi.level` (KLV), 5 `kpi.type` (KTY); values 1–17 hold the 17 labels of R-KPI-004, 18–19 are `kpi.type`. Proposal fact 3.7 said no KPI list existed (corrected by Judgment Day JD-1) | `server/…/src/db/seeds/control-lists.seed.ts:40-46,87-127,165-330` |
+| C-13 | Framework elements, control-list values and org units are deleted **physically** by their modules | `strategy-framework.service.ts:334`; `control-lists.service.ts:591-603`; `organizational-structure.service.ts:600-665` |
 | C-11 | Seed workbook counts (67 KPIs, 31 indicators, 26 objectives) come from the source spec | `UNVERIFIED — confirm at source before relying on it` — the workbook is on SharePoint (proposal R-2) |
 
 **Affected surface (what renders on the routes):** the shared sidebar (*ODS Admin* group gains a third item), the new KPI setup page (list + editor + unit *Browse* dialog), the shared `DataTable` (F-7), the shared modal/alert host, the shared staff picker of child 3, **and the Control Lists page** (its value form and values table gain metadata), and the Strategy Framework page (indicator rows show KPI counts and block deletes through the registry).
@@ -91,7 +93,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As an** Admin **I want** a list to declare which metadata its values carry **so that** rules can read typed metadata instead of labels or codes (src R-LIST-2, R-LIST-4).
 
 **Details**
-- A list holds zero or more **attributes**: `attr_key` (unique within the list, `^[a-z][a-z0-9_]{1,49}$`, immutable after create), name, optional description, **data type** (`BOOLEAN`, `NUMBER`, `TEXT`, `CHOICE`), `choices` (required and non-empty for `CHOICE`, forbidden otherwise), required flag, optional default value (valid for the type), **system** flag, display order.
+- A list holds zero or more **attributes**: `attr_key` (unique within the list, `^[a-z][a-z0-9_]{1,49}$`, immutable after create), name, optional description, **data type** (`BOOLEAN`, `NUMBER`, `TEXT`, `CHOICE`), `choices` (required and non-empty for `CHOICE`, forbidden otherwise), optional minimum and maximum (only for `NUMBER`), required flag, optional default value (valid for the type), **system** flag, display order.
 - A **system** attribute cannot be deleted, and its key and data type cannot change. Name, description, choices (only by adding), default and order stay editable. Only seed migrations set the system flag; the API does not.
 - Adding an attribute to a list that already has values gives every existing value the default (none when no default; a required attribute without a default cannot be added to a list with values → `400`).
 - Deleting a non-system attribute deletes its stored values with it.
@@ -120,7 +122,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - The value form renders one field per declared attribute, in attribute order: checkbox for `BOOLEAN`, number input for `NUMBER`, text input for `TEXT`, select for `CHOICE`. Required attributes show the red asterisk.
-- On create and update, metadata is validated against the declared types: wrong type, a `CHOICE` outside its choices, a missing required attribute, or an undeclared key → `400` naming the attribute. Value and metadata are saved together, all or nothing.
+- On create and update, metadata is validated against the declared types: wrong type, a `NUMBER` outside the attribute's minimum/maximum, a `CHOICE` outside its choices, a missing required attribute, or an undeclared key → `400` naming the attribute. Value and metadata are saved together, all or nothing.
 - On update, omitted attributes keep their stored value; `null` clears a non-required attribute.
 - The values table shows a **Metadata** column summarizing the stored attributes (`key: value`, comma-separated, ellipsis + tooltip).
 
@@ -158,26 +160,33 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 **Acceptance criteria**
 - [ ] AC.1 — Typed `metadata` per value; `{}` for a list without attributes; `org.level` response otherwise unchanged.
 
-### R-KPI-004 — KPI control lists seeded (src R-LIST-1, proposal §5.3)
+### R-KPI-004 — KPI control lists get their metadata (src R-LIST-1, proposal §5.3, C-12)
 
-- **As** ODS **we want** the four KPI vocabularies created with values and metadata **so that** the editor works on day one.
+- **As** ODS **we want** the existing KPI vocabularies to carry the metadata the rules read **so that** the editor works on day one.
 
 **Details**
-- Category *Institutional KPIs*, four lists, all values applying to all portfolios:
+- The four lists **already exist** (C-12) and keep their keys, prefixes, category, values and ids (keys are immutable, R-CLG-003). This spec adds only attributes and value metadata. `kpi.type` is not used by this spec and is not changed.
 
-| Key | Prefix | Values | System attributes |
+| Key (existing) | Prefix | Values (existing ids) | System attributes |
 | --- | --- | --- | --- |
-| `kpi.unit_of_measure` | `UOM` | Percentage (%), Count, Days, Score (0-100), USD, Ratio, Yes/No | `value_type` (CHOICE: percent, integer, decimal, score, boolean), `min`, `max`, `decimals` (NUMBER), `allows_unit_targets` (BOOLEAN) |
-| `kpi.direction` | `DIR` | Increase, Decrease, Maintain within range | `is_range` (BOOLEAN) |
-| `kpi.frequency` | `FRQ` | Monthly, Quarterly, Semi-annual, Annual | `periods_per_year` (NUMBER) |
-| `kpi.level` | `LVL` | Strategic, Tactical, Operational | `allows_smt` (BOOLEAN), `hint` (TEXT) |
+| `kpi.unit_of_measure` | `UOM` | 1 Percentage (%), 2 Count, 3 Days, 4 Score (0-100), 5 USD, 6 Ratio, 7 Yes/No | `value_type` (CHOICE: percent, integer, decimal, score, boolean), `min`, `max` (NUMBER), `decimals` (NUMBER, 0–4), `allows_unit_targets` (BOOLEAN) |
+| `kpi.direction` | `DIR` | 8 Increase, 9 Decrease, 10 Maintain within range | `is_range` (BOOLEAN) |
+| `kpi.measurement_frequency` | `FRQ` | 11 Monthly, 12 Quarterly, 13 Semi-annual, 14 Annual | `periods_per_year` (NUMBER) |
+| `kpi.level` | `KLV` | 15 Strategic, 16 Tactical, 17 Operational | `allows_smt` (BOOLEAN), `hint` (TEXT) |
 
-- Metadata per value as in the proposal §5.3 and Q-10: Percentage `percent` 0–100, 1 decimal, no unit targets; Count `integer` ≥ 0; Days `integer` ≥ 0; Score `score` 0–100; USD `decimal` ≥ 0, 2 decimals; Ratio `decimal` ≥ 0, no unit targets; Yes/No `boolean`, no unit targets. Count, Days, USD allow unit targets. *Maintain within range* `is_range = true`. Frequencies 12 / 4 / 2 / 1. Strategic `allows_smt = true`, others `false`; `hint` = src R-LVL-1 texts.
+- **9 system attributes, 48 value-attribute rows** (7×5 + 3×1 + 4×1 + 3×2).
+- Metadata per value (proposal §5.3, Q-10): Percentage `percent`, 0–100, 1 decimal, no unit targets · Count `integer`, ≥ 0, 0 decimals, unit targets · Days `integer`, ≥ 0, 0 decimals, unit targets · Score `score`, 0–100, 0 decimals, no unit targets · USD `decimal`, ≥ 0, 2 decimals, unit targets · Ratio `decimal`, ≥ 0, 2 decimals, no unit targets · Yes/No `boolean`, no bounds, 0 decimals, no unit targets. *Maintain within range* `is_range = true`, the others `false`. Frequencies 12 / 4 / 2 / 1. Strategic `allows_smt = true`, others `false`; `hint` = src R-LVL-1 texts.
 - Each list registers an in-use provider (R-KPI-020).
 - Re-running the seed changes nothing.
 
+#### Scenario: Lists kept
+- GIVEN the lists of C-12
+- WHEN the seed runs
+- THEN lists 1–4 carry the 9 system attributes and the 48 value rows
+- BUT it must NOT create, rename or re-key any list or value
+
 **Acceptance criteria**
-- [ ] AC.1 — After the migration the four lists, 17 values and their metadata exist as tabled; second run → zero changes.
+- [ ] AC.1 — After the migration: 9 system attributes, 48 value-attribute rows with the tabled values; list and value rows unchanged; second run → zero changes.
 
 ### B. KPI data and rules
 
@@ -244,7 +253,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 **Details**
 - Fields: unit of measure, baseline (text ≤ 100), the year's target, direction, frequency, data source (≤ 500), evidence (≤ 500), calculation method (≤ 2000), comments (≤ 2000). Readiness and legacy owner text are stored (from the seed) and shown read-only.
 - Target and unit targets are validated against the unit value's metadata, read at save time: `boolean` → Yes or No; other types → a number within `[min, max]` (each bound only when set) with at most `decimals` decimals (integer types: 0). Violations → `400` naming the field and the rule.
-- Each control-list field must hold a value of its own list (membership check, R-CLG-004) → `400` otherwise. A **deactivated** value stays valid on KPI years that already store it but is not offered for new selections (src R-LIST-5).
+- Each control-list field (`kpi.unit_of_measure`, `kpi.direction`, `kpi.measurement_frequency`, `kpi.level`) must hold a value of its own list (membership check, R-CLG-004) → `400` otherwise. A **deactivated** value stays valid on KPI years that already store it but is not offered for new selections (src R-LIST-5).
 - No rule reads a label or a code (src R-LIST-4).
 - *Maintain within range*: `is_range` is stored; min/max capture is out of scope (proposal §6).
 
@@ -268,7 +277,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As an** authorized user **I want** to split a target by contributing unit **so that** units that report independently each have their own target.
 
 **Details**
-- *By unit* is offered only when the unit of measure has `allows_unit_targets = true` **and** the KPI year has more than one contributing unit; otherwise the option is hidden and the mode is *Organization*. The server rejects *By unit* outside that condition (`400`).
+- *By unit* is offered only when the unit of measure has `allows_unit_targets = true` **and** the KPI year has more than one contributing unit; otherwise the option is hidden and the mode is *Organization*. The server rejects a request that **sets** *By unit* outside that condition (`400`); when a change of another field (unit of measure, units) invalidates a **stored** *By unit*, the server switches it to *Organization* and keeps the sum.
 - In *By unit* mode, one target input per contributing unit; the Organization target is read-only and equals the sum (*"Sum of the unit targets below"*), recalculated as units or targets change. The server stores the sum it computes, never one sent by the client.
 - *By unit → Organization* keeps the current sum as the Organization target and discards unit targets after an in-page confirmation. *Organization → By unit* starts with empty unit targets.
 - Adding or removing a contributing unit in *By unit* mode adds or removes its target row and recalculates the sum. Removing units down to one switches the mode to *Organization* with the sum kept.
@@ -294,7 +303,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - Level is a `kpi.level` value; its `hint` is shown under the control.
-- *To present to SMT = Yes* is allowed only when the level's `allows_smt = true`; otherwise the *Yes* option is disabled with *"Only Strategic KPIs can be presented to the SMT. Set the KPI level first."* Changing the level to one without `allows_smt` sets SMT to *No*. The server rejects *Yes* without `allows_smt` (`400`).
+- *To present to SMT = Yes* is allowed only when the level's `allows_smt = true`; otherwise the *Yes* option is disabled with *"Only Strategic KPIs can be presented to the SMT. Set the KPI level first."* The server rejects a request that **sets** *Yes* with a level lacking `allows_smt` (`400`); when the request changes only the level and the **stored** SMT is *Yes*, it is set to *No* (an unset SMT stays unset).
 - At most **2** SMT KPI years per indicator **per portfolio and year**; a third is blocked: *"This indicator already has 2 KPIs for the SMT"* (`409`). The editor shows how many remain (*"Up to 2 per indicator · 1 available for 1.1.1"*).
 - An indicator with KPIs in the year but no SMT KPI shows the non-blocking warning *"No KPI selected for the SMT yet. At least one Strategic KPI per indicator should be selected."* in the editor of its KPIs.
 
@@ -302,11 +311,11 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - GIVEN indicator 1.1.1 has 2 SMT KPIs in 2026
 - WHEN a third is marked *Yes* and saved
 - THEN the save fails (`409`) with the message
-- BUT it must NOT count deleted KPI years or other years
+- BUT it must NOT count other years or other indicators
 
 **Acceptance criteria**
 - [ ] AC.1 — Tactical KPI: *Yes* disabled (UI) and `400` (API); level change resets SMT to No.
-- [ ] AC.2 — Cap of 2 per indicator and year; deleted rows and other years ignored.
+- [ ] AC.2 — Cap of 2 per indicator and year; other years ignored; two concurrent saves cannot exceed the cap.
 
 ### R-KPI-011 — Accountability (src R-ACC-1…3, Q-5)
 
@@ -334,23 +343,24 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - [ ] AC.1 — Units outside the year's structure rejected on new picks; stored missing unit flagged and counted as missing.
 - [ ] AC.2 — Joint-reporting off blocked when the seam reports N > 0 (test provider); allowed at 0.
 
-### R-KPI-013 — Delete per year (src R-DEL-2, R-DEL-4, Q-8)
+### R-KPI-013 — Delete per year (src R-DEL-2, R-DEL-4, Q-8, Q-JD-1)
 
-- **As an** authorized user **I want** to remove a KPI from one year **so that** history stays intact.
+- **As an** authorized user **I want** to remove a KPI from one year **so that** other years stay intact.
 
 **Details**
-- Delete soft-deletes **only the selected year's** KPI year, after an in-page confirmation showing the Id and statement. Other years are unchanged. The Id is never reused (R-KPI-005).
+- Delete removes **only the selected year's** KPI year, after an in-page confirmation showing the Id and statement. Other years are unchanged. The Id is never reused (R-KPI-005).
+- The row is removed **physically** with its people and units, and a **full snapshot** of the removed row (every field, people, units, unit targets) is written to the change log first, so *History* still shows it (Q-JD-1, 2026-12-01: a kept row would point at framework elements, list values and org units that their modules delete physically, C-13). This replaces the source spec's soft delete (src R-DEL-4) and proposal §5.1.
 - Delete is disabled (UI) and refused (`409`, *"Reports exist. Delete is not possible for this year."*) when the report-count seam reports drafts or submitted reports for the KPI year.
 - Past years remain editable and deletable (Q-7); every change is audited (R-KPI-014).
 
 #### Scenario: Delete in one year
 - GIVEN KPI-040 exists in 2026 and 2027
 - WHEN it is deleted in 2027
-- THEN it is no longer listed in 2027
+- THEN it is no longer listed in 2027 and its 2027 History shows the delete with the snapshot
 - AND IT MUST still be listed in 2026 with its values
 
 **Acceptance criteria**
-- [ ] AC.1 — Only the selected year is soft-deleted; audit row written.
+- [ ] AC.1 — Only the selected year's row is removed; snapshot written before removal; a later carry forward into that year copies the KPI again.
 - [ ] AC.2 — Seam reports N > 0 → `409`, nothing deleted; 0 → `200`.
 
 ### R-KPI-014 — Field-level audit and history (src R-AUD-1…2)
@@ -358,12 +368,12 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As** ODS **we want** every change recorded field by field **so that** we can see who changed what.
 
 **Details**
-- Every create, update, delete, move (indicator change) and carry forward writes audit entries: KPI, year, field, old value, new value, action, user, time. Collections (owners, custodians, units, unit targets) are recorded as one entry per field with readable before/after lists.
+- Every create, update, delete, move (indicator change) and carry forward writes **one change-log entry** with KPI, year, action, user, time and, **for each changed field**, its old and new value. Collections (owners, custodians, units, unit targets) appear as one field each with readable before/after lists. A delete entry holds the full snapshot (R-KPI-013).
 - The editor footer shows *"Last updated by <name> · <date>"* and a **History** link opening a dialog that lists the KPI's entries for the selected year, newest first.
 - Audit rows are never edited or deleted by the application.
 
 **Acceptance criteria**
-- [ ] AC.1 — One entry per changed field with old/new; unchanged fields write nothing; delete and carry forward write their actions.
+- [ ] AC.1 — Each changed field appears once with old/new in the write's entry; an update that changes nothing writes no entry; delete (with snapshot) and carry forward write their actions.
 
 ### R-KPI-015 — Concurrency (src E-7)
 
@@ -382,7 +392,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 **Details**
 - Button **Carry forward to <Y+1>** on year *Y*. Unavailable in the portfolio's last year and when *Y* has no KPIs.
 - **Blocked** (`409`, nothing copied) when *Y+1* has **no Institutional Objectives** — *"Add the <Y+1> Institutional Objectives first (ODS Admin › Institutional Objectives)."* — or already has at least one KPI year.
-- Copies every non-deleted KPI year of *Y*: same Id, every field, owners, custodians, units; **target and unit targets blank**, previous target kept as a read-only reference (*"<Y> target: n"*). The objective is mapped to the *Y+1* IOB with the **same code**; when none exists the objective is left empty (the KPI is then incomplete). All or nothing; year *Y* unchanged.
+- Copies every KPI year of *Y*: same Id, every field, owners, custodians, units; **target and unit targets blank**, previous target kept as a read-only reference (*"<Y> target: n"*). The objective is mapped to the *Y+1* IOB with the **same code**; when none exists the objective is left empty (the KPI is then incomplete). All or nothing; year *Y* unchanged.
 - The toast says *"<n> KPIs copied to <Y+1>; <Y> is unchanged"*, plus *"<m> without a matching objective"* when m > 0.
 
 #### Scenario: Next year's objectives missing
@@ -420,7 +430,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - Header: eyebrow *ADMIN · ODS*, title *Alliance KPI setup · Institutional Objectives <Y>*, subtitle, and on the right **Carry forward to <Y+1>**, **+ Add KPI**, **Export .xlsx**.
-- Inside the list card, on the find row (as child 3, B-10): **Portfolio** selector (child 3's, default: portfolio whose dates contain today) and **Year** selector (the portfolio's years, labelled *"<Y> · <n> KPIs"*, default current year when in range, else the first). Reporting deadline field (R-KPI-017) above the cards.
+- Inside the list card, on the find row (as child 3, B-10): **Portfolio** selector (child 3's, default: portfolio whose dates contain today) and **Year** selector (every year of the portfolio, labelled *"<Y> · <n> KPIs"* from a per-year count, default current year when in range, else the first). Reporting deadline field (R-KPI-017) above the cards.
 - Three summary cards for the selected year: **KPIs defined** (*"<n> · across <i> indicators · <j> indicators without KPIs"*), **KPIs to present to the SMT** (*"<n> · Strategic only, max. 2 per indicator · <k> indicators with KPIs but none selected"*), **Required data missing** (*"<n> · empty required fields in <m> KPIs"*).
 - Filters, combined with AND: search (Id, statement, owner and unit names), performance area, indicator, level, department/unit, objective, SMT (any/Yes/No), Data (any/Complete/Missing fields); **Clear filters**. Filters persist while moving between list and editor in the session.
 - Table (F-7): KPI (Id, level badge, *Joint*, *Target by unit* badges; statement below; *"Missing: …"* in amber when incomplete), Indicator (code + name), Objective, Departments and units, Target (value, or *"by unit"*), SMT, Data (✓ or *"<n> missing"*). A left colour bar per row: SMT, complete, missing (src L-2, discontinued state removed). Default sort indicator code, then KPI Id (natural); headers sort; 10/25/50/100 per page.
@@ -457,9 +467,9 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As** the platform **we want** KPI links protected **so that** an indicator, objective or list value used by KPIs cannot be deleted.
 
 **Details**
-- A Strategy Framework usage provider labelled **KPIs** counts non-deleted KPI years per element (over the element and its descendants, so areas and dimensions show their total) and per IOB. The framework blocks those deletes and shows the counts (child 3 R-STF-006, R-STF-012).
-- A Control Lists usage provider (*"KPI setup"*) counts non-deleted KPI years storing each value of the four KPI lists; in-use values cannot be deleted, only deactivated (R-CTL-005).
-- An Organizational Structure usage provider (*"KPI setup"*) counts non-deleted KPI years naming each org unit as a contributing unit, so a unit used by KPIs cannot be deleted (archived R-ORG-010; added at the Phase 2 design, `OrgUnitUsageRegistry` exists — design P-10).
+- A Strategy Framework usage provider labelled **KPIs** counts KPI years per element (over the element and its descendants, so areas and dimensions show their total) and per IOB. The framework blocks those deletes and shows the counts (child 3 R-STF-006, R-STF-012).
+- A Control Lists usage provider (*"KPI setup"*) counts KPI years storing each value of the four KPI lists; in-use values cannot be deleted, only deactivated (R-CTL-005).
+- An Organizational Structure usage provider (*"KPI setup"*) counts KPI years naming each org unit as a contributing unit, so a unit used by KPIs cannot be deleted (archived R-ORG-010; added at the Phase 2 design, `OrgUnitUsageRegistry` exists — design P-10).
 
 **Acceptance criteria**
 - [ ] AC.1 — Indicator with KPIs → framework delete `409` naming *KPIs*; IOB with KPIs → `409`; without → `200`.
@@ -471,7 +481,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As** child 5 and the dashboard **we want** one read of a year's KPIs and one way to report our usage.
 
 **Details**
-- An injectable server service and an endpoint for any authenticated user return the non-deleted KPI years of a portfolio and year with every field, people, units, unit targets, control-list values with metadata, and completeness.
+- An injectable server service and an endpoint for any authenticated user return the KPI years of a portfolio and year with every field, people, units, unit targets, control-list values with metadata, and completeness.
 - A **report-count registry** lets a later module register a provider that returns, per KPI year, the number of reports (drafts or submitted) and of shared contributions. With no provider both are 0. Delete (R-KPI-013) and joint-reporting off (R-KPI-012) consult it.
 
 **Acceptance criteria**
@@ -532,9 +542,9 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 ## 7. Data requirements
 
-- **New (KPI):** KPI identity (portfolio, code, number); KPI year (portfolio, year, every field of R-KPI-006…012, target mode, previous target, legacy texts, version, soft delete); KPI-year people (role, staff carnet, position); KPI-year units (unit permanent ID, unit target); KPI audit log; reporting deadline per portfolio-year.
-- **New (Control Lists):** `control_list_attributes`, `control_list_value_attributes` (proposal §5.3.1). The four existing Control Lists tables unchanged.
-- **Constraints:** KPI code unique per portfolio; one non-deleted KPI year per KPI and year; person unique per (KPI year, role, carnet); unit unique per KPI year; attribute key unique per list; FKs `ON DELETE RESTRICT` to framework elements, IOBs, control-list values, staff.
+- **New (KPI):** KPI identity (portfolio, code, number); KPI year (portfolio, year, every field of R-KPI-006…012, target mode, previous target, legacy texts, row version; removed physically, R-KPI-013); KPI-year people (role, staff carnet, position); KPI-year units (unit permanent ID, unit target); KPI audit log; reporting deadline per portfolio-year.
+- **New (Control Lists):** `control_list_attributes`, `control_list_value_attributes` (proposal §5.3.1, plus NUMBER min/max). The four existing Control Lists tables and the KPI lists' rows unchanged (C-12).
+- **Constraints:** KPI code unique per portfolio; one KPI year per KPI and year; person unique per (KPI year, role, carnet); unit unique per KPI year; attribute key unique per list; FKs `ON DELETE RESTRICT` to framework elements, IOBs, control-list values, staff.
 - Migrations append-only; seeds in `src/db/seeds/` as siblings. No OpenSearch fields.
 
 ## 8. API surface delta
@@ -605,7 +615,7 @@ None outside STAR. Inside STAR: Control Lists (schema, API, admin screen), Strat
 | R-KPI-001 | Lists declare typed attributes |
 | R-KPI-002 | Values carry metadata |
 | R-KPI-003 | Consumer read returns metadata |
-| R-KPI-004 | KPI control lists seeded |
+| R-KPI-004 | KPI control lists get their metadata |
 | R-KPI-005 | KPI identity |
 | R-KPI-006 | Saving and completeness |
 | R-KPI-007 | Indicator and objective |
@@ -633,3 +643,4 @@ None outside STAR. Inside STAR: Control Lists (schema, API, admin screen), Strat
 | Gate | By | Date | Result |
 | --- | --- | --- | --- |
 | Phase 1 — requirements | owner | 2026-12-01 | approved (OQ-1: keep Control Lists access) |
+| Rev 2 — Judgment Day round 1 | owner | 2026-12-01 | Q-JD-1 physical delete + snapshot; Q-JD-2 use the existing KPI lists |

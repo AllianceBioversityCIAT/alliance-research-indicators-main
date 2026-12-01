@@ -46,7 +46,7 @@ Give ODS a single place in STAR to maintain, year by year, the KPIs that measure
 | 3.4 | The framework exposes a **usage registry**: a later module registers a provider that counts its records per element or objective, and the framework blocks deletes on it. | `strategy-framework/framework-usage.registry.ts:8-13,33-42` |
 | 3.5 | The framework has an **active-staff search** (`GET …/staff`, at most 20) and stores people by `staff_carnet`. | `strategy-framework.controller.ts:207-221`; `framework-element-responsible.entity.ts:35` |
 | 3.6 | Control-list values hold `code`, `value`, `description`, `display_order` and a portfolio restriction — **no per-value metadata**. Codes are proposed as `<prefix>-<nn>` (e.g. `UOM-08`) and **editable** by the admin, so they are not safe rule keys. | `control-list-value.entity.ts`; `control-lists.service.ts` `proposeNextCode` (read 2026-11-30); family F-6 |
-| 3.7 | Control Lists has an **in-use registry**: a consumer registers a provider per list key and in-use values cannot be deleted. No KPI list exists yet. | `control-list-usage.registry.ts:10-21,60-73`; migration grep 2026-11-30 |
+| 3.7 | Control Lists has an **in-use registry**: a consumer registers a provider per list key and in-use values cannot be deleted. ~~No KPI list exists yet.~~ **Corrected 2026-12-01 (Judgment Day JD-1):** the KPI lists already exist with fixed ids — `kpi.unit_of_measure`, `kpi.direction`, `kpi.measurement_frequency`, `kpi.level` (prefix `KLV`), `kpi.type` — under category *Key Performance Indicators (KPIs)*; this spec adds metadata only | `control-list-usage.registry.ts:10-21,60-73`; `src/db/seeds/control-lists.seed.ts:40-46,87-127` |
 | 3.8 | The Organizational Structure is global and versioned per year, with director and delegates per unit; delegates grant no permission yet. | archive `2026-11-10-…organizational-structure/requirements.md` R-ORG-010 |
 | 3.9 | The family reserved two decisions for this child: the per-portfolio *Manages institutional KPIs* unit flag, and predecessor history for successor units. | archive `…organizational-structure/proposal.md` (Q-3, Q-4) |
 
@@ -70,7 +70,7 @@ Give ODS a single place in STAR to maintain, year by year, the KPIs that measure
 | Logical entity | Holds |
 | --- | --- |
 | `Kpi` | permanent identity `KPI-###`, never reused, portfolio (Portfolio 2) |
-| `KpiYear` | one row per KPI per year: indicator, objective, statement, calculation, unit, baseline, **expected target of that year**, target mode (Organization / By unit), direction, frequency, data source, evidence, level, SMT, joint reporting, comments, readiness, legacy owner text. Deleting a KPI in a year soft-deletes only this row |
+| `KpiYear` | one row per KPI per year: indicator, objective, statement, calculation, unit, baseline, **expected target of that year**, target mode (Organization / By unit), direction, frequency, data source, evidence, level, SMT, joint reporting, comments, readiness, legacy owner text. Deleting a KPI in a year removes only this row (*amended 2026-12-01, Q-JD-1: physically, with a full snapshot in the audit log*) |
 | `KpiYearPerson` | owners and custodians by `staff_carnet` |
 | `KpiYearUnit` | contributing units (org unit permanent ID) and the optional unit target |
 | `KpiAudit` | field-level audit (old → new, user, time) |
@@ -83,14 +83,14 @@ Each portfolio and year also holds a free-text **reporting deadline** (R-CY-7, Q
 
 R-ID, R-SAVE, R-IND, R-OBJ (objective of the KPI's year), R-TGT (validation by unit-of-measure metadata), R-SMT, R-ACC, R-UNIT, R-JR, R-DEL (per year), R-AUD-1/2, R-LIST (with value metadata).
 
-### 5.3 Control lists (category *Institutional KPIs*)
+### 5.3 Control lists (existing category *Key Performance Indicators (KPIs)*; keys as seeded — see 3.7)
 
 | List key | Prefix | Values (code · label) | Per-value metadata |
 | --- | --- | --- | --- |
 | `kpi.unit_of_measure` | `UOM` | `UOM-01` Percentage (%) · `UOM-02` Count · `UOM-03` Days · `UOM-04` Score (0-100) · `UOM-05` USD · `UOM-06` Ratio · `UOM-07` Yes/No | `value_type` (percent · integer · decimal · score · boolean), `min`, `max`, `decimals`, `allows_unit_targets` (No for Percentage, Score, Yes/No and Ratio; Yes for Count, Days, USD) |
 | `kpi.direction` | `DIR` | `DIR-01` Increase · `DIR-02` Decrease · `DIR-03` Maintain within range | `is_range` (Yes only for *Maintain within range*) |
-| `kpi.frequency` | `FRQ` | `FRQ-01` Monthly · `FRQ-02` Quarterly · `FRQ-03` Semi-annual · `FRQ-04` Annual | `periods_per_year` (12 · 4 · 2 · 1) |
-| `kpi.level` | `LVL` | `LVL-01` Strategic · `LVL-02` Tactical · `LVL-03` Operational | `allows_smt` (Yes only for Strategic), `hint` (R-LVL-1 text) |
+| `kpi.measurement_frequency` | `FRQ` | `FRQ-01` Monthly · `FRQ-02` Quarterly · `FRQ-03` Semi-annual · `FRQ-04` Annual | `periods_per_year` (12 · 4 · 2 · 1) |
+| `kpi.level` | `KLV` | `KLV-01` Strategic · `KLV-02` Tactical · `KLV-03` Operational | `allows_smt` (Yes only for Strategic), `hint` (R-LVL-1 text) |
 
 - **Control Lists is extended** with per-value metadata. Each list declares its metadata fields, and the admin edits their values per value (R-LIST-2: extend the module, no parallel table). Rules read **metadata, never labels or codes** (R-LIST-4).
 #### 5.3.1 Control Lists metadata model (approved by the requester, 2026-11-30)
