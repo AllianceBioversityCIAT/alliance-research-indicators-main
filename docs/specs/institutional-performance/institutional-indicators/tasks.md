@@ -199,7 +199,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-09 — Read service: context, list, detail, history, units, consumer read
-- **Status:** todo · **Size:** M · **Depends:** T-07
+- **Status:** done · **Size:** M · **Depends:** T-07
 - **Requirements:** R-KPI-018 (server data: per-year counts, rows with completeness, cards, indicator SMT counts; AC.1 data half), R-KPI-014 (K8 by portfolio + year + optional KPI, deleted KPIs included, deadline rows; AC.2), R-KPI-019 data (detail with previous target, last updated, seam counts), R-KPI-012 (units of a year; `inYearStructure` flag), R-KPI-021 (consumer read; empty year `[]`; AC.1), R-KPI-011 (people with name/email/active), NFR-KPI-001 (server read ≤ 500 ms for 300 rows)
 - **Design:** §4 K0, K1, K2, K3, K8, K10, K11; §5.2; D-KPI-11, D-KPI-16; P-9, P-20, P-33
 - **Scope:** `kpi-read.service.ts` (singleton); list query in one round trip per table (no N+1); K10 projection of `getYearView`; K3 preview.

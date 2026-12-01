@@ -107,7 +107,7 @@ Route registration in `domain/routes/main.routes.ts` and module in the entities 
 
 - All FKs `ON DELETE RESTRICT` except the two child collections of a KPI year (`CASCADE`, used by the physical delete of R-KPI-013). `RESTRICT` is safe because a KPI year is never kept after deletion (Q-JD-1): every row the FKs see is live and is counted by the providers (§5.5), so another module's delete is blocked by the provider's `409` **before** MySQL `1451` could fire (P-28).
 - People and units are **replaced** by physical delete + re-insert inside the write transaction, after the audit diff is computed (JD-11).
-- Booleans of *Yes/No* units are stored as `target_value` 1/0; the read maps them back through the unit's `value_type` (D-KPI-5).
+- Booleans of *Yes/No* units are stored as `target_value` 1/0. The API returns the stored 1/0 on every read (K2, K11, K1 rows), and the client shows Yes/No through the unit's `value_type`; writes take 1/0 too, so read and write use one format (D-KPI-5, amended 2026-12-01 at T-09).
 - `is_active` (from `AuditableEntity`) stays `1`; it is not used as a delete marker (D-KPI-4).
 
 ### 3.2 Control Lists tables (migration `1795100000000-createControlListAttributes`)
@@ -256,7 +256,7 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 | D-KPI-2 | 2026-12-01 | Metadata as two typed tables, not a JSON column | Proposal §5.3.1: per-list declaration, typed admin form, typo detection |
 | D-KPI-3 | 2026-12-01 | Rules live in one pure `KpiRulesService` + a client mirror sharing one fixture file shape | One source per rule; server authoritative (NF-4) |
 | D-KPI-4 | 2026-12-01 (r2) | ~~Soft delete, never revived, carry forward skips deleted rows~~ **Superseded (Q-JD-1):** a KPI year is deleted **physically** after a full snapshot is written to the change log | Kept rows would point at rows other modules delete physically (P-28, JD-2) and blocked carry forward (JD-4) |
-| D-KPI-5 | 2026-12-01 | One `decimal(18,4)` target column; Yes/No stored as 1/0 | One numeric path for validation and the dashboard's achievement math |
+| D-KPI-5 | 2026-12-01 | One `decimal(18,4)` target column; Yes/No stored as 1/0, and returned as 1/0 by the API (the client maps to Yes/No; amended at T-09, owner) | One numeric path for validation and the dashboard's achievement math; read and write round-trip in one format |
 | D-KPI-6 | 2026-12-01 | Optimistic lock with an explicit `row_version` incremented by the service (not `@VersionColumn`) | No `@VersionColumn` anywhere (P-14); explicit increment keeps the check in the same `UPDATE … WHERE row_version = ?` |
 | D-KPI-7 | 2026-12-01 | Field-level audit as one append-only row per write with a `changes` map | Mirrors `org_unit_change_log` (P-15); "one entry per field" is read from the map |
 | D-KPI-8 | 2026-12-01 | Client mirror tested on the same case table as the server | Prevents client/server drift (NF-4) |

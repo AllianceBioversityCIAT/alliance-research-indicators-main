@@ -6,6 +6,7 @@ import { ControlListsModule } from '../control-lists/control-lists.module';
 import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
 import { StrategyFrameworkModule } from '../strategy-framework/strategy-framework.module';
 import { InstitutionalKpisModule } from './institutional-kpis.module';
+import { KpiReadService } from './kpi-read.service';
 
 /**
  * T-05 (docs/specs/institutional-performance/institutional-indicators),
@@ -43,6 +44,15 @@ describe('InstitutionalKpisModule wiring (T-05, KZ-017)', () => {
         StrategyFrameworkModule,
         OrganizationalStructureModule,
       ]),
+    );
+  });
+
+  it('provides and exports the singleton read service (T-09)', () => {
+    expect(Reflect.getMetadata('providers', InstitutionalKpisModule)).toContain(
+      KpiReadService,
+    );
+    expect(Reflect.getMetadata('exports', InstitutionalKpisModule)).toContain(
+      KpiReadService,
     );
   });
 });

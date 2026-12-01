@@ -638,7 +638,7 @@ export class KpiWriteService {
     });
   }
 
-  /** R-KPI-017: save, clear (blank) and read the deadline text of a portfolio-year. */
+  /** R-KPI-017: save or clear (blank) the deadline text of a portfolio-year. The read is `KpiReadService.getReportingDeadline`. */
   async setReportingDeadline(
     portfolioId: number,
     year: number,
@@ -691,18 +691,6 @@ export class KpiWriteService {
       });
       return { ...base, changed: true };
     });
-  }
-
-  async getReportingDeadline(
-    portfolioId: number,
-    year: number,
-  ): Promise<string | null> {
-    const rows = (await this.dataSource.query(
-      `SELECT reporting_deadline FROM institutional_kpi_year_settings
-        WHERE portfolio_id = ? AND year = ?`,
-      [portfolioId, year],
-    )) as Array<{ reporting_deadline: string | null }>;
-    return rows[0]?.reporting_deadline ?? null;
   }
 
   // ---------------------------------------------------------------- pipeline

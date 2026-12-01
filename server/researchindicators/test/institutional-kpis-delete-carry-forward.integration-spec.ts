@@ -17,6 +17,7 @@ import { InstitutionalKpiYear } from '../src/domain/entities/institutional-kpis/
 import { CreateKpiDto } from '../src/domain/entities/institutional-kpis/dto/create-kpi.dto';
 import { UpdateKpiDto } from '../src/domain/entities/institutional-kpis/dto/update-kpi.dto';
 import { KpiReportCountRegistry } from '../src/domain/entities/institutional-kpis/kpi-report-count.registry';
+import { KpiReadService } from '../src/domain/entities/institutional-kpis/kpi-read.service';
 import { KpiWriteService } from '../src/domain/entities/institutional-kpis/kpi-write.service';
 import { SetUpInterceptor } from '../src/domain/shared/Interceptors/setup.interceptor';
 import { CurrentUserUtil } from '../src/domain/shared/utils/current-user.util';
@@ -52,6 +53,7 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
   let fixtures: StrategyFrameworkFixtures;
   let moduleRef: TestingModule;
   let service: KpiWriteService;
+  let reader: KpiReadService;
   let staff: string[] = [];
   let seam: Record<number, { reports: number; sharedContributions: number }> =
     {};
@@ -91,6 +93,7 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
       .compile();
     await moduleRef.init();
     service = moduleRef.get(KpiWriteService, { strict: false });
+    reader = moduleRef.get(KpiReadService, { strict: false });
     moduleRef.get(KpiReportCountRegistry, { strict: false }).register({
       consumerName: 't08-test-provider',
       countByKpiYearIds: async (ids) => {
@@ -980,7 +983,7 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
 
   it('R-KPI-017 AC.1: save, clear and read per portfolio-year; another year is unaffected; every change is audited without a KPI', async () => {
     const w = await world('DEADLINE');
-    expect(await service.getReportingDeadline(w.portfolioId, 2026)).toBeNull();
+    expect(await reader.getReportingDeadline(w.portfolioId, 2026)).toBeNull();
 
     const saved = await service.setReportingDeadline(
       w.portfolioId,
@@ -993,16 +996,16 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
       reportingDeadline: 'end of February 2027',
       changed: true,
     });
-    expect(await service.getReportingDeadline(w.portfolioId, 2026)).toBe(
+    expect(await reader.getReportingDeadline(w.portfolioId, 2026)).toBe(
       'end of February 2027',
     );
-    expect(await service.getReportingDeadline(w.portfolioId, 2027)).toBeNull();
+    expect(await reader.getReportingDeadline(w.portfolioId, 2027)).toBeNull();
 
     await service.setReportingDeadline(w.portfolioId, 2027, 'March 2028');
-    expect(await service.getReportingDeadline(w.portfolioId, 2026)).toBe(
+    expect(await reader.getReportingDeadline(w.portfolioId, 2026)).toBe(
       'end of February 2027',
     );
-    expect(await service.getReportingDeadline(w.portfolioId, 2027)).toBe(
+    expect(await reader.getReportingDeadline(w.portfolioId, 2027)).toBe(
       'March 2028',
     );
 
@@ -1014,8 +1017,8 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
     );
     expect(same.changed).toBe(false);
     await service.setReportingDeadline(w.portfolioId, 2026, '   ');
-    expect(await service.getReportingDeadline(w.portfolioId, 2026)).toBeNull();
-    expect(await service.getReportingDeadline(w.portfolioId, 2027)).toBe(
+    expect(await reader.getReportingDeadline(w.portfolioId, 2026)).toBeNull();
+    expect(await reader.getReportingDeadline(w.portfolioId, 2027)).toBe(
       'March 2028',
     );
     expect(
@@ -1059,7 +1062,7 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
     await expect(
       service.setReportingDeadline(w.portfolioId, 2040, 'late'),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(await service.getReportingDeadline(w.portfolioId, 2040)).toBeNull();
+    expect(await reader.getReportingDeadline(w.portfolioId, 2040)).toBeNull();
     expect(
       (await logs(w.portfolioId)).filter((l) => l.action === 'deadline'),
     ).toHaveLength(2);
