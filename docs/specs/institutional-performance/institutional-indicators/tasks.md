@@ -116,7 +116,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`, `api-design-principles`, `angular-developer`
 
 ### T-04 — Seed metadata onto the existing KPI lists
-- **Status:** todo · **Size:** M · **Depends:** T-02
+- **Status:** done · **Size:** M · **Depends:** T-02
 - **Requirements:** R-KPI-004 (all Details; scenario *Lists kept* BUT must NOT create, rename or re-key; 9 system attributes / 48 rows; Ratio 2 decimals; `decimals` 0–4; required `value_type`, `allows_smt` (R-KPI-008 rev 3); AC.1)
 - **Design:** §3.4 (`seedKpiListAttributes`, dedicated runner, seed warnings), §11; D-KPI-15; P-27, P-30
 - **Scope:**
