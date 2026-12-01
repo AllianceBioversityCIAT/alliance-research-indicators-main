@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ControlListsModule } from '../control-lists/control-lists.module';
 import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
 import { StrategyFrameworkModule } from '../strategy-framework/strategy-framework.module';
+import { InstitutionalKpisController } from './institutional-kpis.controller';
 import { InstitutionalKpiChangeLogRepository } from './repositories/institutional-kpi-change-log.repository';
 import { InstitutionalKpiRepository } from './repositories/institutional-kpi.repository';
 import { InstitutionalKpiYearPersonRepository } from './repositories/institutional-kpi-year-person.repository';
@@ -22,7 +23,7 @@ import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
  * repositories; T-06 adds the rules service, T-07 the write service and the
  * report-count registry, T-08 adds delete, carry forward and the reporting
  * deadline to the write service; T-09 adds the read service; T-10 the three usage providers
- * (registered in `onModuleInit`); the controller (T-11) follows. The route node is `main.routes.ts` (`institutional-kpis`);
+ * (registered in `onModuleInit`); T-11 adds the controller. The route node is `main.routes.ts` (`institutional-kpis`);
  * this module is imported by `EntitiesModule` (KZ-017: the route node alone
  * does not mount it).
  */
@@ -32,6 +33,7 @@ import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
     StrategyFrameworkModule,
     OrganizationalStructureModule,
   ],
+  controllers: [InstitutionalKpisController],
   providers: [
     InstitutionalKpiRepository,
     InstitutionalKpiYearRepository,

@@ -230,7 +230,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`
 
 ### T-11 — Controller, guards, Swagger, route order and role matrix
-- **Status:** todo · **Size:** M · **Depends:** T-08, T-09, T-10
+- **Status:** done · **Size:** M · **Depends:** T-08, T-09, T-10
 - **Requirements:** R-KPI-023 (all Details; machine tokens rejected on writes; consumer read open; AC.1), R-KPI-005 (Id in body `400`), NFR-KPI-002, NFR-KPI-003, NFR-KPI-005
 - **Design:** §4 (K0–K11, route order), §8; P-16, P-18, P-19
 - **Scope:** `institutional-kpis.controller.ts` (`RolesGuard` class level, `@Roles` per method, `HumanCredentialGuard` on writes, Swagger on every handler); literal routes before `/:kpiYearId`.

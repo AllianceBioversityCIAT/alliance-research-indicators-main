@@ -146,13 +146,15 @@ Base `/api/institutional-kpis` (unversioned — root `CLAUDE.md` §4.1). Roles: 
 | K4 | `POST /` | W | `CreateKpiDto` (`portfolioId`, `year`, `indicatorElementId`, `statement`, optional fields incl. `owners`, `custodians`, `units`; targets are JSON numbers, |x| < 1e14, ≤ 4 decimals) | `KpiYearDetail` (`201`) | 400 per rule · 409 SMT cap |
 | K5 | `PATCH /:kpiYearId` | W | `UpdateKpiDto` (`rowVersion` + fields; omitted = unchanged; `owners`/`custodians` (carnet lists in position order) and `units` (`{orgUnitId, unitTarget?}[]`) replace the set when present; an explicit `null` on a non-nullable field is `400` — *amended 2026-12-01, owner, T-07 review*) | `KpiYearDetail` | 400 · 404 · 409 version / SMT / joint-reporting seam |
 | K6 | `DELETE /:kpiYearId?rowVersion=` | W | — | `{ id }` — physical delete after the snapshot entry (R-KPI-013) | 404 · 409 version / reports exist |
-| K7 | `POST /carry-forward` | W | `{ portfolioId, fromYear }` | `{ copied, withoutObjective }` | 400 last year / empty source · 409 no IOBs in Y+1 / Y+1 has KPIs |
+| K7 | `POST /carry-forward` | W | `{ portfolioId, fromYear }` | `{ copied, withoutObjective }` (`200`) | 400 last year / empty source · 409 no IOBs in Y+1 / Y+1 has KPIs |
 | K8 | `GET /history?portfolioId&year[&kpiId]` | R | — | `KpiChangeEntry[]` newest first (KPI code, action, user, time, changes) — keyed by portfolio, year and optional KPI, so **deleted KPIs stay reachable** (JD-20) | 400 · 404 portfolio |
-| K9 | `PUT /deadline` | W | `{ portfolioId, year, text }` | `{ text }` | 400 |
+| K9 | `PUT /deadline` | W | `{ portfolioId, year, text }` | `{ text }` — `text` is `null` once cleared (an empty string clears), the same as K1 `deadline`; amended at T-11 | 400 |
 | K10 | `GET /units?year` | R | — | org year view rows (id, code, name, acronym, level, parentId) — a **projection** of `OrgStructureReadService.getYearView`, whose rows nest name/acronym/level/parent under `version` (P-9) | 400 |
 | K11 | `GET /read?portfolioId&year` | A | — | `KpiYearDetail[]` (consumer read, R-KPI-021) | 400 · 404 |
 
 **Route order:** the literal routes (`context`, `next-code`, `units`, `read`, `history`, `carry-forward`, `deadline`) are declared **before** `/:kpiYearId`, and a controller test asserts each literal path does not reach the `:kpiYearId` handler (JD-9; same rule as `organizational-structure.controller.ts:213`).
+
+**Lock conflicts (amended at T-11):** on any write (K4–K7, K9), a MySQL deadlock (1213) or lock-wait timeout (1205) returns `409` with `description` *"Another change is in progress, try again"* and `errors.retryable: true`; nothing was written, so the client may simply retry. It is distinct from the version-conflict `409` of K5/K6 (§6.4, which carries user and time and no `retryable`). Any other unexpected error is a `500` with a fixed description; the raw driver text is logged, never returned. Both are mapped by a filter scoped to this controller; `GlobalExceptions` is unchanged.
 
 Control Lists (`control-lists.controller.ts`; roles `SYSTEM_ADMIN, TECHNICAL_SUPPORT` as every admin route there, P-7):
 

@@ -6,6 +6,7 @@ import { ControlListsModule } from '../control-lists/control-lists.module';
 import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
 import { StrategyFrameworkModule } from '../strategy-framework/strategy-framework.module';
 import { InstitutionalKpisModule } from './institutional-kpis.module';
+import { InstitutionalKpisController } from './institutional-kpis.controller';
 import { KpiReadService } from './kpi-read.service';
 
 /**
@@ -53,6 +54,12 @@ describe('InstitutionalKpisModule wiring (T-05, KZ-017)', () => {
     );
     expect(Reflect.getMetadata('exports', InstitutionalKpisModule)).toContain(
       KpiReadService,
+    );
+  });
+
+  it('declares the controller, so the route node has handlers to mount (T-11)', () => {
+    expect(Reflect.getMetadata('controllers', InstitutionalKpisModule)).toEqual(
+      [InstitutionalKpisController],
     );
   });
 });
