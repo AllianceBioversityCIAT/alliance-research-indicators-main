@@ -103,3 +103,21 @@ export const diffFields = (old: KpiFields, next: KpiFields): KpiFieldDiff => {
     units: unitsChanged || targetsChanged,
   };
 };
+
+/**
+ * The full snapshot a `delete` entry holds (R-KPI-013, design 3.1): every
+ * field of the KPI year as `{old: <value>, new: null}`, including the ones
+ * that are empty, then the collections (people, unit ids, unit targets).
+ * Unlike `diffFields` it never skips a field that equals the empty value.
+ */
+export const snapshotChanges = (fields: KpiFields): KpiChangeMap => {
+  const changes: KpiChangeMap = {};
+  for (const key of SCALAR_KEYS) {
+    changes[key] = { old: fields[key], new: null };
+  }
+  changes.owners = { old: fields.owners, new: null };
+  changes.custodians = { old: fields.custodians, new: null };
+  changes.units = { old: unitIds(fields), new: null };
+  changes.unitTargets = { old: unitTargets(fields), new: null };
+  return changes;
+};

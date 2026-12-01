@@ -16,8 +16,9 @@ import { KpiWriteService } from './kpi-write.service';
 /**
  * Institutional KPIs module shell (design 2.1). T-05 declares the
  * repositories; T-06 adds the rules service, T-07 the write service and the
- * report-count registry; the read service, controller and usage providers
- * arrive in T-08 onward. The route node is `main.routes.ts` (`institutional-kpis`);
+ * report-count registry, T-08 adds delete, carry forward and the reporting
+ * deadline to the write service; the read service, controller and usage
+ * providers arrive in T-09 onward. The route node is `main.routes.ts` (`institutional-kpis`);
  * this module is imported by `EntitiesModule` (KZ-017: the route node alone
  * does not mount it).
  */

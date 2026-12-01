@@ -8,11 +8,19 @@ import { CreateKpiDto } from './dto/create-kpi.dto';
 import { KPI_TARGET_LIMIT } from './dto/kpi-target-number.decorator';
 import { KpiFieldsDto } from './dto/kpi-fields.dto';
 import { UpdateKpiDto } from './dto/update-kpi.dto';
-import { diffFields, EMPTY_KPI_FIELDS, KpiFieldDiff } from './kpi-diff.util';
+import {
+  diffFields,
+  EMPTY_KPI_FIELDS,
+  KpiFieldDiff,
+  snapshotChanges,
+} from './kpi-diff.util';
 import { conflict, invalidFields, KpiFieldError, notFound } from './kpi-errors';
 import { formatKpiCode } from './kpi-code.util';
 import {
+  KpiCarryForwardResult,
   KpiChangeMap,
+  KpiDeadlineResult,
+  KpiDeleteResult,
   KpiFields,
   KpiUnitField,
   KpiWriteResult,
@@ -30,7 +38,13 @@ import { InstitutionalKpiChangeLog } from './entities/institutional-kpi-change-l
 import { InstitutionalKpiYear } from './entities/institutional-kpi-year.entity';
 import { InstitutionalKpiYearPerson } from './entities/institutional-kpi-year-person.entity';
 import { InstitutionalKpiYearUnit } from './entities/institutional-kpi-year-unit.entity';
-import { KpiPersonRole, KpiTargetMode } from './institutional-kpis.types';
+import { InstitutionalKpiYearSetting } from './entities/institutional-kpi-year-setting.entity';
+import {
+  KpiChangeAction,
+  KpiPersonRole,
+  KpiTargetMode,
+} from './institutional-kpis.types';
+import { LoggerUtil } from '../../shared/utils/logger.util';
 
 /** At most this many KPI years per indicator, portfolio and year go to the SMT (R-KPI-010). */
 export const SMT_CAP = 2;
@@ -56,12 +70,15 @@ interface RawYearRow {
   level_value_id: number | string | null;
   baseline: string | null;
   target_value: number | string | null;
+  previous_target?: number | string | null;
   target_mode: KpiTargetMode;
   present_to_smt: number | boolean | null;
   joint_reporting: number | boolean;
   data_source: string | null;
   evidence: string | null;
   comments: string | null;
+  readiness?: string | null;
+  legacy_owner_text?: string | null;
   row_version: number | string;
   created_by: number | string | null;
   created_at: Date | null;
@@ -120,14 +137,30 @@ const formatClock = (at: Date | null): string => {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
+/** The reporting deadline is free text of at most this length (R-KPI-017). */
+const DEADLINE_MAX = 200;
+
 /**
- * Create (K4) and update (K5) of a KPI year (design 5.1). Every write is one
+ * Objective of the next year with the same CODE as the source row's objective
+ * (design 5.4, D-KPI-13): the one definition both the unmatched count and the
+ * copy use. It takes one parameter, the target year.
+ */
+const OBJECTIVE_BY_CODE = `
+  LEFT JOIN institutional_objectives sobj ON sobj.id = s.objective_id
+  LEFT JOIN institutional_objectives tobj
+         ON tobj.portfolio_id = s.portfolio_id AND tobj.year = ? AND tobj.code = sobj.code`;
+
+/**
+ * Create (K4), update (K5), delete (K6) and carry forward (K7) of a KPI year
+ * and the reporting deadline per year (design 5.1, 5.3, 5.4, R-KPI-017). Every write is one
  * transaction that first locks the `portfolios` row (D-KPI-17), so the number
  * allocation, the SMT cap and the version check are serialised per portfolio.
  * Request-scoped through `CurrentUserUtil` (audit from the caller).
  */
 @Injectable()
 export class KpiWriteService {
+  private readonly logger = new LoggerUtil({ name: KpiWriteService.name });
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly currentUser: CurrentUserUtil,
@@ -209,21 +242,15 @@ export class KpiWriteService {
       );
       await this.replaceUnits(manager, kpiYearId, next.units);
 
-      // Diffed against "nothing": every set field is a `{old: null, new}` entry.
-      const { changes } = diffFields(
-        {
-          ...EMPTY_KPI_FIELDS,
-          indicatorElementId: null,
-          statement: null,
-        } as unknown as KpiFields,
-        next,
-      );
       await this.writeLog(manager, {
         kpiId,
         portfolioId: range.id,
         year: dto.year,
         action: 'create',
-        changes: { code: { old: null, new: code }, ...changes },
+        changes: {
+          code: { old: null, new: code },
+          ...this.changesFromNothing(next),
+        },
       });
       return { kpiYearId, kpiId, code, rowVersion: 1, changed: true };
     });
@@ -334,6 +361,348 @@ export class KpiWriteService {
         changed: true,
       };
     });
+  }
+
+  /**
+   * K6 (design 5.3, R-KPI-013). Order inside the transaction: portfolio lock,
+   * year row lock, version check, seam read, snapshot into the change log,
+   * physical delete (people and units cascade). Only the year row goes: the
+   * identity row in `institutional_kpis` is never deleted.
+   *
+   * The seam read happens INSIDE the transaction callback, under the portfolio
+   * and year-row locks, but on the provider's own connection (the provider
+   * interface takes no manager), so it sees committed data only.
+   */
+  async delete(
+    kpiYearId: number,
+    rowVersion: number,
+  ): Promise<KpiDeleteResult> {
+    // Outside the transaction on purpose, as in `update`.
+    const heads = (await this.dataSource.query(
+      'SELECT portfolio_id FROM institutional_kpi_years WHERE id = ?',
+      [kpiYearId],
+    )) as Array<{ portfolio_id: number | string }>;
+    if (!heads[0]) throw notFound(`KPI year ${kpiYearId} not found`);
+
+    return this.dataSource.transaction(async (manager) => {
+      const range = await this.lockPortfolio(
+        manager,
+        num(heads[0].portfolio_id),
+      );
+      const rows = (await manager.query(
+        'SELECT * FROM institutional_kpi_years WHERE id = ? FOR UPDATE',
+        [kpiYearId],
+      )) as RawYearRow[];
+      const row = rows[0];
+      if (!row) throw notFound(`KPI year ${kpiYearId} not found`);
+      if (num(row.row_version) !== rowVersion) {
+        throw await this.versionConflict(manager, row);
+      }
+      const counts = await this.reportCounts.countByKpiYearIds([kpiYearId]);
+      const reports = counts[kpiYearId]?.reports ?? 0;
+      if (reports > 0) {
+        throw conflict('Reports exist. Delete is not possible for this year.', {
+          reports,
+        });
+      }
+
+      const year = num(row.year);
+      const kpiId = num(row.kpi_id);
+      const code = await this.codeOf(manager, kpiId);
+      const stored = await this.loadStored(manager, row);
+      // The snapshot is written BEFORE the row goes: once deleted, the row and
+      // its people and units cannot be read again.
+      await this.writeLog(manager, {
+        kpiId,
+        portfolioId: range.id,
+        year,
+        action: 'delete',
+        changes: {
+          code: { old: code, new: null },
+          ...snapshotChanges(stored),
+          previousTarget: { old: numOrNull(row.previous_target), new: null },
+          readiness: { old: row.readiness ?? null, new: null },
+          legacyOwnerText: { old: row.legacy_owner_text ?? null, new: null },
+          rowVersion: { old: num(row.row_version), new: null },
+        },
+      });
+      await manager.delete(InstitutionalKpiYear, { id: kpiYearId });
+      return { kpiYearId, kpiId, code, year };
+    });
+  }
+
+  /**
+   * K7 (design 5.4, R-KPI-016). One transaction, set-based: the copy is an
+   * `INSERT ... SELECT`, so every decimal travels as stored text and never
+   * through a float. The checks run BEFORE any write, and everything written
+   * (years, people, units, change log) commits or rolls back together.
+   */
+  async carryForward(
+    portfolioId: number,
+    fromYear: number,
+  ): Promise<KpiCarryForwardResult> {
+    const result = await this.dataSource.transaction(async (manager) => {
+      const range = await this.lockPortfolio(manager, portfolioId);
+      this.assertYearInRange(fromYear, range, 'fromYear');
+      if (fromYear >= range.end_year) {
+        throw invalidFields([
+          {
+            field: 'fromYear',
+            rule: 'last_year',
+            message: `${fromYear} is the last year of the portfolio: there is no next year to carry forward to`,
+          },
+        ]);
+      }
+      const toYear = fromYear + 1;
+      const userId = this.currentUser.user_id;
+
+      const yearsOf = async (year: number): Promise<number> =>
+        num(
+          (
+            (await manager.query(
+              `SELECT COUNT(*) AS n FROM institutional_kpi_years
+                WHERE portfolio_id = ? AND year = ?`,
+              [range.id, year],
+            )) as Array<{ n: number | string }>
+          )[0].n,
+        );
+      if ((await yearsOf(fromYear)) === 0) {
+        throw invalidFields([
+          {
+            field: 'fromYear',
+            rule: 'no_kpis',
+            message: `${fromYear} has no KPIs to carry forward`,
+          },
+        ]);
+      }
+      // Shared lock on the next year's objectives until commit, so child 3 cannot
+      // delete or change one between this check and the copy. It reads `statement`
+      // (not in any index) on purpose: a bare COUNT(*) is answered from the
+      // secondary index and would lock index entries only, not the rows that child
+      // 3's `lockObjective` takes first.
+      const objectives = (await manager.query(
+        `SELECT id, statement FROM institutional_objectives
+          WHERE portfolio_id = ? AND year = ? FOR SHARE`,
+        [range.id, toYear],
+      )) as Array<{ id: number | string }>;
+      if (objectives.length === 0) {
+        throw conflict(
+          `Add the ${toYear} Institutional Objectives first (ODS Admin › Institutional Objectives).`,
+          { field: 'toYear', toYear },
+        );
+      }
+      if ((await yearsOf(toYear)) > 0) {
+        throw conflict(
+          `${toYear} already has KPIs. A carry forward only fills a year that has none.`,
+          { field: 'toYear', toYear },
+        );
+      }
+
+      await manager.query(
+        `INSERT INTO institutional_kpi_years
+           (kpi_id, portfolio_id, year, indicator_element_id, objective_id, statement,
+            calculation_method, unit_value_id, direction_value_id, frequency_value_id,
+            level_value_id, baseline, target_value, previous_target, target_mode,
+            present_to_smt, joint_reporting, data_source, evidence, comments,
+            readiness, legacy_owner_text, row_version, created_by, is_active)
+         SELECT s.kpi_id, s.portfolio_id, ?, s.indicator_element_id, tobj.id, s.statement,
+                s.calculation_method, s.unit_value_id, s.direction_value_id, s.frequency_value_id,
+                s.level_value_id, s.baseline, NULL, s.target_value, s.target_mode,
+                s.present_to_smt, s.joint_reporting, s.data_source, s.evidence, s.comments,
+                s.readiness, s.legacy_owner_text, 1, ?, 1
+           FROM institutional_kpi_years s ${OBJECTIVE_BY_CODE}
+          WHERE s.portfolio_id = ? AND s.year = ?
+          ORDER BY s.id`,
+        [toYear, userId, toYear, range.id, fromYear],
+      );
+      await manager.query(
+        `INSERT INTO institutional_kpi_year_people
+           (kpi_year_id, role, staff_carnet, position, created_by, is_active)
+         SELECT n.id, p.role, p.staff_carnet, p.position, ?, 1
+           FROM institutional_kpi_year_people p
+           JOIN institutional_kpi_years s ON s.id = p.kpi_year_id
+           JOIN institutional_kpi_years n ON n.kpi_id = s.kpi_id AND n.year = ?
+          WHERE s.portfolio_id = ? AND s.year = ?`,
+        [userId, toYear, range.id, fromYear],
+      );
+      await manager.query(
+        `INSERT INTO institutional_kpi_year_units
+           (kpi_year_id, org_unit_id, unit_target, position, created_by, is_active)
+         SELECT n.id, u.org_unit_id, NULL, u.position, ?, 1
+           FROM institutional_kpi_year_units u
+           JOIN institutional_kpi_years s ON s.id = u.kpi_year_id
+           JOIN institutional_kpi_years n ON n.kpi_id = s.kpi_id AND n.year = ?
+          WHERE s.portfolio_id = ? AND s.year = ?`,
+        [userId, toYear, range.id, fromYear],
+      );
+
+      // From the rows actually written, not from a read taken before the copy:
+      // source rows that HAVE an objective whose copy got none.
+      const [{ n: withoutObjective }] = (await manager.query(
+        `SELECT COUNT(*) AS n
+           FROM institutional_kpi_years t
+           JOIN institutional_kpi_years s ON s.kpi_id = t.kpi_id AND s.year = ?
+          WHERE t.portfolio_id = ? AND t.year = ?
+            AND s.objective_id IS NOT NULL AND t.objective_id IS NULL`,
+        [fromYear, range.id, toYear],
+      )) as Array<{ n: number | string }>;
+
+      const entries = await this.carryForwardEntries(manager, {
+        portfolioId: range.id,
+        fromYear,
+        toYear,
+      });
+      await manager.insert(InstitutionalKpiChangeLog, entries);
+      return {
+        portfolioId: range.id,
+        fromYear,
+        toYear,
+        copied: entries.length,
+        withoutObjective: num(withoutObjective),
+      };
+    });
+    this.logger._log(
+      `institutional_kpis.carry_forward portfolio=${result.portfolioId} fromYear=${result.fromYear} toYear=${result.toYear} copied=${result.copied} withoutObjective=${result.withoutObjective} user=${this.currentUser.user_id}`,
+    );
+    return result;
+  }
+
+  /** One `carry_forward` entry per new KPI year, built from what was just written. */
+  private async carryForwardEntries(
+    manager: EntityManager,
+    ctx: { portfolioId: number; fromYear: number; toYear: number },
+  ) {
+    const params = [ctx.portfolioId, ctx.toYear];
+    const created = (await manager.query(
+      `SELECT y.*, k.code AS kpi_code
+         FROM institutional_kpi_years y
+         JOIN institutional_kpis k ON k.id = y.kpi_id
+        WHERE y.portfolio_id = ? AND y.year = ?
+        ORDER BY k.number`,
+      params,
+    )) as Array<RawYearRow & { kpi_code: string }>;
+    const people = (await manager.query(
+      `SELECT p.kpi_year_id, p.role, p.staff_carnet
+         FROM institutional_kpi_year_people p
+         JOIN institutional_kpi_years y ON y.id = p.kpi_year_id
+        WHERE y.portfolio_id = ? AND y.year = ?
+        ORDER BY p.kpi_year_id, p.role, p.position`,
+      params,
+    )) as Array<{
+      kpi_year_id: number | string;
+      role: KpiPersonRole;
+      staff_carnet: string;
+    }>;
+    const units = (await manager.query(
+      `SELECT u.kpi_year_id, u.org_unit_id, u.unit_target
+         FROM institutional_kpi_year_units u
+         JOIN institutional_kpi_years y ON y.id = u.kpi_year_id
+        WHERE y.portfolio_id = ? AND y.year = ?
+        ORDER BY u.kpi_year_id, u.position`,
+      params,
+    )) as Array<{
+      kpi_year_id: number | string;
+      org_unit_id: number | string;
+      unit_target: string | null;
+    }>;
+    return created.map((row) => {
+      const id = num(row.id);
+      const next = this.fieldsOf(
+        row,
+        people.filter((p) => num(p.kpi_year_id) === id),
+        units.filter((u) => num(u.kpi_year_id) === id),
+      );
+      const changes: KpiChangeMap = {
+        code: { old: null, new: row.kpi_code },
+        carriedFromYear: { old: null, new: ctx.fromYear },
+        ...this.changesFromNothing(next),
+      };
+      const previous = numOrNull(row.previous_target);
+      if (previous !== null)
+        changes.previousTarget = { old: null, new: previous };
+      if (row.readiness != null) {
+        changes.readiness = { old: null, new: row.readiness };
+      }
+      if (row.legacy_owner_text != null) {
+        changes.legacyOwnerText = { old: null, new: row.legacy_owner_text };
+      }
+      return {
+        kpi_id: num(row.kpi_id),
+        portfolio_id: ctx.portfolioId,
+        year: ctx.toYear,
+        action: 'carry_forward' as const,
+        changes,
+        created_by: this.currentUser.user_id,
+        is_active: true,
+      };
+    });
+  }
+
+  /** R-KPI-017: save, clear (blank) and read the deadline text of a portfolio-year. */
+  async setReportingDeadline(
+    portfolioId: number,
+    year: number,
+    deadline: string | null,
+  ): Promise<KpiDeadlineResult> {
+    const next = text(deadline) ?? null;
+    if (next !== null && next.length > DEADLINE_MAX) {
+      throw invalidFields([
+        {
+          field: 'reportingDeadline',
+          rule: 'too_long',
+          message: `reportingDeadline must be at most ${DEADLINE_MAX} characters`,
+        },
+      ]);
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const range = await this.lockPortfolio(manager, portfolioId);
+      this.assertYearInRange(year, range);
+      const rows = (await manager.query(
+        `SELECT id, reporting_deadline FROM institutional_kpi_year_settings
+          WHERE portfolio_id = ? AND year = ? FOR UPDATE`,
+        [range.id, year],
+      )) as Array<{ id: number | string; reporting_deadline: string | null }>;
+      const old = rows[0]?.reporting_deadline ?? null;
+      const base = { portfolioId: range.id, year, reportingDeadline: next };
+      if (old === next) return { ...base, changed: false };
+
+      const userId = this.currentUser.user_id;
+      if (rows[0]) {
+        await manager.update(
+          InstitutionalKpiYearSetting,
+          { id: num(rows[0].id) },
+          { reporting_deadline: next, updated_by: userId },
+        );
+      } else {
+        await manager.insert(InstitutionalKpiYearSetting, {
+          portfolio_id: range.id,
+          year,
+          reporting_deadline: next,
+          created_by: userId,
+          is_active: true,
+        });
+      }
+      await this.writeLog(manager, {
+        kpiId: null,
+        portfolioId: range.id,
+        year,
+        action: 'deadline',
+        changes: { reportingDeadline: { old, new: next } },
+      });
+      return { ...base, changed: true };
+    });
+  }
+
+  async getReportingDeadline(
+    portfolioId: number,
+    year: number,
+  ): Promise<string | null> {
+    const rows = (await this.dataSource.query(
+      `SELECT reporting_deadline FROM institutional_kpi_year_settings
+        WHERE portfolio_id = ? AND year = ?`,
+      [portfolioId, year],
+    )) as Array<{ reporting_deadline: string | null }>;
+    return rows[0]?.reporting_deadline ?? null;
   }
 
   // ---------------------------------------------------------------- pipeline
@@ -722,13 +1091,17 @@ export class KpiWriteService {
     };
   }
 
-  private assertYearInRange(year: number, range: PortfolioRange): void {
+  private assertYearInRange(
+    year: number,
+    range: PortfolioRange,
+    field = 'year',
+  ): void {
     if (year < range.start_year || year > range.end_year) {
       throw invalidFields([
         {
-          field: 'year',
+          field,
           rule: 'out_of_range',
-          message: `year must be between ${range.start_year} and ${range.end_year}`,
+          message: `${field} must be between ${range.start_year} and ${range.end_year}`,
         },
       ]);
     }
@@ -757,6 +1130,15 @@ export class KpiWriteService {
         WHERE kpi_year_id = ? ORDER BY position`,
       [id],
     )) as Array<{ org_unit_id: number | string; unit_target: string | null }>;
+    return this.fieldsOf(row, people, units);
+  }
+
+  /** The normalised fields of a stored KPI year from its raw row and child rows. */
+  private fieldsOf(
+    row: RawYearRow,
+    people: Array<{ role: KpiPersonRole; staff_carnet: string }>,
+    units: Array<{ org_unit_id: number | string; unit_target: string | null }>,
+  ): KpiFields {
     return {
       indicatorElementId: num(row.indicator_element_id),
       objectiveId: numOrNull(row.objective_id),
@@ -785,6 +1167,18 @@ export class KpiWriteService {
         unitTarget: numOrNull(u.unit_target),
       })),
     };
+  }
+
+  /** Diffed against "nothing": every set field is a `{old: null, new}` entry. */
+  private changesFromNothing(next: KpiFields): KpiChangeMap {
+    return diffFields(
+      {
+        ...EMPTY_KPI_FIELDS,
+        indicatorElementId: null,
+        statement: null,
+      } as unknown as KpiFields,
+      next,
+    ).changes;
   }
 
   /** Entity-property columns for the named scalar fields. */
@@ -900,10 +1294,10 @@ export class KpiWriteService {
   private async writeLog(
     manager: EntityManager,
     entry: {
-      kpiId: number;
+      kpiId: number | null;
       portfolioId: number;
       year: number;
-      action: 'create' | 'update' | 'move';
+      action: KpiChangeAction;
       changes: KpiChangeMap;
     },
   ): Promise<void> {

@@ -4,6 +4,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { LoggerUtil } from '../../shared/utils/logger.util';
 import { KPI_VALUES } from './kpi-rules.cases';
 import { CreateKpiDto } from './dto/create-kpi.dto';
 import { UpdateKpiDto } from './dto/update-kpi.dto';
@@ -13,6 +14,7 @@ import { KpiWriteService } from './kpi-write.service';
 import { InstitutionalKpi } from './entities/institutional-kpi.entity';
 import { InstitutionalKpiChangeLog } from './entities/institutional-kpi-change-log.entity';
 import { InstitutionalKpiYear } from './entities/institutional-kpi-year.entity';
+import { InstitutionalKpiYearSetting } from './entities/institutional-kpi-year-setting.entity';
 import { InstitutionalKpiYearPerson } from './entities/institutional-kpi-year-person.entity';
 import { InstitutionalKpiYearUnit } from './entities/institutional-kpi-year-unit.entity';
 
@@ -35,6 +37,11 @@ interface Fixture {
   smtCount?: number;
   nextNumber?: number;
   updatedByName?: { first_name: string; last_name: string } | null;
+  /** Carry forward: KPI years per year, and IOBs per year (default 0). */
+  yearsByYear?: Record<number, number>;
+  objectivesByYear?: Record<number, number>;
+  /** Reporting deadline: the stored settings row, if any. */
+  deadlineRow?: { id: number; reporting_deadline: string | null } | null;
 }
 
 const yearRow = (over: Record<string, unknown> = {}) => ({
@@ -71,6 +78,11 @@ const build = (fx: Fixture = {}) => {
   const inserts: Array<{ entity: unknown; values: unknown }> = [];
   const deletes: Array<{ entity: unknown; where: unknown }> = [];
   const updates: Array<{ set: Record<string, unknown> }> = [];
+  const settingUpdates: Array<{
+    entity: unknown;
+    where: unknown;
+    set: unknown;
+  }> = [];
   const portfolio =
     fx.portfolio === undefined
       ? { id: 2, start_year: 2026, end_year: 2030 }
@@ -83,6 +95,16 @@ const build = (fx: Fixture = {}) => {
     fx.objective === undefined ? { portfolio_id: 2, year: 2026 } : fx.objective;
   const rows = (sql: string, params: unknown[]): unknown[] => {
     if (/FROM portfolios/.test(sql)) return portfolio ? [portfolio] : [];
+    if (/COUNT\(\*\) AS n FROM institutional_kpi_years\s+WHERE/.test(sql)) {
+      return [{ n: fx.yearsByYear?.[Number(params[1])] ?? 0 }];
+    }
+    if (/SELECT id, statement FROM institutional_objectives/.test(sql)) {
+      const n = fx.objectivesByYear?.[Number(params[1])] ?? 0;
+      return Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
+    }
+    if (/FROM institutional_kpi_year_settings/.test(sql)) {
+      return fx.deadlineRow ? [fx.deadlineRow] : [];
+    }
     if (/FROM framework_elements/.test(sql))
       return indicator ? [indicator] : [];
     if (/FROM institutional_objectives/.test(sql))
@@ -126,6 +148,10 @@ const build = (fx: Fixture = {}) => {
     }),
     delete: jest.fn(async (entity: unknown, where: unknown) => {
       deletes.push({ entity, where });
+    }),
+    update: jest.fn(async (entity: unknown, where: unknown, set: unknown) => {
+      settingUpdates.push({ entity, where, set });
+      return { affected: 1 };
     }),
     createQueryBuilder: jest.fn(() => {
       const qb = {
@@ -179,10 +205,12 @@ const build = (fx: Fixture = {}) => {
     inserts,
     deletes,
     updates,
+    settingUpdates,
     orgStructure,
     registry,
     dataSource,
     manager,
+    logs: () => inserts.filter((i) => i.entity === InstitutionalKpiChangeLog),
     logOf: () =>
       inserts.find((i) => i.entity === InstitutionalKpiChangeLog)?.values as {
         action: string;
@@ -730,5 +758,251 @@ describe('KpiWriteService.update (K5)', () => {
     await expect(
       h.service.update(70, update({ comments: 'ok' })),
     ).resolves.toMatchObject({ changed: true });
+  });
+});
+
+describe('KpiWriteService.delete (K6, R-KPI-013)', () => {
+  const inserted = (h: ReturnType<typeof build>) => h.inserts.length;
+
+  it('locks the portfolio first, writes the snapshot BEFORE the delete and removes only the year row', async () => {
+    const h = build({ yearRow: yearRow({ row_version: 3 }) });
+    await expect(h.service.delete(70, 3)).resolves.toEqual({
+      kpiYearId: 70,
+      kpiId: 9,
+      code: 'KPI-009',
+      year: 2026,
+    });
+    expect(h.calls[0].sql).toMatch(/FROM portfolios[\s\S]*FOR UPDATE/);
+    expect(h.logOf().action).toBe('delete');
+    expect(h.deletes).toEqual([
+      { entity: InstitutionalKpiYear, where: { id: 70 } },
+    ]);
+    const logAt = h.manager.insert.mock.invocationCallOrder[0];
+    const deleteAt = h.manager.delete.mock.invocationCallOrder[0];
+    expect(logAt).toBeLessThan(deleteAt);
+  });
+
+  it('the snapshot lists every field as old/new:null, empty ones included', async () => {
+    const h = build({
+      yearRow: yearRow({
+        previous_target: '5.2500',
+        readiness: 'Ready',
+        legacy_owner_text: 'Old owner',
+      }),
+      people: [{ role: 'OWNER', staff_carnet: '01906' }],
+      units: [{ org_unit_id: 4, unit_target: '2.0000' }],
+    });
+    await h.service.delete(70, 3);
+    const changes = h.logOf().changes;
+    expect(Object.keys(changes).sort()).toEqual(
+      [
+        'code',
+        'indicatorElementId',
+        'objectiveId',
+        'statement',
+        'calculationMethod',
+        'unitValueId',
+        'directionValueId',
+        'frequencyValueId',
+        'levelValueId',
+        'baseline',
+        'targetValue',
+        'previousTarget',
+        'targetMode',
+        'presentToSmt',
+        'jointReporting',
+        'dataSource',
+        'evidence',
+        'comments',
+        'readiness',
+        'legacyOwnerText',
+        'rowVersion',
+        'owners',
+        'custodians',
+        'units',
+        'unitTargets',
+      ].sort(),
+    );
+    expect(changes.owners).toEqual({ old: ['01906'], new: null });
+    expect(changes.unitTargets).toEqual({
+      old: [{ orgUnitId: 4, unitTarget: 2 }],
+      new: null,
+    });
+    expect(changes.previousTarget).toEqual({ old: 5.25, new: null });
+    expect(changes.objectiveId).toEqual({ old: null, new: null });
+  });
+
+  it('R-KPI-015: a stale version is 409 and nothing is logged or deleted; an unknown year is 404', async () => {
+    const h = build({ yearRow: yearRow({ row_version: 4 }) });
+    const { error } = await errorsOf(h.service.delete(70, 3));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(inserted(h)).toBe(0);
+    expect(h.deletes).toHaveLength(0);
+    await expect(build().service.delete(70, 1)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('R-KPI-013 AC.2: reports > 0 from the seam is 409 with the message; nothing is logged or deleted', async () => {
+    const h = build({ yearRow: yearRow() });
+    h.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: async () => ({
+        70: { reports: 2, sharedContributions: 0 },
+      }),
+    });
+    const { error, message } = await errorsOf(h.service.delete(70, 3));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.description).toBe(
+      'Reports exist. Delete is not possible for this year.',
+    );
+    expect(inserted(h)).toBe(0);
+    expect(h.deletes).toHaveLength(0);
+  });
+});
+
+describe('KpiWriteService.carryForward (K7, R-KPI-016)', () => {
+  beforeAll(() => {
+    jest
+      .spyOn(LoggerUtil.prototype, '_log')
+      .mockImplementation(() => undefined);
+  });
+  afterAll(() => jest.restoreAllMocks());
+
+  const writes = (h: ReturnType<typeof build>) =>
+    h.calls.filter((c) => /^\s*INSERT/i.test(c.sql)).length + h.inserts.length;
+
+  it('locks the portfolio first; the last year of the portfolio is 400 and writes nothing', async () => {
+    const h = build({ portfolio: { id: 2, start_year: 2026, end_year: 2030 } });
+    const { error, message } = await errorsOf(h.service.carryForward(2, 2030));
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(message.field).toBe('fromYear');
+    expect(h.calls[0].sql).toMatch(/FROM portfolios[\s\S]*FOR UPDATE/);
+    expect(writes(h)).toBe(0);
+  });
+
+  it('a year outside the portfolio is 400; a year without KPIs is 400', async () => {
+    const outside = await errorsOf(build().service.carryForward(2, 2020));
+    expect(outside.error).toBeInstanceOf(BadRequestException);
+    expect(outside.message.field).toBe('fromYear');
+    const h = build({
+      yearsByYear: { 2026: 0 },
+      objectivesByYear: { 2027: 3 },
+    });
+    const { error } = await errorsOf(h.service.carryForward(2, 2026));
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(writes(h)).toBe(0);
+  });
+
+  it('R-KPI-016 scenario Next year objectives missing: 409 with the exact message, zero writes', async () => {
+    const h = build({
+      yearsByYear: { 2026: 67 },
+      objectivesByYear: { 2027: 0 },
+    });
+    const { error, message } = await errorsOf(h.service.carryForward(2, 2026));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.description).toBe(
+      'Add the 2027 Institutional Objectives first (ODS Admin › Institutional Objectives).',
+    );
+    expect(writes(h)).toBe(0);
+  });
+
+  it('R-KPI-016 AC.1: a target year that already has a KPI year is 409, zero writes; objectives are checked first', async () => {
+    const h = build({
+      yearsByYear: { 2026: 67, 2027: 1 },
+      objectivesByYear: { 2027: 5 },
+    });
+    const { error } = await errorsOf(h.service.carryForward(2, 2026));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(writes(h)).toBe(0);
+    const both = build({
+      yearsByYear: { 2026: 67, 2027: 1 },
+      objectivesByYear: { 2027: 0 },
+    });
+    const { message } = await errorsOf(both.service.carryForward(2, 2026));
+    expect(message.description).toMatch(/Institutional Objectives first/);
+  });
+
+  it('the copy is set-based SQL: targets blank, previous target from the source text, objective by code', async () => {
+    const h = build({
+      yearsByYear: { 2026: 3, 2027: 0 },
+      objectivesByYear: { 2027: 2 },
+    });
+    await expect(h.service.carryForward(2, 2026)).resolves.toMatchObject({
+      fromYear: 2026,
+      toYear: 2027,
+    });
+    const copy = h.calls.find((c) =>
+      /INSERT INTO institutional_kpi_years/.test(c.sql),
+    );
+    expect(copy?.sql).toMatch(/NULL, s\.target_value, s\.target_mode/);
+    expect(copy?.sql).toMatch(/tobj\.code = sobj\.code/);
+    expect(copy?.params).toEqual([2027, 77, 2027, 2, 2026]);
+    // The next year's objectives are counted under a shared lock (child 3 deletes IOBs).
+    const iobCount = h.calls.find((c) =>
+      /FROM institutional_objectives/.test(c.sql),
+    );
+    expect(iobCount?.sql).toMatch(/FOR SHARE\s*$/);
+  });
+});
+
+describe('KpiWriteService.setReportingDeadline (R-KPI-017)', () => {
+  it('more than 200 characters is 400 before any lock; exactly 200 saves', async () => {
+    const h = build();
+    const { error, message } = await errorsOf(
+      h.service.setReportingDeadline(2, 2026, 'x'.repeat(201)),
+    );
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(message.field).toBe('reportingDeadline');
+    expect(h.calls).toHaveLength(0);
+    await expect(
+      h.service.setReportingDeadline(2, 2026, 'x'.repeat(200)),
+    ).resolves.toMatchObject({ changed: true });
+  });
+
+  it('a new text inserts the settings row and one deadline entry without a KPI', async () => {
+    const h = build();
+    await h.service.setReportingDeadline(2, 2026, '  end of Feb  ');
+    expect(h.calls[0].sql).toMatch(/FROM portfolios[\s\S]*FOR UPDATE/);
+    const row = h.inserts.find((i) => i.entity === InstitutionalKpiYearSetting);
+    expect(row?.values).toMatchObject({
+      portfolio_id: 2,
+      year: 2026,
+      reporting_deadline: 'end of Feb',
+    });
+    expect(h.logOf()).toMatchObject({
+      kpi_id: null,
+      action: 'deadline',
+      changes: { reportingDeadline: { old: null, new: 'end of Feb' } },
+    });
+  });
+
+  it('the same text writes nothing; a blank text clears the stored one and logs old/new', async () => {
+    const same = build({ deadlineRow: { id: 5, reporting_deadline: 'kept' } });
+    await expect(
+      same.service.setReportingDeadline(2, 2026, 'kept'),
+    ).resolves.toMatchObject({ changed: false });
+    expect(same.inserts).toHaveLength(0);
+    expect(same.settingUpdates).toHaveLength(0);
+
+    const clear = build({ deadlineRow: { id: 5, reporting_deadline: 'kept' } });
+    await expect(
+      clear.service.setReportingDeadline(2, 2026, '   '),
+    ).resolves.toMatchObject({ changed: true, reportingDeadline: null });
+    expect(clear.settingUpdates[0]).toMatchObject({
+      where: { id: 5 },
+      set: { reporting_deadline: null, updated_by: 77 },
+    });
+    expect(clear.logOf().changes).toEqual({
+      reportingDeadline: { old: 'kept', new: null },
+    });
+  });
+
+  it('a year outside the portfolio is 400 and nothing is written', async () => {
+    const h = build();
+    await expect(
+      h.service.setReportingDeadline(2, 2040, 'late'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.inserts).toHaveLength(0);
   });
 });

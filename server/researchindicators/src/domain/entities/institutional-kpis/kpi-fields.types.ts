@@ -40,3 +40,30 @@ export interface KpiWriteResult {
 }
 
 export type KpiChangeMap = Record<string, { old: unknown; new: unknown }>;
+
+/** What K6 returns (design 5.3): the KPI year that was removed. */
+export interface KpiDeleteResult {
+  kpiYearId: number;
+  kpiId: number;
+  code: string;
+  year: number;
+}
+
+/** What K7 returns (design 5.4); the toast of R-KPI-016 is built from it. */
+export interface KpiCarryForwardResult {
+  portfolioId: number;
+  fromYear: number;
+  toYear: number;
+  copied: number;
+  /** Copied KPI years whose source objective has no same-code objective in `toYear`. */
+  withoutObjective: number;
+}
+
+/** What the reporting-deadline save returns (R-KPI-017). */
+export interface KpiDeadlineResult {
+  portfolioId: number;
+  year: number;
+  reportingDeadline: string | null;
+  /** `false` when the saved text equals the stored one: nothing was written. */
+  changed: boolean;
+}

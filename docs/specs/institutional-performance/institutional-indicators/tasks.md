@@ -184,7 +184,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`, `error-handling-patterns`, `tdd`
 
 ### T-08 — Delete, carry forward, reporting deadline, report-count seam
-- **Status:** todo · **Size:** M · **Depends:** T-07
+- **Status:** done · **Size:** M · **Depends:** T-07
 - **Requirements:** R-KPI-013 (physical delete of one year; snapshot first; seam `409`; scenario *Delete in one year* AND IT MUST keep 2026; AC.1 incl. recovery limit, AC.2), R-KPI-014 (delete snapshot, carry-forward entries), R-KPI-016 (all Details; both block conditions `409` zero rows; last year `400`; scenario *Next year's objectives missing* BUT must NOT write 2027; scenario *Copy* AND IT MUST leave 2026 unchanged; objective mapping by code; unmatched count; AC.1, AC.2), R-KPI-017 (save/clear/read per portfolio-year; audited; AC.1), R-KPI-021 (seam: providers sum, none → 0; AC.2 drives R-KPI-012 and R-KPI-013 blocks)
 - **Design:** §5.3, §5.4, §5.6; D-KPI-4, D-KPI-13; P-13
 - **Scope:** delete, carry forward, deadline in `kpi-write.service.ts`; `kpi-report-count.registry.ts` (dedup by `consumerName`).

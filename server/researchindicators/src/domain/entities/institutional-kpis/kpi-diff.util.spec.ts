@@ -1,5 +1,5 @@
 // @akili-spec institutional-performance/institutional-indicators
-import { diffFields, EMPTY_KPI_FIELDS } from './kpi-diff.util';
+import { diffFields, EMPTY_KPI_FIELDS, snapshotChanges } from './kpi-diff.util';
 import { KpiFields } from './kpi-fields.types';
 
 const base = (over: Partial<KpiFields> = {}): KpiFields => ({
@@ -72,5 +72,32 @@ describe('diffFields (R-KPI-014, D-KPI-7)', () => {
       },
     });
     expect(d.units).toBe(true);
+  });
+});
+
+describe('snapshotChanges (R-KPI-013, design 3.1)', () => {
+  it('lists every field as {old, new: null}, the empty ones included, and the collections', () => {
+    const changes = snapshotChanges(
+      base({
+        targetValue: 7,
+        owners: ['A1'],
+        units: [
+          { orgUnitId: 1, unitTarget: 4 },
+          { orgUnitId: 2, unitTarget: null },
+        ],
+      }),
+    );
+    expect(Object.keys(changes)).toHaveLength(20);
+    expect(changes.statement).toEqual({ old: 'S', new: null });
+    expect(changes.baseline).toEqual({ old: null, new: null });
+    expect(changes.jointReporting).toEqual({ old: false, new: null });
+    expect(changes.targetValue).toEqual({ old: 7, new: null });
+    expect(changes.owners).toEqual({ old: ['A1'], new: null });
+    expect(changes.custodians).toEqual({ old: [], new: null });
+    expect(changes.units).toEqual({ old: [1, 2], new: null });
+    expect(changes.unitTargets).toEqual({
+      old: [{ orgUnitId: 1, unitTarget: 4 }],
+      new: null,
+    });
   });
 });
