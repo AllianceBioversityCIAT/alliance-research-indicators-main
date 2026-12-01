@@ -14,7 +14,7 @@
 | **Parent Spec** | `docs/specs/institutional-performance` (`family.md`, child 4 of 5) |
 | **Requirement source** | `KPI-Setup-Specification.md` v0.2 (30 Nov 2026, Manuel Almánzar / IBD), supplied in chat, **as amended by the requester's decisions of 2026-11-30 (§12)**. Only the KPI setup page and the KPI editor of the mockup are in scope. Where this proposal and the source spec differ, this proposal wins |
 | **Seed source** | `2026_Strategic-Objectives-Tracking-Tool.xlsx`, sheet *Institutional Objectives 2026* — [SharePoint, Alliance-StrategyRefresh › KPI Validation](https://cgiar.sharepoint.com/:x:/r/sites/Alliance-StrategyRefresh/Shared%20Documents/General/Measurement%20Framework%20Dev/Monitoring%20Framework%20Analysis/KPI%20Validation/2026_Strategic-Objectives-Tracking-Tool.xlsx). Not readable from this machine (authenticated); counts (67 KPIs, 31 indicators, 26 objectives) are the source spec's, `UNVERIFIED — confirm at source before relying on it` |
-| **Status** | **approved 2026-11-30** (rev 3) — requester decisions Q-1…Q-10 and the Control Lists metadata model (§5.3.1) applied |
+| **Status** | **approved 2026-11-30** (rev 4, 2026-12-01) — requester decisions Q-1…Q-15 and the Control Lists metadata model (§5.3.1) applied |
 | **Hand-off** | The requester takes this child through `/akili-specify`; implementation (`/akili-execute`) is done by the teammate who delivers child 3, after child 3 closes |
 | **Source copy** | [`source/KPI-Setup-Specification.md`](source/KPI-Setup-Specification.md) (v0.2, as supplied) |
 | **Date** | 2026-11-30 |
@@ -22,13 +22,14 @@
 | **JPD idea** | [PARI-258](https://cgiarmel.atlassian.net/browse/PARI-258) covers children 1–3; a ticket for this child is not known (R-7) |
 | **Depends on** | `institutional-performance/strategy-framework` (child 3) — **`done`**, archived 2026-11-30 → [`../../archive/2026-11-30-institutional-performance--strategy-framework/`](../../archive/2026-11-30-institutional-performance--strategy-framework/) |
 | **Parallel-safe** | **no** — extends the Control Lists module, registers usage providers in Strategy Framework and Control Lists, adds an item to the ODS Admin menu |
-| **Shared rules** | F-1 … F-9 (`../family.md` §4). F-4 holds unchanged (no statuses, no import). F-3 gains one menu item (§9) |
+| **Shared rules** | F-1 … F-9 (`../family.md` §4). F-4 holds unchanged (no statuses, no import). Child-4 exceptions recorded in the family on 2026-12-01: **F-1** (ODS Admin and System Admin only), **F-3** (menu item; portfolio selector plus year selector), **F-6** (`KPI-###` fixed), **F-8** (seed from the tracking tool) |
 
 ### Revision history
 | Rev | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-11-30 | First draft from the source spec |
 | 3 | 2026-11-30 | Control Lists metadata model added (§5.3.1); Q-7…Q-10 accepted with their defaults |
+| 4 | 2026-12-01 | Requester decisions Q-11…Q-15 (Slack): access, fixed KPI Id, seed exception, portfolio + year selectors, reporting deadline kept, carry forward blocked until next year's objectives exist |
 | 2 | 2026-11-30 | Requester decisions: **no Excel import** (one-time seed instead); **KPIs are per year** (each year: update, create, delete; an edit may change metadata or only add that year's target); indicator review status **out**; KPI control lists created **with metadata and values**; child 3 staff picker reused; KPIs belong to **Portfolio 2** |
 
 ## 2. Intent
@@ -74,7 +75,9 @@ Give ODS a single place in STAR to maintain, year by year, the KPIs that measure
 | `KpiYearUnit` | contributing units (org unit permanent ID) and the optional unit target |
 | `KpiAudit` | field-level audit (old → new, user, time) |
 
-There are **no cycle statuses and no year decisions** (F-4). A new year gets its KPIs by **carrying forward** the previous year (copy with blank target and the previous target as reference), the same pattern child 3 uses for Institutional Objectives, or by creating KPIs directly.
+There are **no cycle statuses and no year decisions** (F-4). A new year gets its KPIs by **carrying forward** the previous year (copy with blank target and the previous target as reference), the same pattern child 3 uses for Institutional Objectives, or by creating KPIs directly. **Carry forward is blocked until the Institutional Objectives of the target year exist** (Q-15); the block names the missing year.
+
+Each portfolio and year also holds a free-text **reporting deadline** (R-CY-7, Q-14), shown to departments in *Report KPIs*.
 
 ### 5.2 Rules kept from the source spec
 
@@ -113,7 +116,7 @@ Rules:
 
 ### 5.4 Screens
 
-- **List:** year selector, three summary cards (*KPIs defined*, *KPIs to present to the SMT*, *Required data missing*), filters, table (F-7, including **Export .xlsx**), *Add KPI*, *Carry forward to {Y+1}*.
+- **List:** portfolio selector (as in child 3) and year selector (Q-13), the year's *Reporting deadline* field (Q-14), three summary cards (*KPIs defined*, *KPIs to present to the SMT*, *Required data missing*), filters, table (F-7, including **Export .xlsx**), *Add KPI*, *Carry forward to {Y+1}*.
 - **Editor:** sections Definition, Measurement, How is the target set?, Accountability, Classification, Contributing units, as in `mockup/kpi-setup-editor.png`; *Save*, *Cancel*, *Delete* only (F-4).
 
 ### 5.5 Seed
@@ -152,6 +155,8 @@ ODS Admin and System Admin (role from child 3); server-side check on every write
     - the *Indicators ready for review* card;
     - the *Open · reporting* badge and the open-year banner, because there are no statuses.
   - **Changed:** *Prepare 2027 KPIs* becomes *Carry forward to 2027*.
+  - **Kept:** the *Reporting deadline* field of the year (Q-14).
+  - **Added:** child 3's portfolio selector next to the year selector (Q-13).
   - **Menu:** the mockup's sidebar shows *Framework* and *KPI setup*. Child 3 also delivered *Institutional Objectives*, so the group has three items.
 
 ## 9. Requirement Delta Preview
@@ -196,6 +201,11 @@ ODS Admin and System Admin (role from child 3); server-side check on every write
 | Q-8 | **Delete in a year with reports** (R-DEL-2, R-JR-2) goes through a report-count seam that returns 0 until child 5 registers |
 | Q-9 | **No *Manages institutional KPIs* unit flag**: the units with KPIs are derived from each KPI's contributing units. **Predecessor history** for successor units is left to child 5 / the dashboard; this spec stores units by permanent ID (F-9) and flags units missing from the year's structure (R-UNIT-3) |
 | Q-10 | **Ratio**: no unit targets, decimal ≥ 0. **Percentage**: 0–100 hard limit, adjustable later through metadata |
+| Q-11 | **Access:** only ODS Admin and System Admin, in the same *ODS Admin* menu as child 3; not Center Admin or Technical Support (Slack, 2026-12-01; family F-1) |
+| Q-12 | **`KPI-###` is fixed** — never edited or reused; exception to F-6 (Slack, 2026-12-01) |
+| Q-13 | **Selectors:** child 3's portfolio selector, plus a year selector; exception to F-3 (Slack, 2026-12-01). The one-time seed from the tracking tool is an exception to F-8 |
+| Q-14 | **Reporting deadline (R-CY-7) is in scope** and shown on the page (Slack, 2026-12-01) |
+| Q-15 | **Carry forward to Y+1 is blocked** until the Institutional Objectives of Y+1 exist (Slack, 2026-12-01) |
 
 No open questions remain.
 
