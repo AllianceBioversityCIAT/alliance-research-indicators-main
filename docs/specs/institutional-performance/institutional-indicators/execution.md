@@ -115,7 +115,7 @@
 - Trigger: server actuals ≈ 4,230 lines (incl. tests) after T-01…T-04 > the ≈ 3,600 server estimate for all 12 server tasks (8 remain). Cause: test-heavy tasks (T-02 ≈ 2,470, about two thirds tests) and the by-key read relocation in T-03; no defect drove it. Execution stopped (T-05 not started) and the owner was asked.
 - Owner decision: **"Continue, re-estimate."** design.md §14 LOC re-estimated to ≈ 16,500 (server ≈ 12,000 · client ≈ 4,500); the T-07 check stays. Not logged auto-approved.
 
-### T-13 — Control Lists screen: metadata fields and value metadata (in progress)
+### T-13 — Control Lists screen: metadata fields and value metadata — PASS (attempt 2 + visual rework; see the closing entry below)
 
 **Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort medium; skills `angular-developer`, `ui-ux-pro-max`; parallel with T-04 (server), editing only
 - files changed (7; +1,099 / −24): `shared/interfaces/control-lists.interface.ts`, `shared/services/api.service.ts` (CL1–CL4), `shared/components/data-table/data-table.component.ts/.html` (opt-in `ellipsis`), `configuration/control-lists/control-lists.component.ts/.html/.spec.ts` (+13 tests)
@@ -309,3 +309,13 @@
 - ADVISORY / forward pointers: **T-16/T-17** tell the retryable 409 (`errors.retryable`) from the version-conflict 409 (no Reload dialog for the former); **pre-existing, outside this spec:** `strategy-framework.controller.ts:85` still applies `SetUpInterceptor` to `portfolioId` query handlers — `?portfolioId=abc` reaches the same `NaN` SQL path and `GlobalExceptions` would return the raw "Unknown column 'NaN'" text (reasoned, measured on the KPI route only) → owner backlog; `Mutual` cannot see nullability under `strictNullChecks: false`
 - spawns: implementer 54 calls across 2 attempts; reviewers 2 (access control PASS attempt 1; errors/test-safety FAIL → PASS)
 - Requirements covered: R-KPI-023 (AC.1), R-KPI-005 (Id in body 400), NFR-KPI-002, NFR-KPI-003, NFR-KPI-005
+
+### T-13 — closing: owner visual check and style rework (2026-12-01)
+- Owner visual check: "lo veo bien", and asked the Leader to check it in Chrome against the mockup. The mockup `docs/specs/institutional-performance/mockup/ControlledLists.dc.html` renders as an unfilled template (`{{cur.name}}`) and predates metadata, so it gives structure only; checked against design §6.6
+- Leader Chrome check (Dev data, migrations applied by the owner): functional all as §6.6 (Metadata fields button beside Edit list; system rows lock, no delete; key/type/required really `disabled`; Metadata column ellipsis + `title` tooltip). Two visual findings: (1) metadata controls in the value modal styled unlike the existing fields (grey border, grey label, native `<select>` vs PrimeNG, navy label, blue border); (2) locked Key/Type in the attribute form looked editable
+- Owner decision: "Igualar estilo, luego commit"
+- Rework (fresh `akili-implementer`, sonnet, medium; skills `angular-developer`, `ui-ux-pro-max`): metadata TEXT/NUMBER → `pInputText`, CHOICE → `p-select`, `.label` labels; attribute form → `pInputText` / `p-select`, PrimeNG disabled look, `pi-lock` beside locked labels; scoped `.label .pi { font-family: primeicons }` in the component scss (global `.label *` rule forced the label font → tofu, found in the Leader's second Chrome pass); removed a redundant `?? []` (NG8102). Spec selectors updated only where a control became `p-select`
+- Implementer verification: control-lists + data-table 2 / 119; full client `npm test` 9,420 / 9,420 (one known 0-failed-tests runner flake, re-run green); lint clean; `ng build` no budget errors. Falsifiers re-run: id order → 3 failed; numbers as strings → 2 failed; restored (`diff` clean). Implementer restored once from a wrong backup mid-falsifier and repaired at once (Leader confirmed: component 1,402 lines, T-13 symbols present)
+- Leader re-run (non-author): **VERIFIED** — control-lists + data-table 2 / 119; `npm run lint -- --quiet` "All files pass linting."; `npx ng build` exit 0; second Chrome pass: value-modal fields match Code/Value, locked fields grey, lock glyphs render
+- No second Reviewer on the style rework: markup/styling only, behaviour and tests unchanged except selectors; owner-approved visually
+- **Status: done — committed after the owner's visual approval**

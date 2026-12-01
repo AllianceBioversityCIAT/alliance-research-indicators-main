@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { ModalComponent } from '@shared/components/modal/modal.component';
@@ -11,7 +12,12 @@ import { CustomProgressBarComponent } from '@shared/components/custom-progress-b
 import { DataTableColumn, DataTableComponent } from '@shared/components/data-table/data-table.component';
 import {
   ControlList,
+  ControlListAttribute,
+  ControlListAttributeCreatePayload,
+  ControlListAttributeDataType,
+  ControlListAttributeUpdatePayload,
   ControlListCategory,
+  ControlListMetadata,
   ControlListSummary,
   ControlListValue
 } from '@shared/interfaces/control-lists.interface';
@@ -38,7 +44,43 @@ interface ListFormValue {
 
 /** The modal's current record type (design §6.2: "One modal with three modes: category / list /
  * value"). T-02 added `list`; T-03 adds `value`. */
-type ControlListModalMode = 'category' | 'list' | 'value';
+type ControlListModalMode = 'category' | 'list' | 'value' | 'attributes';
+
+/** T-13 (design §6.6): the form of one attribute (CL2/CL3). `defaultRaw` is the default as typed text;
+ * `saveAttribute()` turns it into the attribute's own type (a number for NUMBER, a boolean for BOOLEAN). */
+interface AttributeFormValue {
+  key: string;
+  name: string;
+  description: string;
+  dataType: ControlListAttributeDataType;
+  /** CHOICE only: one choice per line. */
+  choicesText: string;
+  min: number | null;
+  max: number | null;
+  isRequired: boolean;
+  defaultRaw: string;
+  displayOrder: number | null;
+}
+
+const EMPTY_ATTRIBUTE_FORM: AttributeFormValue = {
+  key: '',
+  name: '',
+  description: '',
+  dataType: 'TEXT',
+  choicesText: '',
+  min: null,
+  max: null,
+  isRequired: false,
+  defaultRaw: '',
+  displayOrder: null
+};
+
+const ATTRIBUTE_TYPE_OPTIONS: { value: ControlListAttributeDataType; label: string }[] = [
+  { value: 'BOOLEAN', label: 'Yes / No' },
+  { value: 'NUMBER', label: 'Number' },
+  { value: 'TEXT', label: 'Text' },
+  { value: 'CHOICE', label: 'Choice' }
+];
 
 /** design §6.2 Modal row, value mode. `id` is NEVER part of this (D-CTL-14 / falsifier 2/3) —
  * the permanent ID is tracked separately (`editingValueId`) and rendered as read-only text, with
@@ -56,9 +98,10 @@ interface ValueFormValue {
   portfolioIds: number[];
 }
 
-/** A values-table row: the A9 value plus the text of its Applies to column (also what the export writes). */
+/** A values-table row: the A9 value plus the text of its Applies to and Metadata columns (also what the export writes). */
 interface ControlListValueRow extends ControlListValue {
   appliesToLabel: string;
+  metadataLabel: string;
 }
 
 /** One entry of the *Show values for* filter. `0` is the *All portfolios* sentinel (no real portfolio has id 0). */
@@ -96,6 +139,7 @@ interface ControlListFieldError {
     ButtonModule,
     ToggleSwitchModule,
     SelectModule,
+    InputTextModule,
     ModalComponent,
     InputComponent,
     TextareaComponent,
@@ -175,6 +219,64 @@ export default class ControlListsComponent implements OnInit {
     return undefined;
   });
 
+  // ─── T-13: attributes a list declares (design §4 CL1–CL4, §6.6) ───────────────────────────
+  readonly attributes = signal<ControlListAttribute[]>([]);
+  readonly attributesLoading = signal(false);
+  // CL1 answers 404 for an inactive list: the failure is shown in the Metadata fields modal, never thrown.
+  readonly attributesLoadError = signal<string | null>(null);
+  // Forward pointer (T-03 review): the server gives no key order — the form controls and the Metadata
+  // column both follow `displayOrder` (id breaks a tie), never `Object.entries(metadata)`.
+  readonly sortedAttributes = computed<ControlListAttribute[]>(() =>
+    [...this.attributes()].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+  );
+  readonly metadataForm = signal<Record<string, boolean | number | string | null>>({});
+
+  readonly attributeTypeOptions = ATTRIBUTE_TYPE_OPTIONS;
+  // The attribute form inside the Metadata fields modal: `null` = the table is shown, otherwise the form.
+  readonly attributeFormOpen = signal(false);
+  readonly editingAttributeId = signal<number | null>(null);
+  readonly attributeForm = signal<AttributeFormValue>({ ...EMPTY_ATTRIBUTE_FORM });
+  readonly attributeFormError = signal<string | null>(null);
+  readonly savingAttribute = signal(false);
+  readonly deletingAttributeId = signal<number | null>(null);
+
+  readonly editingAttribute = computed<ControlListAttribute | undefined>(() => {
+    const id = this.editingAttributeId();
+    return id === null ? undefined : this.attributes().find(attribute => attribute.id === id);
+  });
+  readonly isEditingAttribute = computed(() => this.editingAttributeId() !== null);
+  // System attribute: key, type, min, max and required are read-only (R-KPI-001, amended 2026-12-01).
+  readonly editingSystemAttribute = computed(() => this.editingAttribute()?.isSystem === true);
+  readonly attributeChoices = computed<string[]>(() => this.parseChoices(this.attributeForm().choicesText));
+  readonly booleanDefaultOptions = [
+    { value: 'true', label: 'Yes' },
+    { value: 'false', label: 'No' }
+  ];
+  readonly attributeChoiceOptions = computed(() => this.attributeChoices().map(choice => ({ value: choice, label: choice })));
+  // The p-select options of every CHOICE metadata attribute, by key (stable references, so the select does not re-render).
+  readonly metadataChoiceOptions = computed<Record<string, { value: string; label: string }[]>>(() => {
+    const byKey: Record<string, { value: string; label: string }[]> = {};
+    for (const attribute of this.sortedAttributes()) {
+      if (attribute.dataType === 'CHOICE') byKey[attribute.key] = (attribute.choices ?? []).map(choice => ({ value: choice, label: choice }));
+    }
+    return byKey;
+  });
+  readonly attributeFormInvalid = computed(() => {
+    const form = this.attributeForm();
+    if (!form.name.trim()) return true;
+    if (!this.isEditingAttribute() && !/^[a-z][a-z0-9_]{1,49}$/.test(form.key.trim())) return true;
+    if (form.dataType === 'CHOICE' && this.attributeChoices().length === 0) return true;
+    if (form.dataType === 'NUMBER' && form.min !== null && form.max !== null && form.min > form.max) return true;
+    if (this.attributeDefaultInvalid()) return true;
+    return false;
+  });
+  // A NUMBER default that is not a finite number is refused, never silently turned into "no default".
+  readonly attributeDefaultInvalid = computed(() => {
+    const form = this.attributeForm();
+    const raw = form.defaultRaw.trim();
+    return form.dataType === 'NUMBER' && raw !== '' && !Number.isFinite(Number(raw));
+  });
+
   // T-04 (design §4 A1 "usedBy: string[]", §5 rule 5, R-CTL-003 "Used by"): consumer names
   // joined, or the fallback copy when no consumer has registered against this list's key yet.
   readonly usedByLabel = computed(() => {
@@ -210,6 +312,7 @@ export default class ControlListsComponent implements OnInit {
     // Code is optional on CREATE (design §5 rule 4 — the server proposes one when blank), but
     // once a value is established its code must not be saved blank.
     if (this.isEditingValue() && !form.code.trim()) return true;
+    if (this.sortedAttributes().some(attribute => !this.metadataFieldValid(attribute))) return true;
     return false;
   });
 
@@ -217,16 +320,25 @@ export default class ControlListsComponent implements OnInit {
   // Description, Order, In use, Active, Actions. "In use" (T-04, design §6.2 values table: "ID ·
   // Code · Value · Description · Order · In use · Active · Actions") sits between Order and
   // Active, sourced from A9's required `inUse` (design §4 A9, §5 rule 5).
-  readonly valueColumns: DataTableColumn<ControlListValueRow>[] = [
-    { field: 'id', header: 'ID', type: 'text', sortable: false },
-    { field: 'code', header: 'Code', type: 'code', sortable: true },
-    { field: 'value', header: 'Value', type: 'text', sortable: true },
-    { field: 'description', header: 'Description', type: 'text', sortable: false },
-    { field: 'displayOrder', header: 'Order', type: 'number', sortable: true },
-    { field: 'appliesToLabel', header: 'Applies to', type: 'text', sortable: true },
-    { field: 'inUse', header: 'In use', type: 'number', sortable: false },
-    { field: 'isActive', header: 'Active', type: 'badge', sortable: false }
-  ];
+  // T-13: the Metadata column (`key: value`, ellipsis + tooltip) exists only for a list that declares attributes.
+  readonly valueColumns = computed<DataTableColumn<ControlListValueRow>[]>(() => {
+    const columns: DataTableColumn<ControlListValueRow>[] = [
+      { field: 'id', header: 'ID', type: 'text', sortable: false },
+      { field: 'code', header: 'Code', type: 'code', sortable: true },
+      { field: 'value', header: 'Value', type: 'text', sortable: true },
+      { field: 'description', header: 'Description', type: 'text', sortable: false },
+      { field: 'displayOrder', header: 'Order', type: 'number', sortable: true },
+      { field: 'appliesToLabel', header: 'Applies to', type: 'text', sortable: true }
+    ];
+    if (this.attributes().length > 0) {
+      columns.push({ field: 'metadataLabel', header: 'Metadata', type: 'text', sortable: false, ellipsis: true });
+    }
+    columns.push(
+      { field: 'inUse', header: 'In use', type: 'number', sortable: false },
+      { field: 'isActive', header: 'Active', type: 'badge', sortable: false }
+    );
+    return columns;
+  });
   readonly valueSearchFields: (keyof ControlListValueRow & string)[] = ['code', 'value', 'description'];
 
   readonly portfolioFilterOptions = computed<PortfolioFilterOption[]>(() => [
@@ -246,7 +358,7 @@ export default class ControlListsComponent implements OnInit {
   });
 
   readonly valueRows = computed<ControlListValueRow[]>(() =>
-    this.visibleValues().map(value => ({ ...value, appliesToLabel: this.appliesToLabel(value) }))
+    this.visibleValues().map(value => ({ ...value, appliesToLabel: this.appliesToLabel(value), metadataLabel: this.metadataLabel(value) }))
   );
 
   // design §6.3 "Export … with the list name in the file name".
@@ -277,7 +389,35 @@ export default class ControlListsComponent implements OnInit {
   selectList(listId: number): void {
     this.selectedListId.set(listId);
     this.pfFilter.set(ALL_PORTFOLIOS_FILTER);
+    this.attributes.set([]);
+    this.attributesLoadError.set(null);
     void this.loadValues(listId);
+    void this.loadAttributes(listId);
+  }
+
+  // Same stale-response guard as `loadValues`. Never rejects.
+  private async loadAttributes(listId: number): Promise<void> {
+    this.attributesLoading.set(true);
+    this.attributesLoadError.set(null);
+
+    try {
+      const response = await this.api.GET_ControlListAttributes(listId);
+      if (this.selectedListId() !== listId) return;
+      if (response?.successfulRequest === false) {
+        this.attributes.set([]);
+        this.attributesLoadError.set(this.extractErrorMessage(response, 'We could not load the metadata fields of this list.'));
+        return;
+      }
+      this.attributes.set(Array.isArray(response?.data) ? response.data : []);
+    } catch {
+      if (this.selectedListId() !== listId) return;
+      this.attributes.set([]);
+      this.attributesLoadError.set('We could not load the metadata fields of this list.');
+    } finally {
+      if (this.selectedListId() === listId) {
+        this.attributesLoading.set(false);
+      }
+    }
   }
 
   // Leader-adjudicated defect (T-03 rework): with no guard, selecting list A then quickly list B
@@ -365,6 +505,15 @@ export default class ControlListsComponent implements OnInit {
     return value.appliesTo.map(id => namesById.get(id) ?? String(id)).join(', ');
   }
 
+  // Metadata column text (R-KPI-002): `key: value` per stored attribute, comma-separated, in attribute order.
+  private metadataLabel(value: ControlListValue): string {
+    const metadata = value.metadata ?? {};
+    return this.sortedAttributes()
+      .filter(attribute => metadata[attribute.key] !== undefined && metadata[attribute.key] !== null)
+      .map(attribute => `${attribute.key}: ${String(metadata[attribute.key])}`)
+      .join(', ');
+  }
+
   appliesToHint(): string {
     if (this.showApplyToAll()) {
       return 'Linked only to inactive portfolios, so it is offered for none. Tick portfolios to restrict it, or apply it to all portfolios. Records that already use it stay valid.';
@@ -439,6 +588,10 @@ export default class ControlListsComponent implements OnInit {
       this.values().map(existing => existing.code)
     );
     this.valueForm.update(current => ({ ...current, code: proposedCode }));
+    // A new value starts from each attribute's default (an unset checkbox is `false`).
+    this.metadataForm.set(
+      Object.fromEntries(this.sortedAttributes().map(attribute => [attribute.key, this.initialMetadata(attribute, attribute.defaultValue)]))
+    );
     this.openModal();
   }
 
@@ -454,7 +607,69 @@ export default class ControlListsComponent implements OnInit {
       portfolioIds: [...value.appliesTo]
     });
     this.editingNoActivePortfolio.set(!value.appliesToAll && value.appliesTo.length === 0);
+    this.metadataForm.set(
+      Object.fromEntries(this.sortedAttributes().map(attribute => [attribute.key, this.initialMetadata(attribute, value.metadata?.[attribute.key])]))
+    );
     this.openModal();
+  }
+
+  private initialMetadata(attribute: ControlListAttribute, stored: boolean | number | string | null | undefined): boolean | number | string | null {
+    if (attribute.dataType === 'BOOLEAN') return stored === true;
+    return stored ?? null;
+  }
+
+  setMetadataValue(key: string, value: boolean | number | string | null): void {
+    this.metadataForm.update(current => ({ ...current, [key]: value }));
+  }
+
+  setMetadataNumber(key: string, input: HTMLInputElement): void {
+    const parsed = input.value.trim() === '' ? null : Number(input.value);
+    this.setMetadataValue(key, parsed !== null && Number.isFinite(parsed) ? parsed : null);
+  }
+
+  // A blank text box is "no value": stored as null so required-ness and the payload read it as empty.
+  setMetadataText(key: string, value: string): void {
+    this.setMetadataValue(key, value.trim() ? value : null);
+  }
+
+  metadataFieldMissing(attribute: ControlListAttribute): boolean {
+    if (!attribute.isRequired || attribute.dataType === 'BOOLEAN') return false;
+    const current = this.metadataForm()[attribute.key] ?? null;
+    return current === null || (typeof current === 'string' && !current.trim());
+  }
+
+  metadataDescribedBy(attribute: ControlListAttribute): string | null {
+    return this.metadataFieldValid(attribute) ? null : `metadata-err-${attribute.key}`;
+  }
+
+  metadataFieldValid(attribute: ControlListAttribute): boolean {
+    const current = this.metadataForm()[attribute.key] ?? null;
+    if (this.metadataFieldMissing(attribute)) return false;
+    if (attribute.dataType === 'NUMBER' && typeof current === 'number') {
+      if (attribute.min !== null && current < attribute.min) return false;
+      if (attribute.max !== null && current > attribute.max) return false;
+    }
+    return true;
+  }
+
+  // The typed `metadata` payload (CL5): JSON booleans and numbers, never strings of them. On create an
+  // empty field is omitted (the server applies the default); on edit it is sent as `null` to clear it.
+  // Only keys the form was seeded with are considered: an attribute that arrived after the modal opened was
+  // never shown, so it is neither cleared (edit) nor defaulted to false/null (create) — the server keeps/applies its own.
+  private buildMetadataPayload(isEditing: boolean): ControlListMetadata | undefined {
+    const form = this.metadataForm();
+    const payload: ControlListMetadata = {};
+    for (const attribute of this.sortedAttributes()) {
+      if (!(attribute.key in form)) continue;
+      const raw = form[attribute.key] ?? null;
+      let typed: boolean | number | string | null;
+      if (attribute.dataType === 'BOOLEAN') typed = raw === true;
+      else if (attribute.dataType === 'NUMBER') typed = typeof raw === 'number' ? raw : null;
+      else typed = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+      if (typed === null && !isEditing) continue;
+      payload[attribute.key] = typed;
+    }
+    return Object.keys(payload).length > 0 ? payload : undefined;
   }
 
   updateValueFormActive(isActive: boolean): void {
@@ -492,6 +707,8 @@ export default class ControlListsComponent implements OnInit {
       this.resetListForm();
     } else if (mode === 'value') {
       this.resetValueForm();
+    } else if (mode === 'attributes') {
+      this.resetAttributeForm();
     } else {
       this.resetForm();
     }
@@ -736,6 +953,188 @@ export default class ControlListsComponent implements OnInit {
     });
   }
 
+  // ─── T-13: Metadata fields modal (design §4 CL1–CL4, §6.6) ─────────────────────────────────
+
+  readonly attributesModalTitle = computed(() => `Metadata fields${this.selectedList() ? ' - ' + this.selectedList()?.name : ''}`);
+
+  openAttributes(): void {
+    const list = this.selectedList();
+    if (!list) return;
+    this.modalMode.set('attributes');
+    this.resetAttributeForm();
+    this.openModal();
+    // Re-read on open: the list may have been deactivated or its fields changed since it was selected (CL1 → 404).
+    void this.loadAttributes(list.id);
+  }
+
+  startCreateAttribute(): void {
+    this.editingAttributeId.set(null);
+    this.attributeForm.set({ ...EMPTY_ATTRIBUTE_FORM, displayOrder: this.attributes().length });
+    this.attributeFormError.set(null);
+    this.attributeFormOpen.set(true);
+  }
+
+  startEditAttribute(attribute: ControlListAttribute): void {
+    this.editingAttributeId.set(attribute.id);
+    this.attributeForm.set({
+      key: attribute.key,
+      name: attribute.name,
+      description: attribute.description ?? '',
+      dataType: attribute.dataType,
+      choicesText: (attribute.choices ?? []).join('\n'),
+      min: attribute.min,
+      max: attribute.max,
+      isRequired: attribute.isRequired,
+      defaultRaw: attribute.defaultValue === null || attribute.defaultValue === undefined ? '' : String(attribute.defaultValue),
+      displayOrder: attribute.displayOrder
+    });
+    this.attributeFormError.set(null);
+    this.attributeFormOpen.set(true);
+  }
+
+  cancelAttributeForm(): void {
+    this.resetAttributeForm();
+  }
+
+  updateAttributeForm(patch: Partial<AttributeFormValue>): void {
+    this.attributeForm.update(current => ({ ...current, ...patch }));
+  }
+
+  attributeTypeLabel(dataType: ControlListAttributeDataType): string {
+    return ATTRIBUTE_TYPE_OPTIONS.find(option => option.value === dataType)?.label ?? dataType;
+  }
+
+  private parseChoices(text: string): string[] {
+    return text
+      .split('\n')
+      .map(choice => choice.trim())
+      .filter(choice => choice.length > 0);
+  }
+
+  // The typed default (CL2/CL3): a number for NUMBER, a boolean for BOOLEAN. `undefined` = none given.
+  private typedDefault(form: AttributeFormValue): boolean | number | string | undefined {
+    const raw = form.defaultRaw.trim();
+    if (!raw) return undefined;
+    if (form.dataType === 'BOOLEAN') return raw === 'true';
+    if (form.dataType === 'NUMBER') return Number.isFinite(Number(raw)) ? Number(raw) : undefined;
+    return raw;
+  }
+
+  async saveAttribute(): Promise<void> {
+    const list = this.selectedList();
+    if (!list || this.attributeFormInvalid() || this.savingAttribute()) return;
+
+    this.savingAttribute.set(true);
+    this.attributeFormError.set(null);
+    const form = this.attributeForm();
+    const editing = this.editingAttribute();
+    const defaultValue = this.typedDefault(form);
+    const description = form.description.trim();
+    const displayOrder = typeof form.displayOrder === 'number' && Number.isFinite(form.displayOrder) ? form.displayOrder : undefined;
+
+    try {
+      let response;
+      if (editing === undefined) {
+        const body: ControlListAttributeCreatePayload = {
+          key: form.key.trim(),
+          name: form.name.trim(),
+          dataType: form.dataType,
+          isRequired: form.isRequired,
+          ...(description ? { description } : {}),
+          ...(form.dataType === 'CHOICE' ? { choices: this.attributeChoices() } : {}),
+          ...(form.dataType === 'NUMBER' && form.min !== null ? { min: form.min } : {}),
+          ...(form.dataType === 'NUMBER' && form.max !== null ? { max: form.max } : {}),
+          ...(defaultValue !== undefined ? { defaultValue } : {}),
+          ...(displayOrder !== undefined ? { displayOrder } : {})
+        };
+        response = await this.api.POST_ControlListAttribute(list.id, body);
+      } else {
+        // `key` and `dataType` are never sent (immutable); a system attribute also never sends min, max or required (locked).
+        const body: ControlListAttributeUpdatePayload = {
+          name: form.name.trim(),
+          description: description || null,
+          defaultValue: defaultValue ?? null,
+          ...(form.dataType === 'CHOICE' ? { choices: this.attributeChoices() } : {}),
+          ...(displayOrder !== undefined ? { displayOrder } : {}),
+          ...(editing.isSystem
+            ? {}
+            : {
+                isRequired: form.isRequired,
+                ...(form.dataType === 'NUMBER' ? { min: form.min, max: form.max } : {})
+              })
+        };
+        response = await this.api.PATCH_ControlListAttribute(editing.id, body);
+      }
+
+      if (response?.successfulRequest === false) {
+        this.attributeFormError.set(this.extractErrorMessage(response, 'We could not save the metadata field. Please try again.'));
+        return;
+      }
+
+      this.actions.showToast({
+        severity: 'success',
+        summary: 'Control Lists',
+        detail: editing === undefined ? 'Metadata field created successfully' : 'Metadata field updated successfully'
+      });
+      this.resetAttributeForm();
+      // A new attribute gives every existing value its default, so the values are re-read too.
+      await Promise.all([this.loadAttributes(list.id), this.loadValues(list.id)]);
+    } catch {
+      this.attributeFormError.set('We could not save the metadata field. Please try again.');
+    } finally {
+      this.savingAttribute.set(false);
+    }
+  }
+
+  deleteAttribute(attribute: ControlListAttribute): void {
+    if (attribute.isSystem || this.deletingAttributeId() !== null) return;
+
+    this.actions.showGlobalAlert({
+      severity: 'warning',
+      summary: 'Delete metadata field',
+      detail: `Are you sure you want to delete ${attribute.name || 'this metadata field'}? The values stored for it are deleted too. This action cannot be undone.`,
+      confirmCallback: {
+        label: 'Continue',
+        event: () => {
+          void this.confirmDeleteAttribute(attribute);
+        }
+      },
+      cancelCallback: { label: 'Cancel' },
+      buttonColor: 'var(--ac-light-blue-400)'
+    });
+  }
+
+  private async confirmDeleteAttribute(attribute: ControlListAttribute): Promise<void> {
+    const list = this.selectedList();
+    if (!list || this.deletingAttributeId() !== null) return;
+
+    this.deletingAttributeId.set(attribute.id);
+
+    try {
+      const response = await this.api.DELETE_ControlListAttribute(attribute.id);
+
+      if (response?.successfulRequest === false) {
+        this.actions.showGlobalAlert({
+          severity: 'error',
+          summary: 'Cannot delete metadata field',
+          detail: this.extractErrorMessage(response, 'This metadata field could not be deleted.'),
+          hasNoCancelButton: true,
+          generalButton: true,
+          confirmCallback: { label: 'Close', event: () => undefined },
+          buttonColor: 'var(--ac-light-blue-400)'
+        });
+        return;
+      }
+
+      this.actions.showToast({ severity: 'success', summary: 'Control Lists', detail: 'Metadata field deleted successfully' });
+      await Promise.all([this.loadAttributes(list.id), this.loadValues(list.id)]);
+    } catch {
+      this.attributeFormError.set('This metadata field could not be deleted.');
+    } finally {
+      this.deletingAttributeId.set(null);
+    }
+  }
+
   // ─── T-03: value CRUD (design §4 A10–A12, §5 rules 2, 4, 6) ────────────────────────────────
 
   async saveValue(): Promise<void> {
@@ -765,6 +1164,8 @@ export default class ControlListsComponent implements OnInit {
     const sendPortfolioIds =
       !this.portfoliosLoadFailed() && !(editingId !== null && this.editingNoActivePortfolio() && formValue.portfolioIds.length === 0);
     const portfolioPayload = sendPortfolioIds ? { portfolioIds: formValue.portfolioIds } : {};
+    const metadata = this.buildMetadataPayload(editingId !== null);
+    const metadataPayload = metadata ? { metadata } : {};
 
     try {
       const response =
@@ -775,7 +1176,8 @@ export default class ControlListsComponent implements OnInit {
               description: trimmedDescription || undefined,
               displayOrder: hasValidDisplayOrder ? (formValue.displayOrder as number) : 0,
               isActive: formValue.isActive,
-              ...portfolioPayload
+              ...portfolioPayload,
+              ...metadataPayload
             })
           : await this.api.PATCH_ControlListValue(editingId, {
               code: trimmedCode,
@@ -783,7 +1185,8 @@ export default class ControlListsComponent implements OnInit {
               description: trimmedDescription,
               ...(hasValidDisplayOrder ? { displayOrder: formValue.displayOrder as number } : {}),
               isActive: formValue.isActive,
-              ...portfolioPayload
+              ...portfolioPayload,
+              ...metadataPayload
             });
 
       if (response?.successfulRequest === false) {
@@ -905,6 +1308,14 @@ export default class ControlListsComponent implements OnInit {
     this.editingNoActivePortfolio.set(false);
     this.valueCodeFieldError.set(null);
     this.valueValueFieldError.set(null);
+    this.metadataForm.set({});
+  }
+
+  private resetAttributeForm(): void {
+    this.attributeFormOpen.set(false);
+    this.editingAttributeId.set(null);
+    this.attributeForm.set({ ...EMPTY_ATTRIBUTE_FORM });
+    this.attributeFormError.set(null);
   }
 
   private configureModal(): void {
@@ -913,15 +1324,28 @@ export default class ControlListsComponent implements OnInit {
       ...modals,
       controlListForm: {
         ...modals.controlListForm,
-        title: mode === 'list' ? this.listModalTitle() : mode === 'value' ? this.valueModalTitle() : this.modalTitle(),
-        cancelText: 'Cancel',
+        title:
+          mode === 'list'
+            ? this.listModalTitle()
+            : mode === 'value'
+              ? this.valueModalTitle()
+              : mode === 'attributes'
+                ? this.attributesModalTitle()
+                : this.modalTitle(),
+        cancelText: mode === 'attributes' ? 'Close' : 'Cancel',
         confirmText: 'Save',
-        confirmAction: () => {
-          void (mode === 'list' ? this.saveList() : mode === 'value' ? this.saveValue() : this.save());
-        },
+        // Metadata fields mode saves inside its own form (Save / Cancel there), so the footer only closes.
+        confirmAction:
+          mode === 'attributes'
+            ? undefined
+            : () => {
+                void (mode === 'list' ? this.saveList() : mode === 'value' ? this.saveValue() : this.save());
+              },
         cancelAction: () => this.modals.closeModal('controlListForm'),
         disabledConfirmAction: () =>
-          mode === 'list'
+          mode === 'attributes'
+            ? true
+            : mode === 'list'
             ? this.listFormInvalid() || this.savingList()
             : mode === 'value'
               ? this.valueFormInvalid() || this.savingValue()
@@ -938,6 +1362,7 @@ export default class ControlListsComponent implements OnInit {
     this.listKeyFieldError.set(null);
     this.valueCodeFieldError.set(null);
     this.valueValueFieldError.set(null);
+    this.attributeFormError.set(null);
     this.configureModal();
     this.modals.openModal('controlListForm');
   }

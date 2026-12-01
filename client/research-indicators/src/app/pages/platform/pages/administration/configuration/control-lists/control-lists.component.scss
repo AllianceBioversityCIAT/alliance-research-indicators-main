@@ -10,3 +10,10 @@
 .list-row--selected {
   background: var(--ac-grey-100);
 }
+
+// The global `.label *` rule (custom-fields.scss) forces the label font on every descendant with !important,
+// which turns an icon inside a label into a missing-glyph box; restore the icon font for the lock icons.
+.label .pi {
+  font-family: 'primeicons' !important;
+  font-weight: 400 !important;
+}

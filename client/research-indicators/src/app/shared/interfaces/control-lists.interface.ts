@@ -138,6 +138,8 @@ export interface ControlListValueCreatePayload {
   isActive?: boolean;
   /** Applies to (A10): omitted or `[]` = all portfolios; a list restricts the value. */
   portfolioIds?: number[];
+  /** CL5 (R-KPI-002): typed metadata keyed by attribute key; omitted attributes take their default. */
+  metadata?: ControlListMetadata;
 }
 
 /**
@@ -152,4 +154,53 @@ export interface ControlListValueUpdatePayload {
   isActive?: boolean;
   /** Applies to (A11): omitted = unchanged, `[]` = all portfolios, a list replaces the set. */
   portfolioIds?: number[];
+  /** CL5 (R-KPI-002): omitted attributes keep their stored value; `null` clears a non-required one. */
+  metadata?: ControlListMetadata;
+}
+
+// ─── institutional-indicators T-13 — design §4 CL1–CL4, §6.6 (attributes a list declares) ─────────
+
+export type ControlListAttributeDataType = 'BOOLEAN' | 'NUMBER' | 'TEXT' | 'CHOICE';
+
+/** CL1 row. Mirrors the server's `ControlListAttributeResponse` (`control-lists.types.ts`) literally. */
+export interface ControlListAttribute {
+  id: number;
+  listId: number;
+  key: string;
+  name: string;
+  description: string | null;
+  dataType: ControlListAttributeDataType;
+  choices: string[] | null;
+  min: number | null;
+  max: number | null;
+  isRequired: boolean;
+  defaultValue: boolean | number | string | null;
+  isSystem: boolean;
+  displayOrder: number;
+}
+
+/** CL2 body. `isSystem` is never sent (the server answers 400); `choices` only for CHOICE, `min`/`max` only for NUMBER. */
+export interface ControlListAttributeCreatePayload {
+  key: string;
+  name: string;
+  description?: string;
+  dataType: ControlListAttributeDataType;
+  choices?: string[];
+  min?: number;
+  max?: number;
+  isRequired?: boolean;
+  defaultValue?: boolean | number | string;
+  displayOrder?: number;
+}
+
+/** CL3 body: omitted = unchanged, `null` clears description/min/max/default. `key` and `dataType` are never sent (immutable). */
+export interface ControlListAttributeUpdatePayload {
+  name?: string;
+  description?: string | null;
+  choices?: string[];
+  min?: number | null;
+  max?: number | null;
+  isRequired?: boolean;
+  defaultValue?: boolean | number | string | null;
+  displayOrder?: number;
 }

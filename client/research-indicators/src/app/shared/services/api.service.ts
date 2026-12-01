@@ -61,6 +61,9 @@ import {
   ControlList,
   ControlListCategory,
   ControlListCategoryCreatePayload,
+  ControlListAttribute,
+  ControlListAttributeCreatePayload,
+  ControlListAttributeUpdatePayload,
   ControlListCategoryUpdatePayload,
   ControlListCreatePayload,
   ControlListUpdatePayload,
@@ -393,6 +396,24 @@ export class ApiService {
 
   DELETE_ControlListValue = (id: number): Promise<MainResponse<{ id: number }>> => {
     return this.TP.delete(`control-lists/values/${id}`, {});
+  };
+
+  // @akili-spec institutional-performance/institutional-indicators T-13 — CL1–CL4 (attributes a list declares).
+  // `key` and `dataType` must never be part of an update body (immutable, design §4 CL3).
+  GET_ControlListAttributes = (listId: number): Promise<MainResponse<ControlListAttribute[]>> => {
+    return this.TP.get(`control-lists/lists/${listId}/attributes`, {});
+  };
+
+  POST_ControlListAttribute = (listId: number, body: ControlListAttributeCreatePayload): Promise<MainResponse<ControlListAttribute>> => {
+    return this.TP.post(`control-lists/lists/${listId}/attributes`, body, {});
+  };
+
+  PATCH_ControlListAttribute = (id: number, body: ControlListAttributeUpdatePayload): Promise<MainResponse<ControlListAttribute>> => {
+    return this.TP.patch(`control-lists/attributes/${id}`, body, {});
+  };
+
+  DELETE_ControlListAttribute = (id: number): Promise<MainResponse<{ id: number }>> => {
+    return this.TP.delete(`control-lists/attributes/${id}`, {});
   };
 
   GET_FundingTypes = (): Promise<MainResponse<FundingType[]>> => {

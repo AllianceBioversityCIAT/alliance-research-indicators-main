@@ -269,7 +269,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 ### Phase D — Client
 
 ### T-13 — Control Lists screen: metadata fields and value metadata
-- **Status:** todo · **Size:** M · **Depends:** T-02, T-03
+- **Status:** done · **Size:** M · **Depends:** T-02, T-03
 - **Requirements:** R-KPI-001 (admin UI: Metadata fields modal; system rows: delete hidden, key/type/min/max/required read-only), R-KPI-002 (value form one control per type in order; red asterisk on required; Metadata column; AC.2)
 - **Design:** §6.6; P-7
 - **Scope:** `control-lists.component.*` (value modal fields, list row action, attributes modal, Metadata column); `api.service.ts` CL1–CL4 methods; interfaces.
