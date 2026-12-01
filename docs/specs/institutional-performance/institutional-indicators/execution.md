@@ -138,3 +138,20 @@
 - spawns: implementer 7 calls, 207,131 tokens (cumulative), ended complete; reviewer not reported by host (cumulative)
 - **Status: Reviewer PASS — NOT committed, NOT marked done.** Owner rule: a UI change is committed only after the owner sees it working. Waiting on the owner's visual check
 - Requirements covered: R-KPI-001 (admin UI incl. amended required lock), R-KPI-002 (value form, Metadata column, AC.2)
+
+### T-05 — KPI tables, entities, repositories, module shell and route registration — PASS (attempt 1)
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort medium; skills `nestjs-expert`; ran in parallel with T-13 attempt 2 (client), editing only
+- files changed (20; +1,026): new `src/db/migrations/1795100000001-createInstitutionalKpis.ts`; `domain/entities/institutional-kpis/` — module, `institutional-kpis.types.ts`, module wiring spec, six entities + entities spec, six repositories + repositories spec; edited `domain/entities/entities.module.ts`, `domain/routes/main.routes.ts` (`institutional-kpis`)
+- Implementer verification: specs (institutional-kpis + routes + entities.module) 5 suites / 28 passed; up "CreateInstitutionalKpis1795100000001 has been executed successfully"; `migration:show` (ANSI stripped) `[X] 420 …0000`, `[X] 423 …0001`, `[X] 422 …0002`; down → six `DROP TABLE`, reverted; up again (id 424); generate (test config) 162-line file, `grep -c -E "institutional_kpi"` → 0, deleted; eslint clean; build 0
+- Falsifier: `InstitutionalKpisModule` removed from `EntitiesModule` imports → wiring spec 1 failed / 2 passed ("is listed in the EntitiesModule imports metadata"); restored. Spec asserts both registrations (KZ-017)
+- Not Done / Assumptions (no owed item): RESTRICT FKs on `portfolio_id` of kpis / kpi_years / settings, none on the change log; extra indexes `idx_ikpip_staff`, `idx_ikpiu_org_unit` (mirrored); `utf8mb4_0900_ai_ci`; no e2e boot (T-11)
+- evidence re-run (Leader, inline, after both parallel workers reported): **VERIFIED** — same spec set 5 / 28; `npx eslint` on all 21 changed/new server `.ts` files exit 0; build exit 0; no stray migration process; no `zz*` file left
+- Reviewer (`akili-reviewer`, opus, fresh): **PASS** — §3.1 matched cell by cell; additions consistent with "All FKs ON DELETE RESTRICT"; wiring spec reads the real route tree and `Reflect.getMetadata('imports', EntitiesModule)`; reachability deferred to T-11 acceptable (no controller yet)
+- ADVISORY (non-gating): `0001` applies after the already-applied `0002` (TypeORM accepts it; harmless — `0002` does not depend on `0001`; on Dev all pending migrations apply in one deploy); RESTRICT on `kpi_id` relies on "identity rows are never deleted" (**forward pointer → T-07/T-08**: no KPI-identity delete path); `KpiChangeAction` literals repeated inline in the entity enum; entity spec asserts decorators, DDL fidelity rests on the generate check
+- **Forward pointer → T-11:** the e2e/boot check must issue a real request to `/api/institutional-kpis/...` and assert it is not `404` (KZ-017)
+- runtime events: the worker kept re-sending its completion report while a background job of its own was still running → stopped by the Leader after its report had been received (no work lost; rework would go to a fresh worker carrying the Reviewer report verbatim)
+- spawns: implementer 58 calls, ≈ 190,779 tokens, ended complete; reviewer 10 calls, 91,734 tokens, ended complete
+- Requirements covered: requirements §7 (KPI data), R-KPI-005 (identity storage), R-KPI-013 (CASCADE children), R-KPI-014 (change-log table), R-KPI-017 (settings table)
+- Running totals vs re-estimated budget: tasks 5/18 (T-13 PASS pending owner visual) · server LOC ≈ 5,260 vs ≈ 12,000 · review rounds 9 vs ≈ 27
+- Constitution impact: **new module** `domain/entities/institutional-kpis/` registered in `entities.module.ts` and `main.routes.ts` — for `/akili-archive`: TRD module list + `server/researchindicators/src/CLAUDE.md` module index (if it lists modules), CodeGraph re-index pending. No child guide needed yet

@@ -1,0 +1,48 @@
+import 'reflect-metadata';
+import { Routes } from '@nestjs/core';
+import { EntitiesModule } from '../entities.module';
+import { route } from '../../routes/main.routes';
+import { ControlListsModule } from '../control-lists/control-lists.module';
+import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
+import { StrategyFrameworkModule } from '../strategy-framework/strategy-framework.module';
+import { InstitutionalKpisModule } from './institutional-kpis.module';
+
+/**
+ * T-05 (docs/specs/institutional-performance/institutional-indicators),
+ * KZ-017. A route node is not a registration: `RouterModule.register()` looks
+ * the module up in `modulesContainer` and returns silently when absent, so
+ * every handler 404s. This spec therefore asserts BOTH registrations, the
+ * module-graph one (EntitiesModule imports) and the route node. It cannot
+ * see HTTP reachability; that is the e2e boot of T-11.
+ */
+describe('InstitutionalKpisModule wiring (T-05, KZ-017)', () => {
+  it('is listed in the EntitiesModule imports metadata', () => {
+    const imports: unknown[] = Reflect.getMetadata('imports', EntitiesModule);
+
+    expect(imports).toContain(InstitutionalKpisModule);
+  });
+
+  it('is registered at path institutional-kpis in main.routes', () => {
+    const node = (route as Routes).find(
+      (n) => (n as { path?: string }).path === 'institutional-kpis',
+    ) as { module?: unknown } | undefined;
+
+    expect(node).toBeDefined();
+    expect(node.module).toBe(InstitutionalKpisModule);
+  });
+
+  it('imports the three modules the later tasks depend on', () => {
+    const imports: unknown[] = Reflect.getMetadata(
+      'imports',
+      InstitutionalKpisModule,
+    );
+
+    expect(imports).toEqual(
+      expect.arrayContaining([
+        ControlListsModule,
+        StrategyFrameworkModule,
+        OrganizationalStructureModule,
+      ]),
+    );
+  });
+});

@@ -135,7 +135,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 ### Phase B — KPI server
 
 ### T-05 — KPI tables, entities, repositories, module shell and route registration
-- **Status:** todo · **Size:** M · **Depends:** T-01 (migration order)
+- **Status:** done · **Size:** M · **Depends:** T-01 (migration order)
 - **Requirements:** requirements §7 (KPI data and constraints); R-KPI-005 (identity storage), R-KPI-013 (CASCADE children), R-KPI-014 (change-log table), R-KPI-017 (settings table)
 - **Design:** §2.1 (module, entities, repositories), §3.1, §3.3 (inv. 1), §11 (`1795100000001`); KZ-017
 - **Scope:**
