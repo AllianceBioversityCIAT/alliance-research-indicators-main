@@ -223,7 +223,7 @@ Owner and custodian use two `app-staff-picker` instances with distinct `inputId`
 Chips + type-ahead over K10 rows (name, acronym, code); **Browse** opens a `p-dialog` (modal, focus trap, Esc) with a `p-tree` of the year view (Expand all, Collapse all, Clear selection, Done); selection is independent per node (`selectionMode="multiple"`, no propagation). Stored units missing from the year → struck chip with *"Not in the <Y> structure"*.
 
 ### 6.6 Control Lists screen
-Value modal: one control per attribute after the existing fields, in attribute order. List row action **Metadata fields** → modal with a small attributes table (key, name, type, required, system lock) and add/edit/delete (system rows: delete hidden; key, type, min, max and required read-only). Values table: **Metadata** column (text, ellipsis + tooltip).
+Value modal: one control per attribute after the existing fields, in attribute order. A **Metadata fields** button in the selected list's header, next to *Edit list* (decided 2026-12-01 at T-13 review: navigator rows only select) → modal with a small attributes table (key, name, type, required, system lock) and add/edit/delete (system rows: delete hidden; key, type, min, max and required read-only). Values table: **Metadata** column (text, ellipsis + tooltip).
 
 ### 6.7 Tokens
 Existing utilities and `var(--ac-*)`; no hex literals. Card accents reuse existing status tokens (primary, green, amber) — confirmed at the T-17-style HITL; no new token unless the HITL asks for one (D-KPI-10).
@@ -318,7 +318,7 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 | Measure | Estimate |
 | --- | --- |
 | Tasks | 16 at design time → **18** at decomposition (tasks.md: editor split in two, docs/HITL task) |
-| LOC (incl. tests) | ≈ 6,500 (server ≈ 3,600 · client ≈ 2,900) |
+| LOC (incl. tests) | ~~≈ 6,500 (server ≈ 3,600 · client ≈ 2,900)~~ **Re-estimated 2026-12-01 at the budget tripwire after T-04 (owner: "Continue, re-estimate"):** ≈ 16,500 (server ≈ 12,000 · client ≈ 4,500). Actuals T-01…T-04: server ≈ 4,230, about two thirds tests; the original figure under-counted tests. T-07 check stays |
 | Review rounds | ≈ 27 (1.5 per task × 18; rules-heavy service and editor tasks expected at 2) |
 
 Depth check: **Full** confirmed — new module, schema in two modules, seed, three registries.
