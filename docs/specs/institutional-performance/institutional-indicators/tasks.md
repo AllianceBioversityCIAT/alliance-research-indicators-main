@@ -97,7 +97,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`, `api-design-principles`, `error-handling-patterns`, `tdd`
 
 ### T-03 — Typed `metadata` on reads, service export, client by-key param
-- **Status:** todo · **Size:** M · **Depends:** T-02
+- **Status:** done · **Size:** M · **Depends:** T-02
 - **Requirements:** R-KPI-003 (Details; scenario *Typed metadata* AND IT MUST return JSON booleans/numbers; `{}` for lists without attributes; AC.1), R-KPI-002 AC.2 server half (admin values read carries metadata); D-KPI-14 (client param)
 - **Design:** §4 CL6, §5.7 (`getValuesByKey`, `forValueIds`), §2.1 (export), §2.2 (`api.service.ts`); P-5, P-6, P-32
 - **Scope:**

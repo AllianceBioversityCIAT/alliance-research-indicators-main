@@ -6,7 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { Brackets, DataSource } from 'typeorm';
+import { ControlListUsageRegistry } from './control-list-usage.registry';
+import { ControlListValuePortfolioRepository } from './repositories/control-list-value-portfolio.repository';
+import { Portfolio } from '../portfolios/entities/portfolio.entity';
 import { ControlListMetadataService } from './control-list-metadata.service';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -69,7 +72,21 @@ describe('ControlListMetadataService', () => {
 
   const attributeRepo = { find: jest.fn(), findOne: jest.fn() };
   const listRepo = { findOne: jest.fn() };
-  const valueRepo = { count: jest.fn() };
+  const qbWhere = jest.fn();
+  const qbAndWhere = jest.fn();
+  const qbGetMany = jest.fn();
+  const queryBuilder = {
+    where: qbWhere,
+    andWhere: qbAndWhere,
+    getMany: qbGetMany,
+  };
+  const valueRepo = {
+    count: jest.fn(),
+    createQueryBuilder: jest.fn(() => queryBuilder),
+  };
+  const getInUseCounts = jest.fn();
+  const linkRepo = { find: jest.fn() };
+  const portfolioRepo = { find: jest.fn(), findOne: jest.fn() };
   const txAttrRepo = { save: jest.fn(), update: jest.fn(), delete: jest.fn() };
   const txValueAttrRepo = { delete: jest.fn() };
   const manager = {
@@ -94,6 +111,13 @@ describe('ControlListMetadataService', () => {
     attributeRepo.find.mockResolvedValue(LIST_ATTRS);
     attributeRepo.findOne.mockResolvedValue(null);
     dataSource.query.mockResolvedValue([{ missing: 0 }]);
+    qbWhere.mockReturnValue(queryBuilder);
+    qbAndWhere.mockReturnValue(queryBuilder);
+    qbGetMany.mockResolvedValue([]);
+    getInUseCounts.mockResolvedValue(new Map());
+    linkRepo.find.mockResolvedValue([]);
+    portfolioRepo.find.mockResolvedValue([]);
+    portfolioRepo.findOne.mockResolvedValue(null);
     txAttrRepo.save.mockResolvedValue({ id: 99 });
 
     const module: TestingModule = await Test.createTestingModule({
@@ -106,6 +130,9 @@ describe('ControlListMetadataService', () => {
         { provide: ControlListRepository, useValue: listRepo },
         { provide: ControlListValueRepository, useValue: valueRepo },
         { provide: DataSource, useValue: dataSource },
+        { provide: ControlListUsageRegistry, useValue: { getInUseCounts } },
+        { provide: ControlListValuePortfolioRepository, useValue: linkRepo },
+        { provide: getRepositoryToken(Portfolio), useValue: portfolioRepo },
       ],
     }).compile();
     service = module.get(ControlListMetadataService);
@@ -539,6 +566,197 @@ describe('ControlListMetadataService', () => {
       [T.NUMBER, null, null],
     ])('%s %s -> %p', (type, stored, expected) => {
       expect(service.toTyped({ data_type: type }, stored)).toBe(expected);
+    });
+  });
+
+  describe('forValueIds (design 5.7, R-KPI-003)', () => {
+    // Literal rows as MySQL returns them: ids/flags as strings or 0/1, the
+    // stored metadata as strings. Expected JSON is written by hand below.
+    const row = (over: Record<string, unknown>) => ({
+      value_id: '1',
+      list_key: 'kpi.unit_of_measure',
+      is_active: 1,
+      attr_key: null,
+      data_type: null,
+      stored_value: null,
+      ...over,
+    });
+
+    it('answers ids from two lists in ONE query, inactive value carries isActive:false', async () => {
+      dataSource.query.mockResolvedValue([
+        row({
+          value_id: '1',
+          attr_key: 'decimals',
+          data_type: 'NUMBER',
+          stored_value: '0',
+        }),
+        row({
+          value_id: '1',
+          attr_key: 'allows_unit_targets',
+          data_type: 'BOOLEAN',
+          stored_value: 'true',
+        }),
+        row({ value_id: '2', list_key: 'org.level', is_active: 0 }),
+      ]);
+
+      const result = await service.forValueIds([1, 2]);
+
+      expect(dataSource.query).toHaveBeenCalledTimes(1);
+      expect(dataSource.query.mock.calls[0][1]).toEqual([1, 2]);
+      expect([...result.entries()]).toEqual([
+        [
+          1,
+          {
+            listKey: 'kpi.unit_of_measure',
+            isActive: true,
+            metadata: { decimals: 0, allows_unit_targets: true },
+          },
+        ],
+        [2, { listKey: 'org.level', isActive: false, metadata: {} }],
+      ]);
+    });
+
+    it('returns typed JSON, never the stored strings (true, 0, false, null)', async () => {
+      dataSource.query.mockResolvedValue([
+        row({ attr_key: 'a', data_type: 'BOOLEAN', stored_value: 'false' }),
+        row({ attr_key: 'b', data_type: 'NUMBER', stored_value: '0' }),
+        row({ attr_key: 'c', data_type: 'TEXT', stored_value: 'x' }),
+        row({ attr_key: 'd', data_type: 'NUMBER', stored_value: null }),
+      ]);
+
+      const result = await service.forValueIds([1]);
+
+      expect(result.get(1)?.metadata).toStrictEqual({
+        a: false,
+        b: 0,
+        c: 'x',
+        d: null,
+      });
+    });
+
+    it('runs no query for an empty id list', async () => {
+      expect((await service.forValueIds([])).size).toBe(0);
+      expect(dataSource.query).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getValuesByKey (A13, R-KPI-003, R-CLG-009)', () => {
+    const value = (over: Record<string, unknown>) => ({
+      id: 1,
+      list_id: 3,
+      code: 'DIR-01',
+      value: 'Increase',
+      description: null,
+      display_order: 1,
+      is_active: true,
+      ...over,
+    });
+
+    it('throws NotFoundException for an unknown key without building a query', async () => {
+      listRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.getValuesByKey('kpi.unknown')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(listRepo.findOne).toHaveBeenCalledWith({
+        where: { list_key: 'kpi.unknown', is_active: true },
+      });
+      expect(valueRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('orders by display order first, then natural code (UOM-2 before UOM-10)', async () => {
+      listRepo.findOne.mockResolvedValue({ id: 3 });
+      qbGetMany.mockResolvedValue([
+        value({ id: 1, code: 'UOM-10', display_order: 1 }),
+        value({ id: 2, code: 'UOM-2', display_order: 1 }),
+        value({ id: 3, code: 'UOM-1', display_order: 0 }),
+      ]);
+
+      const result = await service.getValuesByKey('kpi.unit_of_measure');
+
+      expect(result.map((v) => v.code)).toEqual(['UOM-1', 'UOM-2', 'UOM-10']);
+    });
+
+    // KZ-017: plumbing on a chainable double only; the operator precedence is
+    // asserted on real MySQL in test/control-lists-applies-to.integration-spec.ts.
+    it('adds the active clause by default and none when activeOnly is false', async () => {
+      listRepo.findOne.mockResolvedValue({ id: 3 });
+
+      await service.getValuesByKey('kpi.direction');
+      expect(qbWhere).toHaveBeenCalledWith('cv.list_id = :listId', {
+        listId: 3,
+      });
+      expect(qbAndWhere).toHaveBeenCalledWith('cv.is_active = :isActive', {
+        isActive: true,
+      });
+
+      qbAndWhere.mockClear();
+      await service.getValuesByKey('kpi.direction', { activeOnly: false });
+      expect(qbAndWhere).not.toHaveBeenCalled();
+    });
+
+    it('adds ONE Brackets group for an active portfolioId and 404s an unknown one', async () => {
+      listRepo.findOne.mockResolvedValue({ id: 3 });
+      portfolioRepo.findOne.mockResolvedValue({ id: 2 });
+      await service.getValuesByKey('kpi.direction', { portfolioId: 2 });
+      const brackets = qbAndWhere.mock.calls
+        .map((call) => call[0])
+        .filter((c) => c instanceof Brackets);
+      expect(brackets).toHaveLength(1);
+
+      portfolioRepo.findOne.mockResolvedValue(null);
+      qbGetMany.mockClear();
+      await expect(
+        service.getValuesByKey('kpi.direction', { portfolioId: 99 }),
+      ).rejects.toMatchObject({
+        status: 404,
+        message: 'Portfolio 99 not found',
+      });
+      expect(qbGetMany).not.toHaveBeenCalled();
+    });
+
+    it('attaches inUse, appliesTo/appliesToAll and typed metadata to every value', async () => {
+      listRepo.findOne.mockResolvedValue({ id: 3 });
+      qbGetMany.mockResolvedValue([
+        value({ id: 1, code: 'DIR-01', display_order: 0 }),
+        value({ id: 3, code: 'DIR-03', display_order: 2 }),
+      ]);
+      getInUseCounts.mockResolvedValue(new Map([[1, 4]]));
+      linkRepo.find.mockResolvedValue([{ value_id: '3', portfolio_id: '2' }]);
+      portfolioRepo.find.mockResolvedValue([{ id: 2 }]);
+      dataSource.query.mockResolvedValue([
+        {
+          value_id: '1',
+          list_key: 'kpi.direction',
+          is_active: 1,
+          attr_key: 'decimals',
+          data_type: 'NUMBER',
+          stored_value: '0',
+        },
+        {
+          value_id: '3',
+          list_key: 'kpi.direction',
+          is_active: 1,
+          attr_key: 'decimals',
+          data_type: 'NUMBER',
+          stored_value: '2',
+        },
+      ]);
+
+      const result = await service.getValuesByKey('kpi.direction');
+
+      expect(
+        result.map((v) => [
+          v.id,
+          v.inUse,
+          v.appliesTo,
+          v.appliesToAll,
+          v.metadata,
+        ]),
+      ).toEqual([
+        [1, 4, [], true, { decimals: 0 }],
+        [3, 0, [2], false, { decimals: 2 }],
+      ]);
     });
   });
 });

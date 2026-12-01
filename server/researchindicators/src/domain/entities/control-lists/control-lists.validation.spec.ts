@@ -6,6 +6,7 @@ import { DataSource } from 'typeorm';
 import { ControlListsController } from './control-lists.controller';
 import { ControlListsService } from './control-lists.service';
 import { ControlListMetadataService } from './control-list-metadata.service';
+import { ControlListAttribute } from './entities/control-list-attribute.entity';
 import { ControlListCategoryRepository } from './repositories/control-list-category.repository';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -89,7 +90,10 @@ describe('Control Lists — real ValidationPipe over HTTP (R-CLG-001/002/003/007
     ),
   };
   const mockTransaction = jest.fn();
-  const mockDataSource = { transaction: mockTransaction };
+  const mockDataSource = {
+    query: jest.fn().mockResolvedValue([]),
+    transaction: mockTransaction,
+  };
   const mockCurrentUser = {
     audit: jest.fn().mockReturnValue({ created_by: 1 }),
     user_id: 1,
@@ -152,13 +156,13 @@ describe('Control Lists — real ValidationPipe over HTTP (R-CLG-001/002/003/007
           useValue: mockPortfolioRepository,
         },
         { provide: DataSource, useValue: mockDataSource },
-        // R-KPI-002: no attributes declared in these suites, so no metadata rows.
+        // R-KPI-002/003: the REAL metadata service (the by-key read lives
+        // there now, design 5.7) over mocked repositories: no attributes
+        // declared in these suites, so no metadata rows.
+        ControlListMetadataService,
         {
-          provide: ControlListMetadataService,
-          useValue: {
-            resolveValueMetadata: jest.fn().mockResolvedValue([]),
-            writeValueMetadata: jest.fn().mockResolvedValue(undefined),
-          },
+          provide: getRepositoryToken(ControlListAttribute),
+          useValue: { find: jest.fn().mockResolvedValue([]) },
         },
       ],
     })

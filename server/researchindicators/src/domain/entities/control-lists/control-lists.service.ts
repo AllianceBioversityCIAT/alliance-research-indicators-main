@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, EntityManager, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { ControlListCategoryRepository } from './repositories/control-list-category.repository';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -33,11 +33,18 @@ import {
 } from './control-lists.types';
 import { LoggerUtil } from '../../shared/utils/logger.util';
 import { ControlListUsageRegistry } from './control-list-usage.registry';
-import { controlListNaturalCompare } from './control-list-natural-compare.util';
 import { ControlListMetadataService } from './control-list-metadata.service';
+import {
+  loadValuesAppliesTo,
+  mapControlListValue,
+  ValueAppliesTo,
+} from './control-list-value.mapper';
 import { CreateControlListAttributeDto } from './dto/create-control-list-attribute.dto';
 import { UpdateControlListAttributeDto } from './dto/update-control-list-attribute.dto';
-import { ControlListAttributeResponse } from './control-lists.types';
+import {
+  ControlListAttributeResponse,
+  ControlListMetadata,
+} from './control-lists.types';
 
 // MySQL "Duplicate entry" errno. TypeORM's QueryFailedError copies every
 // driverError property (minus `name`) onto the thrown instance itself
@@ -46,16 +53,6 @@ import { ControlListAttributeResponse } from './control-lists.types';
 const MYSQL_DUPLICATE_ENTRY_ERRNO = 1062;
 // @akili-spec institutional-performance/organizational-structure (T-04, R-ORG-011 AC.2)
 const MYSQL_ROW_IS_REFERENCED_ERRNO = 1451;
-
-// R-CLG-009 "Applies to" of one value, as the reads expose it (see
-// `ControlListValueResponse`). A value with no entry in the batch map has no
-// link rows, i.e. it applies to every portfolio.
-interface ValueAppliesTo {
-  appliesTo: number[];
-  appliesToAll: boolean;
-}
-
-const APPLIES_TO_ALL: ValueAppliesTo = { appliesTo: [], appliesToAll: true };
 
 @Injectable()
 export class ControlListsService {
@@ -331,12 +328,15 @@ export class ControlListsService {
     const valueIds = values.map((value) => value.id);
     const counts = await this.usageRegistry.getInUseCounts(valueIds);
     const appliesTo = await this.loadAppliesTo(valueIds);
+    // R-KPI-002 AC.2: the admin read carries each value's typed metadata.
+    const metadata = await this.metadataService.loadMetadata(valueIds);
 
     return values.map((value) =>
       this.mapValue(
         value,
         counts.get(value.id) ?? 0,
         appliesTo.get(Number(value.id)),
+        metadata.get(Number(value.id)),
       ),
     );
   }
@@ -386,76 +386,20 @@ export class ControlListsService {
   // ---------------------------------------------------------------------
   // A13 — GET /by-key/:listKey/values?activeOnly=&portfolioId=
   // ---------------------------------------------------------------------
-  // Consumer read (design.md §8): no @Roles — any authenticated user.
-  // R-CTL-006 "Ordered read": display order first, then natural code order
-  // (`UOM-2` before `UOM-10` at equal order), mirroring the admin table's
-  // own ordering semantics (R-CTL-009, client naturalCompare).
-  //
-  // R-CLG-009: with `portfolioId` it returns the values that apply to ALL
-  // portfolios (no link rows) plus those linked to that portfolio, and it
-  // combines with `activeOnly`. The filter is ONE query whose portfolio
-  // condition is a `Brackets` group, so its `OR` can never widen the
-  // surrounding `AND`s (design §5 rule 5; KZ-017 precedent: `A OR B AND C`
-  // read as `(A OR B) AND C`). That property lives in the generated SQL, so it
-  // is proven against a real MySQL (`test/control-lists-applies-to.integration-spec.ts`),
-  // never on this call sequence.
+  // Consumer read (design.md §8): no @Roles — any authenticated user. The
+  // query, ordering (R-CTL-006) and portfolio filter (R-CLG-009) now live in
+  // `ControlListMetadataService.getValuesByKey` (design 5.7).
   async getValuesByKey(
     listKey: string,
     activeOnly: boolean,
     portfolioId?: number,
   ): Promise<ControlListValueResponse[]> {
-    // R-CLG-004: the key alone selects the list (it is unique module-wide).
-    const list = await this.listRepository.findOne({
-      where: { list_key: listKey, is_active: true },
+    // R-KPI-003 / design 5.7: the read itself lives in the singleton metadata
+    // service so a KPI consumer gets the identical shape; HTTP delegates.
+    return this.metadataService.getValuesByKey(listKey, {
+      activeOnly,
+      portfolioId,
     });
-    if (!list) {
-      throw new NotFoundException(`List "${listKey}" not found`);
-    }
-
-    if (portfolioId !== undefined) {
-      await this.assertFilterPortfolio(portfolioId);
-    }
-
-    const query = this.valueRepository
-      .createQueryBuilder('cv')
-      .where('cv.list_id = :listId', { listId: list.id });
-    if (activeOnly) {
-      query.andWhere('cv.is_active = :isActive', { isActive: true });
-    }
-    if (portfolioId !== undefined) {
-      query.andWhere(
-        new Brackets((applies) => {
-          applies
-            .where(
-              `NOT EXISTS (SELECT 1 FROM control_list_value_portfolios cvp WHERE cvp.value_id = cv.id)`,
-            )
-            .orWhere(
-              `EXISTS (SELECT 1 FROM control_list_value_portfolios cvp WHERE cvp.value_id = cv.id AND cvp.portfolio_id = :portfolioId)`,
-              { portfolioId },
-            );
-        }),
-      );
-    }
-    const values = await query.getMany();
-
-    const sorted = [...values].sort((a, b) => {
-      if (a.display_order !== b.display_order) {
-        return a.display_order - b.display_order;
-      }
-      return controlListNaturalCompare(a.code, b.code);
-    });
-
-    const sortedIds = sorted.map((value) => value.id);
-    const counts = await this.usageRegistry.getInUseCounts(sortedIds);
-    const appliesTo = await this.loadAppliesTo(sortedIds);
-
-    return sorted.map((value) =>
-      this.mapValue(
-        value,
-        counts.get(value.id) ?? 0,
-        appliesTo.get(Number(value.id)),
-      ),
-    );
   }
 
   // ---------------------------------------------------------------------
@@ -553,7 +497,13 @@ export class ControlListsService {
     );
 
     const appliesTo = await this.loadAppliesTo([saved.id]);
-    return this.mapValue(saved, 0, appliesTo.get(Number(saved.id)));
+    const metadata = await this.metadataService.loadMetadata([saved.id]);
+    return this.mapValue(
+      saved,
+      0,
+      appliesTo.get(Number(saved.id)),
+      metadata.get(Number(saved.id)),
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -635,7 +585,13 @@ export class ControlListsService {
     );
 
     const appliesTo = await this.loadAppliesTo([id]);
-    return this.mapValue(updated, 0, appliesTo.get(Number(id)));
+    const metadata = await this.metadataService.loadMetadata([id]);
+    return this.mapValue(
+      updated,
+      0,
+      appliesTo.get(Number(id)),
+      metadata.get(Number(id)),
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -754,19 +710,6 @@ export class ControlListsService {
     }
   }
 
-  // R-CLG-009 (read side, A13): the `portfolioId` filter must name an existing
-  // ACTIVE portfolio — otherwise 404 (the portfolio is the thing the read is
-  // scoped to, unlike the write where it is a body field).
-  private async assertFilterPortfolio(portfolioId: number): Promise<void> {
-    const portfolio = await this.portfolioRepository.findOne({
-      where: { id: portfolioId, is_active: true },
-      select: { id: true },
-    });
-    if (!portfolio) {
-      throw new NotFoundException(`Portfolio ${portfolioId} not found`);
-    }
-  }
-
   // R-CLG-009: make the value's link rows exactly `portfolioIds`. Runs on the
   // TRANSACTION's manager (never `this.linkRepository`, which is bound to its
   // own connection and would escape the transaction). `[]` leaves no rows,
@@ -799,43 +742,11 @@ export class ControlListsService {
   private async loadAppliesTo(
     valueIds: number[],
   ): Promise<Map<number, ValueAppliesTo>> {
-    const result = new Map<number, ValueAppliesTo>();
-    if (valueIds.length === 0) {
-      return result;
-    }
-
-    const links = await this.linkRepository.find({
-      where: { value_id: In(valueIds) },
-    });
-    if (links.length === 0) {
-      return result;
-    }
-
-    const linkedPortfolioIds = [
-      ...new Set(links.map((link) => Number(link.portfolio_id))),
-    ];
-    const active = await this.portfolioRepository.find({
-      where: { id: In(linkedPortfolioIds), is_active: true },
-      select: { id: true },
-    });
-    const activeIds = new Set(active.map((portfolio) => Number(portfolio.id)));
-
-    for (const link of links) {
-      const valueId = Number(link.value_id);
-      const entry = result.get(valueId) ?? {
-        appliesTo: [],
-        appliesToAll: false,
-      };
-      const portfolioId = Number(link.portfolio_id);
-      if (activeIds.has(portfolioId)) {
-        entry.appliesTo.push(portfolioId);
-      }
-      result.set(valueId, entry);
-    }
-    for (const entry of result.values()) {
-      entry.appliesTo.sort((a, b) => a - b);
-    }
-    return result;
+    return loadValuesAppliesTo(
+      this.linkRepository,
+      this.portfolioRepository,
+      valueIds,
+    );
   }
 
   // design §9: the value write logs name the "Applies to" set that was sent.
@@ -1135,21 +1046,10 @@ export class ControlListsService {
   private mapValue(
     value: ControlListValue,
     inUse = 0,
-    appliesTo: ValueAppliesTo = APPLIES_TO_ALL,
+    appliesTo?: ValueAppliesTo,
+    metadata?: ControlListMetadata,
   ): ControlListValueResponse {
-    return {
-      id: value.id,
-      listId: value.list_id,
-      code: value.code,
-      value: value.value,
-      description: value.description ?? null,
-      displayOrder: value.display_order,
-      isActive: value.is_active,
-      inUse,
-      // Copied so the shared default is never handed out by reference.
-      appliesTo: [...appliesTo.appliesTo],
-      appliesToAll: appliesTo.appliesToAll,
-    };
+    return mapControlListValue(value, inUse, appliesTo, metadata);
   }
 
   private mapList(list: ControlList): ControlListResponse {

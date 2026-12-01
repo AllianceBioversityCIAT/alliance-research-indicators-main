@@ -5,12 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Select } from 'primeng/select';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import ControlListsComponent from './control-lists.component';
-import {
-  ControlList,
-  ControlListCategory,
-  ControlListSummary,
-  ControlListValue
-} from '@shared/interfaces/control-lists.interface';
+import { ControlList, ControlListCategory, ControlListSummary, ControlListValue } from '@shared/interfaces/control-lists.interface';
 import { MainResponse } from '@shared/interfaces/responses.interface';
 import { Portfolio } from '@shared/interfaces/portfolio.interface';
 import { buildExportRows } from '@shared/utils/xlsx-export.util';
@@ -113,6 +108,8 @@ const controlListValue = (overrides: Partial<ControlListValue> = {}): ControlLis
   // R-CLG-009 / AC.3: every value applies to all portfolios unless restricted (A9 `appliesTo`/`appliesToAll`).
   appliesTo: [],
   appliesToAll: true,
+  // R-KPI-003: `{}` for a list that declares no attributes.
+  metadata: {},
   ...overrides
 });
 
@@ -579,9 +576,7 @@ describe('ControlListsComponent', () => {
     await setup([existing]);
     // No single offending field here (it is a category-has-lists conflict, not a column
     // conflict), so `errors` is the field-less object form — still never `errorDetail.description`.
-    api.DELETE_ControlListCategory.mockResolvedValueOnce(
-      fail(409, { description: 'This category still has 1 list. Remove its lists first.' })
-    );
+    api.DELETE_ControlListCategory.mockResolvedValueOnce(fail(409, { description: 'This category still has 1 list. Remove its lists first.' }));
 
     component.delete(existing);
     const alertConfig = actions.showGlobalAlert.mock.calls[0][0];
@@ -599,9 +594,7 @@ describe('ControlListsComponent', () => {
         confirmCallback: expect.objectContaining({ label: 'Close' })
       })
     );
-    expect(actions.showToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ detail: 'Category deleted successfully' })
-    );
+    expect(actions.showToast).not.toHaveBeenCalledWith(expect.objectContaining({ detail: 'Category deleted successfully' }));
   });
 
   // ─── Navigator a11y (NFR-CTL-004) ───────────────────────────────────────────────
@@ -731,9 +724,7 @@ describe('ControlListsComponent', () => {
       fixture.detectChanges();
 
       expect(component.selectedListId()).toBe(directionList.id);
-      expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-header-name"]')?.textContent?.trim()).toBe(
-        'Direction'
-      );
+      expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-header-name"]')?.textContent?.trim()).toBe('Direction');
     });
 
     // CR-2 / D-CTL-18: any list, seeded or created, can be deleted once empty, so Delete list
@@ -776,7 +767,7 @@ describe('ControlListsComponent', () => {
     // Follow-up to T-02: Code prefix was hidden entirely on edit. It must now show — disabled,
     // pre-filled with the list's real prefix — same treatment as System key above (KZ-001: asserted
     // on the rendered native input, not just `component.listForm()`).
-    it('shows the Code prefix input on edit, disabled, pre-filled with the list\'s real prefix', async () => {
+    it("shows the Code prefix input on edit, disabled, pre-filled with the list's real prefix", async () => {
       await setup([kpiCategory]);
       const el = fixture.nativeElement as HTMLElement;
 
@@ -948,7 +939,9 @@ describe('ControlListsComponent', () => {
     it('shows a blocked (409) list delete AS-IS behind a single Close, and does not toast success', async () => {
       await setup([kpiCategory]);
       component.selectList(directionList.id);
-      api.DELETE_ControlList.mockResolvedValueOnce(fail(409, { description: 'List "Direction" (key kpi.direction) cannot be deleted while it has values' }));
+      api.DELETE_ControlList.mockResolvedValueOnce(
+        fail(409, { description: 'List "Direction" (key kpi.direction) cannot be deleted while it has values' })
+      );
 
       component.deleteList();
       const alertConfig = actions.showGlobalAlert.mock.calls[actions.showGlobalAlert.mock.calls.length - 1][0];
@@ -1018,9 +1011,7 @@ describe('ControlListsComponent', () => {
       fixture.detectChanges();
 
       const el = fixture.nativeElement as HTMLElement;
-      const headers = Array.from(el.querySelectorAll('[data-testid^="column-header-"]')).map(node =>
-        node.getAttribute('data-testid')
-      );
+      const headers = Array.from(el.querySelectorAll('[data-testid^="column-header-"]')).map(node => node.getAttribute('data-testid'));
       const orderIndex = headers.indexOf('column-header-displayOrder');
       const inUseIndex = headers.indexOf('column-header-inUse');
       const activeIndex = headers.indexOf('column-header-isActive');
@@ -1159,9 +1150,7 @@ describe('ControlListsComponent', () => {
 
     it('pre-fills the proposed next code on create, computed from the already-loaded values of the SAME prefix', async () => {
       await setup([kpiCategory]);
-      api.GET_ControlListValues.mockResolvedValueOnce(
-        ok([controlListValue({ id: 1, code: 'DIR-07' }), controlListValue({ id: 2, code: 'DIR-03' })])
-      );
+      api.GET_ControlListValues.mockResolvedValueOnce(ok([controlListValue({ id: 1, code: 'DIR-07' }), controlListValue({ id: 2, code: 'DIR-03' })]));
       component.selectList(directionList.id);
       await fixture.whenStable();
       fixture.detectChanges();
@@ -1175,9 +1164,7 @@ describe('ControlListsComponent', () => {
     // unique index — a lowercase `dir-04` must count, or the pre-filled `DIR-02` would 409 on Save.
     it('counts a lowercase code of the same prefix when proposing the next code (dir-04 -> DIR-05)', async () => {
       await setup([kpiCategory]);
-      api.GET_ControlListValues.mockResolvedValueOnce(
-        ok([controlListValue({ id: 1, code: 'DIR-01' }), controlListValue({ id: 2, code: 'dir-04' })])
-      );
+      api.GET_ControlListValues.mockResolvedValueOnce(ok([controlListValue({ id: 1, code: 'DIR-01' }), controlListValue({ id: 2, code: 'dir-04' })]));
       component.selectList(directionList.id);
       await fixture.whenStable();
       fixture.detectChanges();
@@ -1192,7 +1179,11 @@ describe('ControlListsComponent', () => {
       const orgCategory = category({ id: 3, name: 'Organizational structure', lists: [orgLevelList] });
       await setup([orgCategory]);
       api.GET_ControlListValues.mockResolvedValueOnce(
-        ok([controlListValue({ id: 1, listId: 20, code: 'L1' }), controlListValue({ id: 2, listId: 20, code: 'L4' }), controlListValue({ id: 3, listId: 20, code: 'L2' })])
+        ok([
+          controlListValue({ id: 1, listId: 20, code: 'L1' }),
+          controlListValue({ id: 2, listId: 20, code: 'L4' }),
+          controlListValue({ id: 3, listId: 20, code: 'L2' })
+        ])
       );
       component.selectList(orgLevelList.id);
       await fixture.whenStable();
@@ -1300,10 +1291,7 @@ describe('ControlListsComponent', () => {
 
       await component.saveValue();
 
-      expect(api.POST_ControlListValue).toHaveBeenCalledWith(
-        directionList.id,
-        expect.objectContaining({ displayOrder: 0 })
-      );
+      expect(api.POST_ControlListValue).toHaveBeenCalledWith(directionList.id, expect.objectContaining({ displayOrder: 0 }));
     });
 
     it('omits displayOrder on PATCH when the Order field was cleared (null), instead of wiping it to 0', async () => {
@@ -1450,7 +1438,14 @@ describe('ControlListsComponent', () => {
     // rule distinguishes (design §10 / tasks T-02 disqualifier): unrestricted, restricted-to-P2,
     // restricted to a SET containing P2, linked only to INACTIVE portfolios, and an inactive value.
     const increase = controlListValue({ id: 1, code: 'DIR-01', value: 'Increase', displayOrder: 1 });
-    const maintain = controlListValue({ id: 2, code: 'DIR-02', value: 'Maintain within range', displayOrder: 2, appliesTo: [2], appliesToAll: false });
+    const maintain = controlListValue({
+      id: 2,
+      code: 'DIR-02',
+      value: 'Maintain within range',
+      displayOrder: 2,
+      appliesTo: [2],
+      appliesToAll: false
+    });
     const legacy = controlListValue({ id: 3, code: 'DIR-03', value: 'Legacy band', displayOrder: 3, appliesTo: [], appliesToAll: false });
     const both = controlListValue({ id: 4, code: 'DIR-04', value: 'Both portfolios', displayOrder: 4, appliesTo: [1, 2], appliesToAll: false });
     const retired = controlListValue({ id: 5, code: 'DIR-05', value: 'Retired value', displayOrder: 5, isActive: false });
@@ -1570,7 +1565,13 @@ describe('ControlListsComponent', () => {
 
       const appliesToIndex = exported[0].indexOf('Applies to');
       expect(appliesToIndex).toBeGreaterThan(-1);
-      expect(exported.slice(1).map(row => row[appliesToIndex])).toEqual(['All', 'Portfolio 2', 'No active portfolio', 'Portfolio 1, Portfolio 2', 'All']);
+      expect(exported.slice(1).map(row => row[appliesToIndex])).toEqual([
+        'All',
+        'Portfolio 2',
+        'No active portfolio',
+        'Portfolio 1, Portfolio 2',
+        'All'
+      ]);
     });
 
     // ─── Show values for: filter (same rule as A13, client-side) ───────────────────────────────

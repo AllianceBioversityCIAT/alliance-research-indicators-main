@@ -346,10 +346,9 @@ describe('ApiService', () => {
 
       service.GET_PoolFundingAlignment(resultCode);
 
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        `v1/results/${encodeURIComponent(resultCode)}/pool-funding-alignment`,
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith(`v1/results/${encodeURIComponent(resultCode)}/pool-funding-alignment`, {
+        useResultInterceptor: true
+      });
     });
 
     it('should call GET_PoolFundingSciencePrograms with the per-result /science-programs suffix and numeric code', () => {
@@ -766,11 +765,7 @@ describe('ApiService', () => {
 
       service.PATCH_PoolFundingTag(code, body);
 
-      expect(mockToPromiseService.patch).toHaveBeenCalledWith(
-        'agresso/contracts/AC-1594/pool-funding-tag',
-        body,
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.patch).toHaveBeenCalledWith('agresso/contracts/AC-1594/pool-funding-tag', body, { useResultInterceptor: true });
     });
 
     it('should call PATCH_PoolFundingTag with a code that needs URL-encoding', () => {
@@ -780,11 +775,9 @@ describe('ApiService', () => {
 
       service.PATCH_PoolFundingTag(code, body);
 
-      expect(mockToPromiseService.patch).toHaveBeenCalledWith(
-        `agresso/contracts/${encodeURIComponent(code)}/pool-funding-tag`,
-        body,
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.patch).toHaveBeenCalledWith(`agresso/contracts/${encodeURIComponent(code)}/pool-funding-tag`, body, {
+        useResultInterceptor: true
+      });
     });
 
     it('should call PATCH_PoolFundingAlignment with v1-prefixed URL and has_contribution=true + lever_codes', () => {
@@ -797,11 +790,7 @@ describe('ApiService', () => {
 
       service.PATCH_PoolFundingAlignment(resultCode, body);
 
-      expect(mockToPromiseService.patch).toHaveBeenCalledWith(
-        'v1/results/19792/pool-funding-alignment',
-        body,
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.patch).toHaveBeenCalledWith('v1/results/19792/pool-funding-alignment', body, { useResultInterceptor: true });
     });
 
     it('should call PATCH_PoolFundingAlignment with has_contribution=false and no lever_codes', () => {
@@ -811,11 +800,7 @@ describe('ApiService', () => {
 
       service.PATCH_PoolFundingAlignment(resultCode, body);
 
-      expect(mockToPromiseService.patch).toHaveBeenCalledWith(
-        'v1/results/19792/pool-funding-alignment',
-        body,
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.patch).toHaveBeenCalledWith('v1/results/19792/pool-funding-alignment', body, { useResultInterceptor: true });
     });
 
     it('should strip the STAR- prefix from the resultCode for PATCH_PoolFundingAlignment', () => {
@@ -825,11 +810,7 @@ describe('ApiService', () => {
 
       service.PATCH_PoolFundingAlignment(resultCode, body);
 
-      expect(mockToPromiseService.patch).toHaveBeenCalledWith(
-        'v1/results/19792/pool-funding-alignment',
-        body,
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.patch).toHaveBeenCalledWith('v1/results/19792/pool-funding-alignment', body, { useResultInterceptor: true });
     });
   });
 
@@ -1161,10 +1142,7 @@ describe('ApiService', () => {
     it('should call GET_InnovationDevCard', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_InnovationDevCard(123);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'results/innovation-use/innovation-dev-card/123',
-        { useResultInterceptor: true }
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('results/innovation-use/innovation-dev-card/123', { useResultInterceptor: true });
     });
 
     it('should call GET_InnovationDetails', () => {
@@ -1183,6 +1161,35 @@ describe('ApiService', () => {
       service.GET_ResultEvidences(resultId);
 
       expect(mockToPromiseService.get).toHaveBeenCalledWith('results/evidences/principal/123', { loadingTrigger: true, useResultInterceptor: true });
+    });
+
+    // @akili-spec institutional-performance/institutional-indicators T-03 (D-KPI-14) — optional portfolioId on the by-key read.
+    describe('GET_ControlListValuesByKey', () => {
+      const queryOf = () => ((mockToPromiseService.get as jest.Mock).mock.calls[0][1].params as HttpParams).toString();
+
+      beforeEach(() => {
+        (mockToPromiseService.get as jest.Mock).mockClear();
+        (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
+      });
+
+      it('sends only activeOnly when portfolioId is omitted (existing callers unchanged)', () => {
+        service.GET_ControlListValuesByKey('org.level', true);
+
+        expect((mockToPromiseService.get as jest.Mock).mock.calls[0][0]).toBe('control-lists/by-key/org.level/values');
+        expect(queryOf()).toBe('activeOnly=true');
+      });
+
+      it('appends portfolioId when given', () => {
+        service.GET_ControlListValuesByKey('kpi.unit_of_measure', false, 7);
+
+        expect(queryOf()).toBe('activeOnly=false&portfolioId=7');
+      });
+
+      it('appends portfolioId 0 too (only null/undefined are omitted)', () => {
+        service.GET_ControlListValuesByKey('kpi.direction', true, 0);
+
+        expect(queryOf()).toBe('activeOnly=true&portfolioId=0');
+      });
     });
 
     it('should call GET_Years without parameters', () => {
@@ -1472,55 +1479,37 @@ describe('ApiService', () => {
     it('should call GET_TopContributorsContracts', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
       service.GET_TopContributorsContracts('A100', 5);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-contributors-contracts?contract-id=A100&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-contributors-contracts?contract-id=A100&limit=5', {});
     });
 
     it('should call GET_TopPartners', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
       service.GET_TopPartners('A100', 5);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-partners?contract-id=A100&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-partners?contract-id=A100&limit=5', {});
     });
 
     it('should call GET_TopMainContactPersons', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
       service.GET_TopMainContactPersons('A100', 5);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-main-contact-persons?contract-id=A100&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-main-contact-persons?contract-id=A100&limit=5', {});
     });
 
     it('should call GET_TopMainContactPersons with the default limit', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
       service.GET_TopMainContactPersons('A100');
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-main-contact-persons?contract-id=A100&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-main-contact-persons?contract-id=A100&limit=5', {});
     });
 
     it('should call GET_TopPrimaryLevers', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
       service.GET_TopPrimaryLevers('A100', 5);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-primary-levers?contract-id=A100&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-primary-levers?contract-id=A100&limit=5', {});
     });
 
     it('should call GET_GeoScope', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_GeoScope('A100', 5);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/geo-scope?contract-id=A100&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/geo-scope?contract-id=A100&limit=5', {});
     });
 
     it('should call GET_ResultsByContractId', () => {
@@ -1937,10 +1926,7 @@ describe('ApiService', () => {
 
       await service.GET_Results(resultFilter, resultConfig);
 
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        `${v2Base}&indicators=101&status-codes=1%2C2&years=2024${ownFalse}`,
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith(`${v2Base}&indicators=101&status-codes=1%2C2&years=2024${ownFalse}`, {});
     });
 
     it('should call GET_Results with empty arrays', async () => {
@@ -2245,55 +2231,37 @@ describe('ApiService', () => {
     it('should call GET_TopPartners with encoded contract id and custom limit', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_TopPartners('A 100/1', 8);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-partners?contract-id=A%20100%2F1&limit=8',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-partners?contract-id=A%20100%2F1&limit=8', {});
     });
 
     it('should call GET_TopPartners with the default limit', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_TopPartners('A 100/1');
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-partners?contract-id=A%20100%2F1&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-partners?contract-id=A%20100%2F1&limit=5', {});
     });
 
     it('should call GET_TopPrimaryLevers with encoded contract id and custom limit', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_TopPrimaryLevers('A 100/1', 4);
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-primary-levers?contract-id=A%20100%2F1&limit=4',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-primary-levers?contract-id=A%20100%2F1&limit=4', {});
     });
 
     it('should call GET_TopPrimaryLevers with the default limit', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_TopPrimaryLevers('A 100/1');
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/top-primary-levers?contract-id=A%20100%2F1&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/top-primary-levers?contract-id=A%20100%2F1&limit=5', {});
     });
 
     it('should call GET_ContractStaff with encoded contract id', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_ContractStaff('A 100/1');
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/contract-staff?contract-id=A%20100%2F1',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/contract-staff?contract-id=A%20100%2F1', {});
     });
 
     it('should call GET_GeoScope with encoded contract id and default limit', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
       service.GET_GeoScope('A 100/1');
-      expect(mockToPromiseService.get).toHaveBeenCalledWith(
-        'agresso/contracts/reports/geo-scope?contract-id=A%20100%2F1&limit=5',
-        {}
-      );
+      expect(mockToPromiseService.get).toHaveBeenCalledWith('agresso/contracts/reports/geo-scope?contract-id=A%20100%2F1&limit=5', {});
     });
 
     it('should call GET_LinkedResults with id', () => {
@@ -2704,8 +2672,6 @@ describe('ApiService — pool funding outgoing URLs (HttpTestingController, R-PF
       await promise;
     });
   });
-
-
 });
 
 describe('ApiService - remaining endpoint coverage', () => {

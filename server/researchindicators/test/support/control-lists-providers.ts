@@ -1,7 +1,9 @@
+import type { FactoryProvider, ValueProvider } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { ControlListValuePortfolioRepository } from '../../src/domain/entities/control-lists/repositories/control-list-value-portfolio.repository';
 import { ControlListMetadataService } from '../../src/domain/entities/control-lists/control-list-metadata.service';
+import { ControlListUsageRegistry } from '../../src/domain/entities/control-lists/control-list-usage.registry';
 import { ControlListAttribute } from '../../src/domain/entities/control-lists/entities/control-list-attribute.entity';
 import { ControlListRepository } from '../../src/domain/entities/control-lists/repositories/control-list.repository';
 import { ControlListValueRepository } from '../../src/domain/entities/control-lists/repositories/control-list-value.repository';
@@ -17,7 +19,9 @@ import { Portfolio } from '../../src/domain/entities/portfolios/entities/portfol
  * real `ControlListsModule` (`control-lists-module-wiring.integration-spec.ts`
  * is the suite that boots the real module).
  */
-export const appliesToProviders = (dataSource: DataSource) => [
+export const appliesToProviders = (
+  dataSource: DataSource,
+): Array<ValueProvider | FactoryProvider> => [
   {
     provide: ControlListValuePortfolioRepository,
     useFactory: () => new ControlListValuePortfolioRepository(dataSource),
@@ -35,12 +39,21 @@ export const appliesToProviders = (dataSource: DataSource) => [
   },
   {
     provide: ControlListMetadataService,
-    useFactory: () =>
+    // R-KPI-003: the by-key read also needs the usage registry the suite
+    // already provides, the link repository and the portfolio handle.
+    inject: [ControlListUsageRegistry, getRepositoryToken(Portfolio)],
+    useFactory: (
+      usageRegistry: ControlListUsageRegistry,
+      portfolioRepository: Repository<Portfolio>,
+    ) =>
       new ControlListMetadataService(
         dataSource.getRepository(ControlListAttribute),
         new ControlListRepository(dataSource),
         new ControlListValueRepository(dataSource),
         dataSource,
+        usageRegistry,
+        new ControlListValuePortfolioRepository(dataSource),
+        portfolioRepository,
       ),
   },
 ];

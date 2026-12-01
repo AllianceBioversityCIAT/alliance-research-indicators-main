@@ -6,9 +6,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Brackets, DataSource, EntityManager, Repository } from 'typeorm';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
+import { ControlListValuePortfolioRepository } from './repositories/control-list-value-portfolio.repository';
+import { ControlListUsageRegistry } from './control-list-usage.registry';
+import { controlListNaturalCompare } from './control-list-natural-compare.util';
+import {
+  loadValuesAppliesTo,
+  mapControlListValue,
+} from './control-list-value.mapper';
+import { Portfolio } from '../portfolios/entities/portfolio.entity';
 import {
   ControlListAttribute,
   ControlListAttributeDataType,
@@ -19,6 +27,7 @@ import { UpdateControlListAttributeDto } from './dto/update-control-list-attribu
 import {
   ControlListAttributeResponse,
   ControlListMetadata,
+  ControlListValueResponse,
 } from './control-lists.types';
 
 const MYSQL_DUPLICATE_ENTRY_ERRNO = 1062;
@@ -53,6 +62,12 @@ export class ControlListMetadataService {
     private readonly listRepository: ControlListRepository,
     private readonly valueRepository: ControlListValueRepository,
     private readonly dataSource: DataSource,
+    // R-KPI-003: the by-key read needs the in-use sum and the Applies to set.
+    // All three are singletons, so this service stays one (P-32).
+    private readonly usageRegistry: ControlListUsageRegistry,
+    private readonly linkRepository: ControlListValuePortfolioRepository,
+    @InjectRepository(Portfolio)
+    private readonly portfolioRepository: Repository<Portfolio>,
   ) {}
 
   // ---------------------------------------------------------------------
@@ -350,6 +365,164 @@ export class ControlListMetadataService {
         [valueId, row.attributeId, row.value, userId],
       );
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // CL6 — typed metadata on reads (R-KPI-003, design.md 5.7)
+  // ---------------------------------------------------------------------
+
+  /**
+   * The by-key read: `GET /by-key/:listKey/values`. Same shape as that HTTP
+   * response, `metadata` included. Ordered by display order, then natural
+   * code order (R-CTL-006). With `portfolioId` it returns the values that
+   * apply to ALL portfolios plus those linked to it (R-CLG-009); the portfolio
+   * condition is ONE `Brackets` group so its `OR` can never widen the
+   * surrounding `AND`s (KZ-017) - proven on real MySQL in
+   * `test/control-lists-applies-to.integration-spec.ts`.
+   */
+  async getValuesByKey(
+    listKey: string,
+    opts: { activeOnly?: boolean; portfolioId?: number } = {},
+  ): Promise<ControlListValueResponse[]> {
+    const activeOnly = opts.activeOnly ?? true;
+    const { portfolioId } = opts;
+
+    // R-CLG-004: the key alone selects the list (it is unique module-wide).
+    const list = await this.listRepository.findOne({
+      where: { list_key: listKey, is_active: true },
+    });
+    if (!list) {
+      throw new NotFoundException(`List "${listKey}" not found`);
+    }
+
+    if (portfolioId !== undefined) {
+      const portfolio = await this.portfolioRepository.findOne({
+        where: { id: portfolioId, is_active: true },
+        select: { id: true },
+      });
+      if (!portfolio) {
+        throw new NotFoundException(`Portfolio ${portfolioId} not found`);
+      }
+    }
+
+    const query = this.valueRepository
+      .createQueryBuilder('cv')
+      .where('cv.list_id = :listId', { listId: list.id });
+    if (activeOnly) {
+      query.andWhere('cv.is_active = :isActive', { isActive: true });
+    }
+    if (portfolioId !== undefined) {
+      query.andWhere(
+        new Brackets((applies) => {
+          applies
+            .where(
+              `NOT EXISTS (SELECT 1 FROM control_list_value_portfolios cvp WHERE cvp.value_id = cv.id)`,
+            )
+            .orWhere(
+              `EXISTS (SELECT 1 FROM control_list_value_portfolios cvp WHERE cvp.value_id = cv.id AND cvp.portfolio_id = :portfolioId)`,
+              { portfolioId },
+            );
+        }),
+      );
+    }
+    const values = await query.getMany();
+
+    const sorted = [...values].sort((a, b) => {
+      if (a.display_order !== b.display_order) {
+        return a.display_order - b.display_order;
+      }
+      return controlListNaturalCompare(a.code, b.code);
+    });
+
+    const sortedIds = sorted.map((value) => value.id);
+    const counts = await this.usageRegistry.getInUseCounts(sortedIds);
+    const appliesTo = await loadValuesAppliesTo(
+      this.linkRepository,
+      this.portfolioRepository,
+      sortedIds,
+    );
+    const metadata = await this.loadMetadata(sortedIds);
+
+    return sorted.map((value) =>
+      mapControlListValue(
+        value,
+        counts.get(value.id) ?? 0,
+        appliesTo.get(Number(value.id)),
+        metadata.get(Number(value.id)),
+      ),
+    );
+  }
+
+  /**
+   * `{ valueId -> { listKey, isActive, metadata } }` for the given value ids,
+   * in ONE query per call (any number of ids, any number of lists). KPI rules
+   * read only `metadata` (R-KPI-008); an unknown id has no entry.
+   */
+  async forValueIds(
+    valueIds: number[],
+  ): Promise<
+    Map<
+      number,
+      { listKey: string; isActive: boolean; metadata: ControlListMetadata }
+    >
+  > {
+    const result = new Map<
+      number,
+      { listKey: string; isActive: boolean; metadata: ControlListMetadata }
+    >();
+    if (valueIds.length === 0) {
+      return result;
+    }
+
+    const placeholders = valueIds.map(() => '?').join(', ');
+    const rows: Array<{
+      value_id: string | number;
+      list_key: string;
+      is_active: number | boolean;
+      attr_key: string | null;
+      data_type: ControlListAttributeDataType | null;
+      stored_value: string | null;
+    }> = await this.dataSource.query(
+      `SELECT v.id AS value_id, l.list_key AS list_key, v.is_active AS is_active,
+              a.attr_key AS attr_key, a.data_type AS data_type, cva.value AS stored_value
+         FROM control_list_values v
+         JOIN control_lists l ON l.id = v.list_id
+         LEFT JOIN control_list_attributes a ON a.list_id = v.list_id
+         LEFT JOIN control_list_value_attributes cva
+                ON cva.value_id = v.id AND cva.attribute_id = a.id
+        WHERE v.id IN (${placeholders})`,
+      valueIds,
+    );
+
+    for (const row of rows) {
+      const id = Number(row.value_id);
+      let entry = result.get(id);
+      if (!entry) {
+        entry = {
+          listKey: row.list_key,
+          isActive: Boolean(Number(row.is_active)),
+          metadata: {},
+        };
+        result.set(id, entry);
+      }
+      if (row.attr_key !== null && row.data_type !== null) {
+        entry.metadata[row.attr_key] = this.toTyped(
+          { data_type: row.data_type },
+          row.stored_value ?? null,
+        );
+      }
+    }
+    return result;
+  }
+
+  /** Metadata only, keyed by value id (a value of a list without attributes maps to `{}`). */
+  async loadMetadata(
+    valueIds: number[],
+  ): Promise<Map<number, ControlListMetadata>> {
+    const forIds = await this.forValueIds(valueIds);
+    return new Map(
+      [...forIds.entries()].map(([id, entry]) => [id, entry.metadata]),
+    );
   }
 
   // ---------------------------------------------------------------------

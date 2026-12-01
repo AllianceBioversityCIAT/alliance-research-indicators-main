@@ -55,6 +55,9 @@ export interface ControlListValueResponse {
   inUse: number;
   appliesTo: number[];
   appliesToAll: boolean;
+  // R-KPI-003: typed value metadata keyed by attribute key; `{}` for a list
+  // that declares no attributes.
+  metadata: ControlListMetadata;
 }
 
 // R-KPI-001 / R-KPI-002. Client-facing shape of one declared attribute (CL1-CL4).

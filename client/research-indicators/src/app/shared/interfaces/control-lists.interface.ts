@@ -114,7 +114,15 @@ export interface ControlListValue {
   inUse: number;
   appliesTo: number[];
   appliesToAll: boolean;
+  /**
+   * Typed value metadata keyed by attribute key (R-KPI-003): JSON booleans/numbers, `{}` for a list
+   * that declares no attributes. Mirrors the server's `ControlListMetadata`.
+   */
+  metadata: ControlListMetadata;
 }
+
+/** Metadata of one value keyed by `attr_key`, typed by the attribute's data type (server `ControlListMetadata`). */
+export type ControlListMetadata = Record<string, boolean | number | string | null>;
 
 /**
  * A10 create body (design §4): `{code?, value, description?, displayOrder?, isActive?}` —
