@@ -9,6 +9,8 @@ import { ControlListValuePortfolioRepository } from './repositories/control-list
 import { ControlListUsageRegistry } from './control-list-usage.registry';
 import { ControlListValueLookupService } from './control-list-value-lookup.service';
 import { Portfolio } from '../portfolios/entities/portfolio.entity';
+import { ControlListAttribute } from './entities/control-list-attribute.entity';
+import { ControlListValueAttribute } from './entities/control-list-value-attribute.entity';
 
 // T-04: exports the registry (so a consumer module can `register()` a
 // provider, design §5 rule 5) and the lookup service (so a consumer can call
@@ -24,7 +26,13 @@ import { Portfolio } from '../portfolios/entities/portfolio.entity';
 // `PortfoliosService` dependency the list-level portfolio needed: no portfolio
 // service, no 404-on-miss coupling.
 @Module({
-  imports: [TypeOrmModule.forFeature([Portfolio])],
+  imports: [
+    TypeOrmModule.forFeature([
+      Portfolio,
+      ControlListAttribute,
+      ControlListValueAttribute,
+    ]),
+  ],
   controllers: [ControlListsController],
   providers: [
     ControlListsService,

@@ -61,7 +61,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 ### Phase A — Control Lists metadata (server)
 
 ### T-01 — Attribute tables, entities and migration
-- **Status:** todo · **Size:** S · **Depends:** none
+- **Status:** done · **Size:** S · **Depends:** none
 - **Requirements:** R-KPI-001 (data: key, type, choices, NUMBER min/max, required, default, system, order), R-KPI-002 (storage of value metadata); requirements §7 (Control Lists tables)
 - **Design:** §2.1 (Control Lists rows), §3.2, §11 (migration `1795100000000`); P-17
 - **Scope:**
