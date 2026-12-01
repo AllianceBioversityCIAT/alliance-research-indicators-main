@@ -132,6 +132,14 @@ export const KPI_VALUES: Record<number, KpiValueRef> = {
   }),
   25: ref('kpi.type', 25, 'KTY', 'A type', {}),
   26: ref(KLV, 26, 'KLV', 'Retired strategic', { allows_smt: true }, false),
+  // A unit whose metadata allows more decimals than the storage scale (4).
+  27: ref(UOM, 27, 'UOM', 'Six decimals', {
+    value_type: 'decimal',
+    min: 0,
+    max: null,
+    decimals: 6,
+    allows_unit_targets: true,
+  }),
 };
 
 const state = (over: Partial<KpiRulesState> = {}): KpiRulesState => ({
@@ -228,6 +236,15 @@ const VALIDATION: KpiValidationCase[] = [
   // Ratio (6): >= 0, 2 decimals
   target('ratio-1.5', 'decimals', 6, 1.5, null),
   target('ratio-1.234', 'decimals', 6, 1.234, 'too_many_decimals'),
+  // Metadata decimals above the storage scale (4) are capped at 4
+  target('six-decimals-unit-1.0001', 'decimals', 27, 1.0001, null),
+  target(
+    'six-decimals-unit-1.00001',
+    'decimals',
+    27,
+    1.00001,
+    'too_many_decimals',
+  ),
   target('ratio--1', 'bound', 6, -1, 'below_min'),
   target('ratio-0', 'bound', 6, 0, null),
   // Yes/No (7): 1 or 0

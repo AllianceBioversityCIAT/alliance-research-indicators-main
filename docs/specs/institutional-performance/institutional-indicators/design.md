@@ -143,8 +143,8 @@ Base `/api/institutional-kpis` (unversioned — root `CLAUDE.md` §4.1). Roles: 
 | K1 | `GET /?portfolioId&year` | R | query | `{ year, deadline, rows: KpiListRow[], cards, indicatorSmt: {indicatorId, smtCount}[] }`; each row with `completeness: string[]` | 400 year out of range · 404 portfolio |
 | K2 | `GET /:kpiYearId` | R | — | `KpiYearDetail` (all fields, people with name/email/active, units with name/inYearStructure/unitTarget, control-list values with metadata, previous target, completeness, `rowVersion`, `lastUpdated {by, at}`, `reports`, `sharedContributions` from the seam) | 404 |
 | K3 | `GET /next-code?portfolioId` | R | — | `{ code }` preview | 404 |
-| K4 | `POST /` | W | `CreateKpiDto` (`portfolioId`, `year`, `indicatorElementId`, `statement`, optional fields) | `KpiYearDetail` (`201`) | 400 per rule · 409 SMT cap |
-| K5 | `PATCH /:kpiYearId` | W | `UpdateKpiDto` (`rowVersion` + fields; omitted = unchanged; `people`/`units` replace the set when present) | `KpiYearDetail` | 400 · 404 · 409 version / SMT / joint-reporting seam |
+| K4 | `POST /` | W | `CreateKpiDto` (`portfolioId`, `year`, `indicatorElementId`, `statement`, optional fields incl. `owners`, `custodians`, `units`; targets are JSON numbers, |x| < 1e14, ≤ 4 decimals) | `KpiYearDetail` (`201`) | 400 per rule · 409 SMT cap |
+| K5 | `PATCH /:kpiYearId` | W | `UpdateKpiDto` (`rowVersion` + fields; omitted = unchanged; `owners`/`custodians` (carnet lists in position order) and `units` (`{orgUnitId, unitTarget?}[]`) replace the set when present; an explicit `null` on a non-nullable field is `400` — *amended 2026-12-01, owner, T-07 review*) | `KpiYearDetail` | 400 · 404 · 409 version / SMT / joint-reporting seam |
 | K6 | `DELETE /:kpiYearId?rowVersion=` | W | — | `{ id }` — physical delete after the snapshot entry (R-KPI-013) | 404 · 409 version / reports exist |
 | K7 | `POST /carry-forward` | W | `{ portfolioId, fromYear }` | `{ copied, withoutObjective }` | 400 last year / empty source · 409 no IOBs in Y+1 / Y+1 has KPIs |
 | K8 | `GET /history?portfolioId&year[&kpiId]` | R | — | `KpiChangeEntry[]` newest first (KPI code, action, user, time, changes) — keyed by portfolio, year and optional KPI, so **deleted KPIs stay reachable** (JD-20) | 400 · 404 portfolio |
@@ -213,7 +213,7 @@ Header (eyebrow, title, subtitle; right: History · Carry forward · Add KPI · 
 `p-table` with paginator 10/25/50/100, `resizableColumns`, sortable headers with `aria-sort`, default natural sort indicator code → KPI number. Row left bar via a state class (`smt` / `complete` / `missing`) using tokens; the Data column text is the accessible cue. Export through `exportRowsToXlsx` with the filtered, sorted rows.
 
 ### 6.4 Editor (R-KPI-019)
-Reactive form; sections as in the mockup; segmented buttons via `ods-pressed.directive` (`aria-pressed`); options from `GET_ControlListValuesByKey(key, true, portfolioId)` merged with the stored value when deactivated (shown *"(inactive)"*). Live rules from `kpi-rules.ts`: SMT *Yes* disabled + hint, target mode availability, unit target rows, sum. Save → K4/K5 → toast *"KPI-017 saved"*, stay. `409` version → alert with the server message and a **Reload** action.
+Reactive form; sections as in the mockup; segmented buttons via `ods-pressed.directive` (`aria-pressed`); options from `GET_ControlListValuesByKey(key, true, portfolioId)` merged with the stored value when deactivated (shown *"(inactive)"*). Live rules from `kpi-rules.ts`: SMT *Yes* disabled + hint, target mode availability, unit target rows, sum. Save → K4/K5 → toast *"KPI-017 saved"*, stay. `409` version → alert with the server message and a **Reload** action; the time shown is formatted in the browser from the response's ISO `changedAt` (*amended 2026-12-01, owner, T-07 review: the server's `hh:mm` is only a fallback*).
 
 Live client mirror (JD-23): changing the level to one without `allows_smt` resets the form's SMT to *No* (unset stays unset); changing the unit of measure or the units so that *By unit* is no longer allowed switches the form to *Organization* keeping the sum — so the editor never sends a value the server would reject.
 
@@ -318,7 +318,7 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 | Measure | Estimate |
 | --- | --- |
 | Tasks | 16 at design time → **18** at decomposition (tasks.md: editor split in two, docs/HITL task) |
-| LOC (incl. tests) | ~~≈ 6,500 (server ≈ 3,600 · client ≈ 2,900)~~ **Re-estimated 2026-12-01 at the budget tripwire after T-04 (owner: "Continue, re-estimate"):** ≈ 16,500 (server ≈ 12,000 · client ≈ 4,500). Actuals T-01…T-04: server ≈ 4,230, about two thirds tests; the original figure under-counted tests. T-07 check stays |
+| LOC (incl. tests) | ~~≈ 6,500 (server ≈ 3,600 · client ≈ 2,900)~~ **Re-estimated 2026-12-01 at the budget tripwire after T-04 (owner: "Continue, re-estimate"):** ≈ 16,500 (server ≈ 12,000 · client ≈ 4,500). Actuals T-01…T-04: server ≈ 4,230, about two thirds tests; the original figure under-counted tests. T-07 check stays · **Re-estimated again 2026-12-01 at the planned T-07 check (owner: "Continue, re-estimate"):** ≈ 21,500 (server ≈ 17,000 · client ≈ 4,500); server actuals after T-07 ≈ 9,880, mostly tests |
 | Review rounds | ≈ 27 (1.5 per task × 18; rules-heavy service and editor tasks expected at 2) |
 
 Depth check: **Full** confirmed — new module, schema in two modules, seed, three registries.

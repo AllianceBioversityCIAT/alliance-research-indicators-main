@@ -9,11 +9,15 @@ import { InstitutionalKpiYearPersonRepository } from './repositories/institution
 import { InstitutionalKpiYearRepository } from './repositories/institutional-kpi-year.repository';
 import { InstitutionalKpiYearSettingRepository } from './repositories/institutional-kpi-year-setting.repository';
 import { InstitutionalKpiYearUnitRepository } from './repositories/institutional-kpi-year-unit.repository';
+import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiRulesService } from './kpi-rules.service';
+import { KpiWriteService } from './kpi-write.service';
 
 /**
  * Institutional KPIs module shell (design 2.1). T-05 declares the
- * repositories only; the services, controller and usage providers arrive in
- * T-06 onward. The route node is `main.routes.ts` (`institutional-kpis`);
+ * repositories; T-06 adds the rules service, T-07 the write service and the
+ * report-count registry; the read service, controller and usage providers
+ * arrive in T-08 onward. The route node is `main.routes.ts` (`institutional-kpis`);
  * this module is imported by `EntitiesModule` (KZ-017: the route node alone
  * does not mount it).
  */
@@ -30,12 +34,17 @@ import { InstitutionalKpiYearUnitRepository } from './repositories/institutional
     InstitutionalKpiYearUnitRepository,
     InstitutionalKpiChangeLogRepository,
     InstitutionalKpiYearSettingRepository,
+    KpiRulesService,
+    KpiReportCountRegistry,
+    KpiWriteService,
   ],
   exports: [
     InstitutionalKpiRepository,
     InstitutionalKpiYearRepository,
     InstitutionalKpiChangeLogRepository,
     InstitutionalKpiYearSettingRepository,
+    KpiReportCountRegistry,
+    KpiWriteService,
   ],
 })
 export class InstitutionalKpisModule {}

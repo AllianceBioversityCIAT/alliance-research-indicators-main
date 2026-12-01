@@ -376,7 +376,7 @@ export class KpiRulesService {
       meta.value_type === 'integer'
         ? 0
         : typeof meta.decimals === 'number'
-          ? meta.decimals
+          ? Math.min(meta.decimals, STORAGE_SCALE)
           : STORAGE_SCALE;
     return decimalsOf(text) > allowed ? 'too_many_decimals' : null;
   }

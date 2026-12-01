@@ -1,0 +1,734 @@
+// @akili-spec institutional-performance/institutional-indicators
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { KPI_VALUES } from './kpi-rules.cases';
+import { CreateKpiDto } from './dto/create-kpi.dto';
+import { UpdateKpiDto } from './dto/update-kpi.dto';
+import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiRulesService } from './kpi-rules.service';
+import { KpiWriteService } from './kpi-write.service';
+import { InstitutionalKpi } from './entities/institutional-kpi.entity';
+import { InstitutionalKpiChangeLog } from './entities/institutional-kpi-change-log.entity';
+import { InstitutionalKpiYear } from './entities/institutional-kpi-year.entity';
+import { InstitutionalKpiYearPerson } from './entities/institutional-kpi-year-person.entity';
+import { InstitutionalKpiYearUnit } from './entities/institutional-kpi-year-unit.entity';
+
+/**
+ * Rule paths of K4/K5 over a scripted manager. The database properties
+ * (number allocation under the lock, SMT cap under concurrency, no-op version,
+ * year isolation) are asserted on real rows in
+ * `test/institutional-kpis-write.integration-spec.ts` (KZ-001); this file
+ * proves the decisions the service takes.
+ */
+
+interface Fixture {
+  portfolio?: { id: number; start_year: number; end_year: number } | null;
+  indicator?: { portfolio_id: number; is_indicator: number } | null;
+  objective?: { portfolio_id: number; year: number } | null;
+  yearRow?: Record<string, unknown> | null;
+  people?: Array<{ role: string; staff_carnet: string }>;
+  units?: Array<{ org_unit_id: number; unit_target: string | null }>;
+  activeCarnets?: string[];
+  smtCount?: number;
+  nextNumber?: number;
+  updatedByName?: { first_name: string; last_name: string } | null;
+}
+
+const yearRow = (over: Record<string, unknown> = {}) => ({
+  id: 70,
+  kpi_id: 9,
+  portfolio_id: 2,
+  year: 2026,
+  indicator_element_id: 31,
+  objective_id: null,
+  statement: 'Stored statement',
+  calculation_method: null,
+  unit_value_id: 2,
+  direction_value_id: 8,
+  frequency_value_id: 14,
+  level_value_id: 15,
+  baseline: '10',
+  target_value: '12.0000',
+  target_mode: 'ORGANIZATION',
+  present_to_smt: 0,
+  joint_reporting: 0,
+  data_source: null,
+  evidence: null,
+  comments: null,
+  row_version: 3,
+  created_by: 5,
+  created_at: new Date('2026-03-01T10:00:00Z'),
+  updated_by: 5,
+  updated_at: new Date('2026-03-02T10:05:00Z'),
+  ...over,
+});
+
+const build = (fx: Fixture = {}) => {
+  const calls: Array<{ sql: string; params: unknown[] }> = [];
+  const inserts: Array<{ entity: unknown; values: unknown }> = [];
+  const deletes: Array<{ entity: unknown; where: unknown }> = [];
+  const updates: Array<{ set: Record<string, unknown> }> = [];
+  const portfolio =
+    fx.portfolio === undefined
+      ? { id: 2, start_year: 2026, end_year: 2030 }
+      : fx.portfolio;
+  const indicator =
+    fx.indicator === undefined
+      ? { portfolio_id: 2, is_indicator: 1 }
+      : fx.indicator;
+  const objective =
+    fx.objective === undefined ? { portfolio_id: 2, year: 2026 } : fx.objective;
+  const rows = (sql: string, params: unknown[]): unknown[] => {
+    if (/FROM portfolios/.test(sql)) return portfolio ? [portfolio] : [];
+    if (/FROM framework_elements/.test(sql))
+      return indicator ? [indicator] : [];
+    if (/FROM institutional_objectives/.test(sql))
+      return objective ? [objective] : [];
+    if (/FROM alliance_user_staff/.test(sql)) {
+      return (params as string[])
+        .filter((p) => (fx.activeCarnets ?? []).includes(p))
+        .map((carnet) => ({ carnet }));
+    }
+    if (/COUNT\(\*\) AS n/.test(sql)) return [{ n: fx.smtCount ?? 0 }];
+    if (/MAX\(number\)/.test(sql))
+      return [{ next_number: fx.nextNumber ?? 136 }];
+    if (/FROM institutional_kpi_years WHERE id = \? FOR UPDATE/.test(sql)) {
+      return fx.yearRow ? [fx.yearRow] : [];
+    }
+    if (/SELECT code FROM institutional_kpis/.test(sql))
+      return [{ code: 'KPI-009' }];
+    if (/FROM institutional_kpi_year_people/.test(sql)) return fx.people ?? [];
+    if (/FROM institutional_kpi_year_units/.test(sql)) return fx.units ?? [];
+    if (/FROM sec_users/.test(sql)) {
+      return fx.updatedByName === null
+        ? []
+        : [fx.updatedByName ?? { first_name: 'Ana', last_name: 'Gil' }];
+    }
+    return [];
+  };
+  const manager = {
+    query: jest.fn(async (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params });
+      return rows(sql, params);
+    }),
+    insert: jest.fn(async (entity: unknown, values: unknown) => {
+      inserts.push({ entity, values });
+      const id =
+        entity === InstitutionalKpi
+          ? 9
+          : entity === InstitutionalKpiYear
+            ? 70
+            : 1;
+      return { identifiers: [{ id }] };
+    }),
+    delete: jest.fn(async (entity: unknown, where: unknown) => {
+      deletes.push({ entity, where });
+    }),
+    createQueryBuilder: jest.fn(() => {
+      const qb = {
+        update: () => qb,
+        set: (set: Record<string, unknown>) => {
+          updates.push({ set });
+          return qb;
+        },
+        where: () => qb,
+        execute: async () => ({ affected: 1 }),
+      };
+      return qb;
+    }),
+  };
+  const dataSource = {
+    transaction: jest.fn(async (cb: (m: typeof manager) => unknown) =>
+      cb(manager),
+    ),
+    query: jest.fn(async () => (fx.yearRow ? [{ portfolio_id: 2 }] : [])),
+  };
+  const controlLists = {
+    forValueIds: jest.fn(async (ids: number[]) => {
+      const map = new Map<number, unknown>();
+      ids.forEach((id) => KPI_VALUES[id] && map.set(id, KPI_VALUES[id]));
+      return map;
+    }),
+  };
+  const orgStructure = {
+    resolve: jest.fn(async (ids: number[]) =>
+      ids.map((id) =>
+        id >= 900
+          ? { id, missing: true as const }
+          : id >= 800
+            ? { id, version: null }
+            : { id, version: { name: `Unit ${id}` } },
+      ),
+    ),
+  };
+  const registry = new KpiReportCountRegistry();
+  const service = new KpiWriteService(
+    dataSource as never,
+    { user_id: 77 } as never,
+    new KpiRulesService(),
+    controlLists as never,
+    orgStructure as never,
+    registry,
+  );
+  return {
+    service,
+    calls,
+    inserts,
+    deletes,
+    updates,
+    orgStructure,
+    registry,
+    dataSource,
+    manager,
+    logOf: () =>
+      inserts.find((i) => i.entity === InstitutionalKpiChangeLog)?.values as {
+        action: string;
+        changes: Record<string, { old: unknown; new: unknown }>;
+      },
+  };
+};
+
+const create = (over: Partial<CreateKpiDto> = {}): CreateKpiDto =>
+  ({
+    portfolioId: 2,
+    year: 2026,
+    indicatorElementId: 31,
+    statement: 'Statement',
+    ...over,
+  }) as CreateKpiDto;
+
+const update = (over: Partial<UpdateKpiDto> = {}): UpdateKpiDto =>
+  ({ rowVersion: 3, ...over }) as UpdateKpiDto;
+
+const errorsOf = async (promise: Promise<unknown>) => {
+  const error = (await promise.then(
+    () => null,
+    (e: unknown) => e,
+  )) as BadRequestException | ConflictException | null;
+  expect(error).not.toBeNull();
+  return {
+    error: error as BadRequestException,
+    message: (error.getResponse() as { message: Record<string, unknown> })
+      .message,
+  };
+};
+
+describe('KpiWriteService.create (K4)', () => {
+  it('R-KPI-005/006: indicator + statement are enough; the server numbers max+1 and logs a create', async () => {
+    const h = build({ nextNumber: 136 });
+    const result = await h.service.create(create());
+    expect(result).toEqual({
+      kpiYearId: 70,
+      kpiId: 9,
+      code: 'KPI-136',
+      rowVersion: 1,
+      changed: true,
+    });
+    const kpi = h.inserts.find((i) => i.entity === InstitutionalKpi);
+    expect(kpi?.values).toMatchObject({
+      portfolio_id: 2,
+      number: 136,
+      code: 'KPI-136',
+      created_by: 77,
+    });
+    expect(h.logOf().action).toBe('create');
+    expect(h.logOf().changes).toMatchObject({
+      code: { old: null, new: 'KPI-136' },
+      indicatorElementId: { old: null, new: 31 },
+      statement: { old: null, new: 'Statement' },
+    });
+    expect(Object.keys(h.logOf().changes)).not.toContain('jointReporting');
+  });
+
+  it('R-KPI-005 AC.1: the lock on portfolios is the first statement of the transaction', async () => {
+    const h = build();
+    await h.service.create(create());
+    expect(h.calls[0].sql).toMatch(/FROM portfolios[\s\S]*FOR UPDATE/);
+  });
+
+  it('R-KPI-006 AC.1: a blank statement is 400', async () => {
+    const h = build();
+    const { message } = await errorsOf(
+      h.service.create(create({ statement: '   ' })),
+    );
+    expect(message.field).toBe('statement');
+  });
+
+  it('R-KPI-007 AC.1: an indicator of another portfolio, or not at indicator level, is 400', async () => {
+    for (const indicator of [
+      { portfolio_id: 3, is_indicator: 1 },
+      { portfolio_id: 2, is_indicator: 0 },
+      null,
+    ]) {
+      const h = build({ indicator });
+      const { message } = await errorsOf(h.service.create(create()));
+      expect(message.field).toBe('indicatorElementId');
+    }
+  });
+
+  it('R-KPI-007 scenario Objective of another year: 400 naming objectiveId', async () => {
+    const h = build({ objective: { portfolio_id: 2, year: 2026 } });
+    const { message } = await errorsOf(
+      h.service.create(create({ year: 2027, objectiveId: 4 })),
+    );
+    expect(message.field).toBe('objectiveId');
+  });
+
+  it('R-KPI-007: an objective of the same portfolio and year saves', async () => {
+    const h = build();
+    await expect(
+      h.service.create(create({ objectiveId: 4 })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+
+  it('year outside the portfolio range is 400 naming year; missing portfolio is 404', async () => {
+    const { message } = await errorsOf(
+      build().service.create(create({ year: 2031 })),
+    );
+    expect(message.field).toBe('year');
+    await expect(
+      build({ portfolio: null }).service.create(create()),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('design 5.1 step 3: returns EVERY field error in one 400', async () => {
+    const h = build({ indicator: { portfolio_id: 9, is_indicator: 1 } });
+    const { message } = await errorsOf(
+      h.service.create(
+        create({
+          unitValueId: 1,
+          targetValue: 105,
+          levelValueId: 16,
+          presentToSmt: true,
+        }),
+      ),
+    );
+    const fields = (message.errors as Array<{ field: string }>).map(
+      (e) => e.field,
+    );
+    expect(fields).toEqual(
+      expect.arrayContaining(['indicatorElementId', 'target', 'presentToSmt']),
+    );
+  });
+
+  it('R-KPI-008: a deactivated value cannot be picked on create', async () => {
+    const h = build();
+    const { message } = await errorsOf(
+      h.service.create(create({ unitValueId: 22 })),
+    );
+    expect(message.field).toBe('unitValueId');
+  });
+
+  it('R-KPI-009: the server stores the unit sum and ignores a client target in BY_UNIT', async () => {
+    const h = build();
+    await h.service.create(
+      create({
+        unitValueId: 2,
+        targetMode: 'BY_UNIT' as never,
+        targetValue: 99,
+        units: [
+          { orgUnitId: 1, unitTarget: 4 },
+          { orgUnitId: 2, unitTarget: 3 },
+          { orgUnitId: 3, unitTarget: 3 },
+          { orgUnitId: 4, unitTarget: 2 },
+        ],
+      }),
+    );
+    const year = h.inserts.find((i) => i.entity === InstitutionalKpiYear)
+      ?.values as Record<string, unknown>;
+    expect(year.target_value).toBe('12.0000');
+    expect(year.target_mode).toBe('BY_UNIT');
+    const units = h.inserts.find((i) => i.entity === InstitutionalKpiYearUnit)
+      ?.values as Array<Record<string, unknown>>;
+    expect(
+      units.map((u) => [u.org_unit_id, u.unit_target, u.position]),
+    ).toEqual([
+      [1, '4.0000', 1],
+      [2, '3.0000', 2],
+      [3, '3.0000', 3],
+      [4, '2.0000', 4],
+    ]);
+  });
+
+  it('R-KPI-009 scenario Percentage: BY_UNIT with a percentage unit is 400', async () => {
+    const h = build();
+    const { message } = await errorsOf(
+      h.service.create(
+        create({
+          unitValueId: 1,
+          targetMode: 'BY_UNIT' as never,
+          units: [
+            { orgUnitId: 1, unitTarget: 1 },
+            { orgUnitId: 2, unitTarget: 1 },
+          ],
+        }),
+      ),
+    );
+    expect(message.field).toBe('targetMode');
+  });
+
+  it('a unit-target sum that overflows decimal(18,4) is 400, never 500', async () => {
+    const h = build();
+    const big = 99999999999999;
+    const { message } = await errorsOf(
+      h.service.create(
+        create({
+          unitValueId: 2,
+          targetMode: 'BY_UNIT' as never,
+          units: [
+            { orgUnitId: 1, unitTarget: big },
+            { orgUnitId: 2, unitTarget: big },
+          ],
+        }),
+      ),
+    );
+    expect(JSON.stringify(message.errors)).toContain('out_of_range');
+  });
+
+  it('R-KPI-010: SMT Yes with a level that lacks allows_smt is 400', async () => {
+    const h = build();
+    const { message } = await errorsOf(
+      h.service.create(create({ levelValueId: 16, presentToSmt: true })),
+    );
+    expect(message.field).toBe('presentToSmt');
+  });
+
+  it('R-KPI-010 scenario Third SMT KPI: 2 already -> 409 with the message', async () => {
+    const h = build({ smtCount: 2 });
+    const { error, message } = await errorsOf(
+      h.service.create(create({ levelValueId: 15, presentToSmt: true })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.description).toBe(
+      'This indicator already has 2 KPIs for the SMT',
+    );
+  });
+
+  it('R-KPI-010: the SMT count is scoped to indicator, portfolio and year', async () => {
+    const h = build({ smtCount: 1 });
+    await h.service.create(
+      create({ year: 2027, levelValueId: 15, presentToSmt: true }),
+    );
+    const count = h.calls.find((c) => /COUNT\(\*\) AS n/.test(c.sql));
+    expect(count?.sql).toMatch(
+      /portfolio_id = \? AND year = \? AND indicator_element_id = \?/,
+    );
+    expect(count?.params).toEqual([2, 2027, 31, 0]);
+  });
+
+  it('R-KPI-010: SMT No or unset never counts the cap', async () => {
+    const h = build({ smtCount: 2 });
+    await expect(
+      h.service.create(create({ levelValueId: 15, presentToSmt: false })),
+    ).resolves.toBeDefined();
+    expect(h.calls.some((c) => /COUNT\(\*\) AS n/.test(c.sql))).toBe(false);
+  });
+
+  it('R-KPI-011: an unknown or inactive new carnet is 400; a duplicate per role is 400', async () => {
+    const unknown = build({ activeCarnets: ['A1'] });
+    const a = await errorsOf(
+      unknown.service.create(create({ owners: ['A1', 'ZZ'] })),
+    );
+    expect(a.message.field).toBe('owners');
+    const dup = build({ activeCarnets: ['A1'] });
+    const b = await errorsOf(
+      dup.service.create(create({ custodians: ['A1', 'A1'] })),
+    );
+    expect(b.message.field).toBe('custodians');
+  });
+
+  it('R-KPI-011: the same person may be owner and custodian; positions follow the order', async () => {
+    const h = build({ activeCarnets: ['A1', 'B2'] });
+    await h.service.create(
+      create({ owners: ['B2', 'A1'], custodians: ['A1'] }),
+    );
+    const people = h.inserts
+      .filter((i) => i.entity === InstitutionalKpiYearPerson)
+      .map((i) => i.values);
+    expect(people[0]).toMatchObject([
+      { role: 'OWNER', staff_carnet: 'B2', position: 1 },
+      { role: 'OWNER', staff_carnet: 'A1', position: 2 },
+    ]);
+    expect(people[1]).toMatchObject([
+      { role: 'CUSTODIAN', staff_carnet: 'A1', position: 1 },
+    ]);
+  });
+
+  it('R-KPI-012: a new unit missing from the year structure (or unknown) is 400; a duplicate is 400', async () => {
+    const gone = build();
+    const a = await errorsOf(
+      gone.service.create(
+        create({ units: [{ orgUnitId: 800 }, { orgUnitId: 900 }] }),
+      ),
+    );
+    expect((a.message.errors as unknown[]).length).toBe(2);
+    expect(gone.orgStructure.resolve).toHaveBeenCalledWith([800, 900], 2026);
+    const dup = build();
+    const b = await errorsOf(
+      dup.service.create(
+        create({ units: [{ orgUnitId: 1 }, { orgUnitId: 1 }] }),
+      ),
+    );
+    expect(b.message.field).toBe('units');
+  });
+});
+
+describe('KpiWriteService.update (K5)', () => {
+  it('R-KPI-015 AC.1: a stale version is 409 naming the other user and time, and nothing is written', async () => {
+    const h = build({ yearRow: yearRow() });
+    const { error, message } = await errorsOf(
+      h.service.update(70, update({ rowVersion: 2, statement: 'New' })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.description).toMatch(
+      /^This KPI was changed by Ana Gil at \d\d:\d\d\. Reload to see their changes\.$/,
+    );
+    expect(message.changedBy).toBe('Ana Gil');
+    expect(h.inserts).toEqual([]);
+    expect(h.updates).toEqual([]);
+  });
+
+  it('R-KPI-015: the version check runs before validation (a stale invalid body is 409, not 400)', async () => {
+    const h = build({ yearRow: yearRow() });
+    const { error } = await errorsOf(
+      h.service.update(70, update({ rowVersion: 1, unitValueId: 999 })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+  });
+
+  it('a missing KPI year is 404', async () => {
+    await expect(
+      build({ yearRow: null }).service.update(70, update()),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('R-KPI-014 AC.1: an update that changes nothing writes nothing and keeps the version', async () => {
+    const h = build({ yearRow: yearRow() });
+    const result = await h.service.update(
+      70,
+      update({
+        statement: 'Stored statement',
+        targetValue: 12,
+        baseline: '10',
+      }),
+    );
+    expect(result).toMatchObject({ changed: false, rowVersion: 3 });
+    expect(h.updates).toEqual([]);
+    expect(h.inserts).toEqual([]);
+    expect(h.deletes).toEqual([]);
+  });
+
+  it('R-KPI-014 AC.1: one log entry with only the changed fields; version +1 in the same UPDATE', async () => {
+    const h = build({ yearRow: yearRow() });
+    const result = await h.service.update(
+      70,
+      update({ statement: 'New', targetValue: 15 }),
+    );
+    expect(result).toMatchObject({ changed: true, rowVersion: 4 });
+    expect(h.logOf().action).toBe('update');
+    expect(h.logOf().changes).toEqual({
+      statement: { old: 'Stored statement', new: 'New' },
+      targetValue: { old: 12, new: 15 },
+    });
+    expect(h.updates).toHaveLength(1);
+    expect(h.updates[0].set).toMatchObject({
+      statement: 'New',
+      target_value: '15.0000',
+      updated_by: 77,
+    });
+    expect(typeof h.updates[0].set.row_version).toBe('function');
+    expect(
+      h.inserts.filter((i) => i.entity === InstitutionalKpiChangeLog),
+    ).toHaveLength(1);
+  });
+
+  it('R-KPI-014 AC.1: an indicator change is logged as a move (this year only)', async () => {
+    const h = build({ yearRow: yearRow() });
+    await h.service.update(70, update({ indicatorElementId: 32 }));
+    expect(h.logOf().action).toBe('move');
+    expect(h.logOf().changes.indicatorElementId).toEqual({ old: 31, new: 32 });
+  });
+
+  it('R-KPI-007: moving to an indicator of another portfolio is 400', async () => {
+    const h = build({
+      yearRow: yearRow(),
+      indicator: { portfolio_id: 8, is_indicator: 1 },
+    });
+    const { message } = await errorsOf(
+      h.service.update(70, update({ indicatorElementId: 32 })),
+    );
+    expect(message.field).toBe('indicatorElementId');
+  });
+
+  it('null clears an optional field and an omitted one is untouched', async () => {
+    const h = build({
+      yearRow: yearRow({ baseline: '10', data_source: 'src' }),
+    });
+    await h.service.update(70, update({ dataSource: null }));
+    expect(h.logOf().changes).toEqual({
+      dataSource: { old: 'src', new: null },
+    });
+  });
+
+  it('R-KPI-010 AC.2: a new SMT Yes is capped; excluding this row from the count', async () => {
+    const h = build({ yearRow: yearRow({ present_to_smt: 0 }), smtCount: 2 });
+    const { error } = await errorsOf(
+      h.service.update(70, update({ presentToSmt: true })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    const count = h.calls.find((c) => /COUNT\(\*\) AS n/.test(c.sql));
+    expect(count?.params).toEqual([2, 2026, 31, 70]);
+  });
+
+  it('R-KPI-010: an unrelated edit of a KPI already on the SMT is not blocked by the cap', async () => {
+    const h = build({ yearRow: yearRow({ present_to_smt: 1 }), smtCount: 2 });
+    await expect(
+      h.service.update(70, update({ comments: 'note' })),
+    ).resolves.toMatchObject({ changed: true });
+    expect(h.calls.some((c) => /COUNT\(\*\) AS n/.test(c.sql))).toBe(false);
+  });
+
+  it('R-KPI-010: moving an SMT KPI to an indicator that is full is 409', async () => {
+    const h = build({ yearRow: yearRow({ present_to_smt: 1 }), smtCount: 2 });
+    const { error } = await errorsOf(
+      h.service.update(70, update({ indicatorElementId: 32 })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+  });
+
+  it('design 5.1 step 4: changing the level of an SMT KPI to Tactical coerces SMT to No and records it', async () => {
+    const h = build({ yearRow: yearRow({ present_to_smt: 1 }) });
+    await h.service.update(70, update({ levelValueId: 16 }));
+    expect(h.logOf().changes).toMatchObject({
+      levelValueId: { old: 15, new: 16 },
+      presentToSmt: { old: true, new: false },
+      coercions: { old: null, new: ['presentToSmt'] },
+    });
+  });
+
+  it('design 5.1 step 4 (amended): a stored invalid SMT is coerced on any save and logged', async () => {
+    const h = build({
+      yearRow: yearRow({ present_to_smt: 1, level_value_id: 16 }),
+    });
+    await h.service.update(70, update({ comments: 'x' }));
+    expect(h.logOf().changes).toMatchObject({
+      comments: { old: null, new: 'x' },
+      presentToSmt: { old: true, new: false },
+      coercions: { old: null, new: ['presentToSmt'] },
+    });
+  });
+
+  it('R-KPI-009: removing units down to one switches BY_UNIT to ORGANIZATION keeping the sum', async () => {
+    const h = build({
+      yearRow: yearRow({ target_mode: 'BY_UNIT', target_value: '7.0000' }),
+      units: [
+        { org_unit_id: 1, unit_target: '4.0000' },
+        { org_unit_id: 2, unit_target: '3.0000' },
+      ],
+    });
+    await h.service.update(
+      70,
+      update({ units: [{ orgUnitId: 1, unitTarget: 4 }] }),
+    );
+    expect(h.logOf().changes).toMatchObject({
+      targetMode: { old: 'BY_UNIT', new: 'ORGANIZATION' },
+      targetValue: { old: 7, new: 4 },
+      coercions: { old: null, new: ['targetMode'] },
+    });
+    expect(h.updates[0].set).toMatchObject({
+      target_mode: 'ORGANIZATION',
+      target_value: '4.0000',
+    });
+    expect(h.deletes.some((d) => d.entity === InstitutionalKpiYearUnit)).toBe(
+      true,
+    );
+  });
+
+  it('R-KPI-011: a stored inactive person is kept; only new carnets are checked', async () => {
+    const h = build({
+      yearRow: yearRow(),
+      people: [{ role: 'OWNER', staff_carnet: 'OLD' }],
+      activeCarnets: ['NEW'],
+    });
+    await h.service.update(70, update({ owners: ['OLD', 'NEW'] }));
+    expect(h.logOf().changes.owners).toEqual({
+      old: ['OLD'],
+      new: ['OLD', 'NEW'],
+    });
+    const lookup = h.calls.find((c) => /FROM alliance_user_staff/.test(c.sql));
+    expect(lookup?.params).toEqual(['NEW']);
+  });
+
+  it('R-KPI-011: reordering owners is a change and replaces the rows', async () => {
+    const h = build({
+      yearRow: yearRow(),
+      people: [
+        { role: 'OWNER', staff_carnet: 'A' },
+        { role: 'OWNER', staff_carnet: 'B' },
+      ],
+    });
+    await h.service.update(70, update({ owners: ['B', 'A'] }));
+    expect(h.deletes.some((d) => d.entity === InstitutionalKpiYearPerson)).toBe(
+      true,
+    );
+    expect(h.logOf().changes.owners).toEqual({
+      old: ['A', 'B'],
+      new: ['B', 'A'],
+    });
+  });
+
+  it('R-KPI-012: a stored unit that left the structure is kept without a lookup; a new one is checked', async () => {
+    const h = build({
+      yearRow: yearRow(),
+      units: [{ org_unit_id: 800, unit_target: null }],
+    });
+    await h.service.update(
+      70,
+      update({ units: [{ orgUnitId: 800 }, { orgUnitId: 5 }] }),
+    );
+    expect(h.orgStructure.resolve).toHaveBeenCalledWith([5], 2026);
+    expect(h.logOf().changes.units).toEqual({ old: [800], new: [800, 5] });
+  });
+
+  it('R-KPI-012 AC.2: joint reporting off is 409 while the seam reports shared contributions; allowed at 0', async () => {
+    const blocked = build({ yearRow: yearRow({ joint_reporting: 1 }) });
+    blocked.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: async () => ({
+        70: { reports: 0, sharedContributions: 3 },
+      }),
+    });
+    const { error, message } = await errorsOf(
+      blocked.service.update(70, update({ jointReporting: false })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.description).toBe(
+      'This KPI has 3 shared contributions in 2026. Remove them in Report KPIs first.',
+    );
+    expect(blocked.updates).toEqual([]);
+
+    const free = build({ yearRow: yearRow({ joint_reporting: 1 }) });
+    await expect(
+      free.service.update(70, update({ jointReporting: false })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+
+  it('R-KPI-012: turning joint reporting ON never consults the seam', async () => {
+    const h = build({ yearRow: yearRow({ joint_reporting: 0 }) });
+    const spy = jest.spyOn(h.registry, 'countByKpiYearIds');
+    await h.service.update(70, update({ jointReporting: true }));
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('R-KPI-008: a stored deactivated unit of measure still saves other fields', async () => {
+    const h = build({
+      yearRow: yearRow({ unit_value_id: 22, target_value: '3.0000' }),
+    });
+    await expect(
+      h.service.update(70, update({ comments: 'ok' })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+});
