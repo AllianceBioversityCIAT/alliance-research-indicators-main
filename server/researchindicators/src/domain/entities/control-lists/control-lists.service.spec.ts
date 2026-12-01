@@ -7,6 +7,7 @@ import {
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Brackets, DataSource, FindOperator } from 'typeorm';
 import { ControlListsService } from './control-lists.service';
+import { ControlListMetadataService } from './control-list-metadata.service';
 import { ControlListCategoryRepository } from './repositories/control-list-category.repository';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -241,6 +242,14 @@ describe('ControlListsService', () => {
           useValue: mockPortfolioRepository,
         },
         { provide: DataSource, useValue: mockDataSource },
+        // R-KPI-002: no attributes declared in these suites, so no metadata rows.
+        {
+          provide: ControlListMetadataService,
+          useValue: {
+            resolveValueMetadata: jest.fn().mockResolvedValue([]),
+            writeValueMetadata: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 

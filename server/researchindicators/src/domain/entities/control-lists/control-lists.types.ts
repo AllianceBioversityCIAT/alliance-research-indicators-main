@@ -56,3 +56,26 @@ export interface ControlListValueResponse {
   appliesTo: number[];
   appliesToAll: boolean;
 }
+
+// R-KPI-001 / R-KPI-002. Client-facing shape of one declared attribute (CL1-CL4).
+export interface ControlListAttributeResponse {
+  id: number;
+  listId: number;
+  key: string;
+  name: string;
+  description: string | null;
+  dataType: 'BOOLEAN' | 'NUMBER' | 'TEXT' | 'CHOICE';
+  choices: string[] | null;
+  min: number | null;
+  max: number | null;
+  isRequired: boolean;
+  defaultValue: boolean | number | string | null;
+  isSystem: boolean;
+  displayOrder: number;
+}
+
+// Metadata of one value keyed by `attr_key`, typed by the attribute's data type.
+export type ControlListMetadata = Record<
+  string,
+  boolean | number | string | null
+>;

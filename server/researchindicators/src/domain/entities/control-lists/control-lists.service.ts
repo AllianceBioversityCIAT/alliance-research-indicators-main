@@ -34,6 +34,10 @@ import {
 import { LoggerUtil } from '../../shared/utils/logger.util';
 import { ControlListUsageRegistry } from './control-list-usage.registry';
 import { controlListNaturalCompare } from './control-list-natural-compare.util';
+import { ControlListMetadataService } from './control-list-metadata.service';
+import { CreateControlListAttributeDto } from './dto/create-control-list-attribute.dto';
+import { UpdateControlListAttributeDto } from './dto/update-control-list-attribute.dto';
+import { ControlListAttributeResponse } from './control-lists.types';
 
 // MySQL "Duplicate entry" errno. TypeORM's QueryFailedError copies every
 // driverError property (minus `name`) onto the thrown instance itself
@@ -73,6 +77,9 @@ export class ControlListsService {
     @InjectRepository(Portfolio)
     private readonly portfolioRepository: Repository<Portfolio>,
     private readonly dataSource: DataSource,
+    // R-KPI-001/002: attribute CRUD and value metadata. A singleton; the
+    // acting user is passed in from here (it has no CurrentUserUtil, P-32).
+    private readonly metadataService: ControlListMetadataService,
   ) {}
 
   // ---------------------------------------------------------------------
@@ -335,6 +342,48 @@ export class ControlListsService {
   }
 
   // ---------------------------------------------------------------------
+  // CL1-CL4 — attributes (R-KPI-001): thin delegation to the singleton
+  // metadata service, which holds the rules; the acting user is supplied here.
+  // ---------------------------------------------------------------------
+  async listAttributes(
+    listId: number,
+  ): Promise<ControlListAttributeResponse[]> {
+    return this.metadataService.listAttributes(listId);
+  }
+
+  async createAttribute(
+    listId: number,
+    dto: CreateControlListAttributeDto,
+  ): Promise<ControlListAttributeResponse> {
+    const created = await this.metadataService.createAttribute(
+      listId,
+      dto,
+      this.currentUser.user_id,
+    );
+    this.logWrite('created', 'control_list_attribute', created.id);
+    return created;
+  }
+
+  async updateAttribute(
+    id: number,
+    dto: UpdateControlListAttributeDto,
+  ): Promise<ControlListAttributeResponse> {
+    const updated = await this.metadataService.updateAttribute(
+      id,
+      dto,
+      this.currentUser.user_id,
+    );
+    this.logWrite('updated', 'control_list_attribute', id);
+    return updated;
+  }
+
+  async removeAttribute(id: number): Promise<{ id: number }> {
+    const removed = await this.metadataService.deleteAttribute(id);
+    this.logWrite('deleted', 'control_list_attribute', id);
+    return removed;
+  }
+
+  // ---------------------------------------------------------------------
   // A13 — GET /by-key/:listKey/values?activeOnly=&portfolioId=
   // ---------------------------------------------------------------------
   // Consumer read (design.md §8): no @Roles — any authenticated user.
@@ -423,6 +472,14 @@ export class ControlListsService {
     // both mean "all portfolios" and need no check.
     await this.assertPortfolioIdsValid(dto.portfolioIds);
 
+    // R-KPI-002: metadata is validated against the list's declared
+    // attributes BEFORE anything is written (400 naming the attribute).
+    const metadataRows = await this.metadataService.resolveValueMetadata(
+      list.id,
+      dto.metadata,
+      'create',
+    );
+
     // Rework attempt 2 (Reviewer risk-lens FAIL, Leader decision A10):
     // attempt 1 only proposed when `dto.code === undefined`, so `''`,
     // whitespace (the DTO's own `@Transform` already collapses
@@ -475,6 +532,13 @@ export class ControlListsService {
         if (dto.portfolioIds?.length) {
           await this.replaceLinks(manager, created.id, dto.portfolioIds);
         }
+        // R-KPI-002: the metadata commits with the value or not at all.
+        await this.metadataService.writeValueMetadata(
+          manager,
+          created.id,
+          metadataRows,
+          this.currentUser.user_id,
+        );
         return created;
       });
     } catch (error) {
@@ -504,6 +568,13 @@ export class ControlListsService {
     // R-CLG-009: omitted keeps the current set (nothing to check), `[]`
     // clears it, a list replaces it and must name active portfolios only.
     await this.assertPortfolioIdsValid(dto.portfolioIds);
+
+    // R-KPI-002: omitted attributes keep their stored value, `null` clears.
+    const metadataRows = await this.metadataService.resolveValueMetadata(
+      value.list_id,
+      dto.metadata,
+      'update',
+    );
 
     if (dto.code !== undefined && dto.code !== value.code) {
       await this.assertCodeAvailable(value.list_id, dto.code, id);
@@ -537,6 +608,12 @@ export class ControlListsService {
         if (dto.portfolioIds !== undefined) {
           await this.replaceLinks(manager, id, dto.portfolioIds);
         }
+        await this.metadataService.writeValueMetadata(
+          manager,
+          id,
+          metadataRows,
+          this.currentUser.user_id,
+        );
       });
     } catch (error) {
       this.rethrowAsValueConflictIfDuplicate(

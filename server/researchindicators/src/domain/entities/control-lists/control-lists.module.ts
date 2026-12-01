@@ -8,6 +8,7 @@ import { ControlListValueRepository } from './repositories/control-list-value.re
 import { ControlListValuePortfolioRepository } from './repositories/control-list-value-portfolio.repository';
 import { ControlListUsageRegistry } from './control-list-usage.registry';
 import { ControlListValueLookupService } from './control-list-value-lookup.service';
+import { ControlListMetadataService } from './control-list-metadata.service';
 import { Portfolio } from '../portfolios/entities/portfolio.entity';
 import { ControlListAttribute } from './entities/control-list-attribute.entity';
 import { ControlListValueAttribute } from './entities/control-list-value-attribute.entity';
@@ -42,11 +43,13 @@ import { ControlListValueAttribute } from './entities/control-list-value-attribu
     ControlListValuePortfolioRepository,
     ControlListUsageRegistry,
     ControlListValueLookupService,
+    ControlListMetadataService,
   ],
   exports: [
     ControlListsService,
     ControlListUsageRegistry,
     ControlListValueLookupService,
+    ControlListMetadataService,
   ],
 })
 export class ControlListsModule {}

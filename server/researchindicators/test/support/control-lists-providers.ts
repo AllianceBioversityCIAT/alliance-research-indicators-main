@@ -1,6 +1,10 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ControlListValuePortfolioRepository } from '../../src/domain/entities/control-lists/repositories/control-list-value-portfolio.repository';
+import { ControlListMetadataService } from '../../src/domain/entities/control-lists/control-list-metadata.service';
+import { ControlListAttribute } from '../../src/domain/entities/control-lists/entities/control-list-attribute.entity';
+import { ControlListRepository } from '../../src/domain/entities/control-lists/repositories/control-list.repository';
+import { ControlListValueRepository } from '../../src/domain/entities/control-lists/repositories/control-list-value.repository';
 import { Portfolio } from '../../src/domain/entities/portfolios/entities/portfolio.entity';
 
 /**
@@ -23,4 +27,20 @@ export const appliesToProviders = (dataSource: DataSource) => [
     useFactory: () => dataSource.getRepository(Portfolio),
   },
   { provide: DataSource, useValue: dataSource },
+  // R-KPI-001/002 (T-02): the singleton metadata service, on the suite's own
+  // connection (it needs the attribute repository token the module supplies).
+  {
+    provide: getRepositoryToken(ControlListAttribute),
+    useFactory: () => dataSource.getRepository(ControlListAttribute),
+  },
+  {
+    provide: ControlListMetadataService,
+    useFactory: () =>
+      new ControlListMetadataService(
+        dataSource.getRepository(ControlListAttribute),
+        new ControlListRepository(dataSource),
+        new ControlListValueRepository(dataSource),
+        dataSource,
+      ),
+  },
 ];

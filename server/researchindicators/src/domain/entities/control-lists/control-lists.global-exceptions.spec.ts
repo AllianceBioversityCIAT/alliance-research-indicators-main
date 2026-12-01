@@ -3,6 +3,7 @@ import { HttpStatus, ValidationPipe } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ControlListsService } from './control-lists.service';
+import { ControlListMetadataService } from './control-list-metadata.service';
 import { ControlListCategoryRepository } from './repositories/control-list-category.repository';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -201,6 +202,14 @@ describe('Control Lists — real GlobalExceptions contract (T-01/T-02)', () => {
           useValue: mockPortfolioRepository,
         },
         { provide: DataSource, useValue: mockDataSource },
+        // R-KPI-002: no attributes declared in these suites, so no metadata rows.
+        {
+          provide: ControlListMetadataService,
+          useValue: {
+            resolveValueMetadata: jest.fn().mockResolvedValue([]),
+            writeValueMetadata: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 

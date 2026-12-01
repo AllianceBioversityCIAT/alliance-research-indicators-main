@@ -79,7 +79,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`
 
 ### T-02 — Metadata service, attribute CRUD, value writes with metadata
-- **Status:** todo · **Size:** L · **Depends:** T-01
+- **Status:** done · **Size:** L · **Depends:** T-01
 - **Requirements:** R-KPI-001 (all Details; scenario *Declare an attribute* incl. AND IT MUST reject a duplicate key `409`; scenario *System attribute protected* incl. BUT must NOT change any stored value; system min/max locked; AC.1, AC.2, AC.3), R-KPI-002 (server: validation per type, NUMBER bounds, CHOICE, required, undeclared key → `400`; atomic save; omitted keeps / `null` clears; scenario *Invalid metadata* BUT must NOT create the value; AC.1)
 - **Design:** §2.1 (`control-list-metadata.service.ts`, DTOs), §3.2 (coercion), §4 CL1–CL5, §5.7; D-KPI-2; P-7, P-32
 - **Scope:**
