@@ -2,7 +2,7 @@
 
 - **Target:** `design.md` + `requirements.md` at commit `07ce1831d` (contract: `proposal.md`, `source/`, `../family.md` §4)
 - **Mode:** blind dual review, read-only judges. Judge A: Sonnet · Judge B: Fable (author: Opus — author ≠ auditor)
-- **Round:** 2 — round 1 fixed (`bfc93b654`, owner Q-JD-1/Q-JD-2); scoped re-judgment 1 found JD-20…JD-28; round 2 fixes applied, final scoped re-judgment pending
+- **Round:** 2 — closed. Round 1 fixed (`bfc93b654`); round 2 fixed (`ab017a102`); final scoped re-judgment: **no SEVERE finding from either judge**
 
 ## Merged ledger (round 1)
 
@@ -54,3 +54,17 @@ Judge A: 19/19 resolved. Judge B: 17 resolved, JD-4 and JD-16 partial. Fix-cause
 | JD-26 | JA2-3, JA2-4, JB2-8 | SUGGESTION | Proposal Q-4 stale; wrong cross-reference; leftovers; system min/max not locked | Fixed; system min/max locked |
 | JD-27 | JB2-6, JB2-9 | SUGGESTION | Seed citation lines; org-unit physical delete conditional | Fixed; P-28 and C-13 qualified |
 | JD-28 | JA2-5 | info | Stale K0 count under concurrency | Not needed |
+
+## Final scoped re-judgment (delta `bfc93b654..ab017a102`)
+
+Judge A: JD-20…JD-27 resolved. Judge B: resolved except JD-22 partial (JB3-1). No SEVERE finding. Remaining WARNING/SUGGESTION rows are `info` and were applied as cleanups after approval:
+
+| ID | Sources | Note | Applied |
+| --- | --- | --- | --- |
+| JD-29 | JA3-1 + JB3-1 | Rule for values lacking required metadata | R-KPI-008: `value_type`, `allows_smt` required; not offered; `400` |
+| JD-30 | JB3-2 | Year History missing from header inventories | R-KPI-018, design §6.2 |
+| JD-31 | JB3-3 | No AC/test for year History and no-op version | R-KPI-014 AC.1–2; design §10 |
+| JD-32 | JA3-2 + JB3-4 | Change-log index for K8; deadline rows | `idx_ikpicl_portfolio_year_kpi`; deadline rows labelled |
+| JD-33 | JB3-5, JB3-6 | Unqualified leftovers; system min/max lock not mirrored | Qualified; CL3 and §6.6 updated |
+
+JUDGMENT: APPROVED ✅

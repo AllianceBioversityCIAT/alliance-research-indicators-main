@@ -102,7 +102,7 @@ Route registration in `domain/routes/main.routes.ts` and module in the entities 
 | `institutional_kpi_years` | `id` bigint PK · `kpi_id` FK · `portfolio_id` (must equal the KPI's; checked by the write service) · `year` smallint · `indicator_element_id` FK `framework_elements` · `objective_id` FK `institutional_objectives` NULL · `statement` varchar(500) · `calculation_method` text NULL · `unit_value_id`, `direction_value_id`, `frequency_value_id`, `level_value_id` FK `control_list_values` NULL · `baseline` varchar(100) NULL · `target_value` decimal(18,4) NULL · `previous_target` decimal(18,4) NULL · `target_mode` enum(`ORGANIZATION`,`BY_UNIT`) default `ORGANIZATION` · `present_to_smt` tinyint NULL · `joint_reporting` tinyint default 0 · `data_source`, `evidence` varchar(500) NULL · `comments` text NULL · `readiness`, `legacy_owner_text` varchar(500) NULL · `row_version` int default 1 | `uq_ikpiy_kpi_year` (`kpi_id`,`year`); `idx_ikpiy_portfolio_year`; `idx_ikpiy_indicator_year` |
 | `institutional_kpi_year_people` | `id` · `kpi_year_id` FK CASCADE · `role` enum(`OWNER`,`CUSTODIAN`) · `staff_carnet` (helper collation, FK `alliance_user_staff.carnet` RESTRICT) · `position` int | `uq_ikpip_year_role_carnet` |
 | `institutional_kpi_year_units` | `id` · `kpi_year_id` FK CASCADE · `org_unit_id` FK `org_units` RESTRICT · `unit_target` decimal(18,4) NULL · `position` int | `uq_ikpiu_year_unit` |
-| `institutional_kpi_change_log` | `id` · `kpi_id` bigint NULL (no FK) · `portfolio_id` · `year` · `action` enum(`seed`,`create`,`update`,`move`,`delete`,`carry_forward`,`deadline`) · `changes` json `Record<field,{old,new}>` (a `delete` holds every field as `{old: <value>, new: null}` — the snapshot) | `idx_ikpicl_kpi_year`; append-only (mirrors `org_unit_change_log`, P-15) |
+| `institutional_kpi_change_log` | `id` · `kpi_id` bigint NULL (no FK) · `portfolio_id` · `year` · `action` enum(`seed`,`create`,`update`,`move`,`delete`,`carry_forward`,`deadline`) · `changes` json `Record<field,{old,new}>` (a `delete` holds every field as `{old: <value>, new: null}` — the snapshot) | `idx_ikpicl_portfolio_year_kpi` (`portfolio_id`,`year`,`kpi_id`) for K8; append-only; `deadline` rows have `kpi_id NULL` and show *Reporting deadline* in the KPI column (mirrors `org_unit_change_log`, P-15) |
 | `institutional_kpi_year_settings` | `id` · `portfolio_id` · `year` · `reporting_deadline` varchar(200) NULL | `uq_ikpis_portfolio_year` |
 
 - All FKs `ON DELETE RESTRICT` except the two child collections of a KPI year (`CASCADE`, used by the physical delete of R-KPI-013). `RESTRICT` is safe because a KPI year is never kept after deletion (Q-JD-1): every row the FKs see is live and is counted by the providers (§5.5), so another module's delete is blocked by the provider's `409` **before** MySQL `1451` could fire (P-28).
@@ -116,7 +116,7 @@ As proposal §5.3.1: `control_list_attributes` (`list_id` FK, `attr_key` varchar
 
 ### 3.3 Invariants (service-enforced, one transaction per write)
 
-1. At most one `institutional_kpi_years` row per (`kpi_id`, `year`) (`uq_ikpiy_kpi_year`); a deleted year has no row, so carry forward can recreate it.
+1. At most one `institutional_kpi_years` row per (`kpi_id`, `year`) (`uq_ikpiy_kpi_year`); a deleted year has no row, so a carry forward into that year while it has no KPI years can recreate it (R-KPI-013 AC.1).
 2. `number` = max(`number`) of the portfolio's `institutional_kpis` + 1, computed after `SELECT … FOR UPDATE` on the **`portfolios` row** (child 3's lock pattern, `strategy-framework.service.ts:1176-1186`, P-13); identity rows are never deleted, so a number is never reused.
 3. In `BY_UNIT` mode `target_value` = Σ `unit_target` (server-computed; a client-sent `targetValue` is ignored in that mode).
 4. `target_mode = BY_UNIT` ⇒ unit has `allows_unit_targets = true` and ≥ 2 units.
@@ -160,7 +160,7 @@ Control Lists (`control-lists.controller.ts`; roles `SYSTEM_ADMIN, TECHNICAL_SUP
 | --- | --- | --- |
 | CL1 | `GET /lists/:id/attributes` | new |
 | CL2 | `POST /lists/:id/attributes` | new (`is_system` not accepted) |
-| CL3 | `PATCH /attributes/:id` | new (key/type immutable; system rules) |
+| CL3 | `PATCH /attributes/:id` | new (key/type immutable; on system attributes also min/max locked — R-KPI-001) |
 | CL4 | `DELETE /attributes/:id` | new (`409` on system) |
 | CL5 | `POST /lists/:id/values`, `PATCH /values/:id` | accept optional `metadata: Record<string, boolean\|number\|string\|null>` |
 | CL6 | `GET /by-key/:listKey/values`, `GET /lists/:id/values` | each value gains `metadata` (additive, P-5) |
@@ -207,7 +207,7 @@ None outside the DB: no OpenSearch, Socket.IO, RabbitMQ. `LoggerUtil` lines on c
 Route `administration/ods-admin/kpi-setup` with `canMatch: [odsAdminGuard]` (System Admin or ODS Admin, P-16). Sidebar ODS Admin group: third child *KPI setup*, `pi-sliders-h`, link equal to the route path (KZ-017).
 
 ### 6.2 Page layout (mockup `kpi-setup-list.png`)
-Header (eyebrow, title, subtitle; right: Carry forward · Add KPI · Export .xlsx). Deadline row. Cards row (3 cards, top accent per card). List card: count line, find field + selects (Portfolio · Year right-aligned on the find row, child-3 B-10), filters row, table. Editor replaces the list card, keeping header, selectors and deadline visible (mockup `kpi-setup-editor.png` shows the year bar above the editor).
+Header (eyebrow, title, subtitle; right: History · Carry forward · Add KPI · Export .xlsx). Deadline row. Cards row (3 cards, top accent per card). List card: count line, find field + selects (Portfolio · Year right-aligned on the find row, child-3 B-10), filters row, table. Editor replaces the list card, keeping header, selectors and deadline visible (mockup `kpi-setup-editor.png` shows the year bar above the editor).
 
 ### 6.3 Table (R-KPI-018, F-7) — D-KPI-9
 `p-table` with paginator 10/25/50/100, `resizableColumns`, sortable headers with `aria-sort`, default natural sort indicator code → KPI number. Row left bar via a state class (`smt` / `complete` / `missing`) using tokens; the Data column text is the accessible cue. Export through `exportRowsToXlsx` with the filtered, sorted rows.
@@ -215,7 +215,7 @@ Header (eyebrow, title, subtitle; right: Carry forward · Add KPI · Export .xls
 ### 6.4 Editor (R-KPI-019)
 Reactive form; sections as in the mockup; segmented buttons via `ods-pressed.directive` (`aria-pressed`); options from `GET_ControlListValuesByKey(key, true, portfolioId)` merged with the stored value when deactivated (shown *"(inactive)"*). Live rules from `kpi-rules.ts`: SMT *Yes* disabled + hint, target mode availability, unit target rows, sum. Save → K4/K5 → toast *"KPI-017 saved"*, stay. `409` version → alert with the server message and a **Reload** action.
 
-Live client mirror (JD-23): changing the level to one without `allows_smt` resets the form's SMT to *No* (unset stays unset); changing the unit of measure or the units so that *By unit* is no longer allowed switches the form to *Organization* keeping the sum — so the editor never sends a value the server would reject. The page header carries a **History** button (year History, K8 without `kpiId`).
+Live client mirror (JD-23): changing the level to one without `allows_smt` resets the form's SMT to *No* (unset stays unset); changing the unit of measure or the units so that *By unit* is no longer allowed switches the form to *Organization* keeping the sum — so the editor never sends a value the server would reject.
 
 Owner and custodian use two `app-staff-picker` instances with distinct `inputId`s (`kpiOwnerPicker`, `kpiCustodianPicker`); the hint ids derive from them (D-KPI-12).
 
@@ -223,7 +223,7 @@ Owner and custodian use two `app-staff-picker` instances with distinct `inputId`
 Chips + type-ahead over K10 rows (name, acronym, code); **Browse** opens a `p-dialog` (modal, focus trap, Esc) with a `p-tree` of the year view (Expand all, Collapse all, Clear selection, Done); selection is independent per node (`selectionMode="multiple"`, no propagation). Stored units missing from the year → struck chip with *"Not in the <Y> structure"*.
 
 ### 6.6 Control Lists screen
-Value modal: one control per attribute after the existing fields, in attribute order. List row action **Metadata fields** → modal with a small attributes table (key, name, type, required, system lock) and add/edit/delete (system rows: delete hidden, key/type read-only). Values table: **Metadata** column (text, ellipsis + tooltip).
+Value modal: one control per attribute after the existing fields, in attribute order. List row action **Metadata fields** → modal with a small attributes table (key, name, type, required, system lock) and add/edit/delete (system rows: delete hidden; key, type, min and max read-only). Values table: **Metadata** column (text, ellipsis + tooltip).
 
 ### 6.7 Tokens
 Existing utilities and `var(--ac-*)`; no hex literals. Card accents reuse existing status tokens (primary, green, amber) — confirmed at the T-17-style HITL; no new token unless the HITL asks for one (D-KPI-10).
@@ -238,7 +238,7 @@ None external. Internal: three registries (§5.5), two exported read services (P
 `LoggerUtil.log` on carry forward (`copied`, `withoutObjective`) and seed (counts); `warn` on version conflicts. No new log tables beyond the change log.
 
 ## 10. Testing strategy
-- **Server unit:** `kpi-rules.service.spec.ts` table-driven per rule with renamed labels/codes (K-005 discriminators); `control-list-metadata.service.spec.ts` (types, coercion, system rules, back-fill); write/read services with mocked repositories **plus** integration-style tests against the local DB for: concurrent create, two concurrent SMT saves on one indicator (cap holds), carry forward with injected failure, SMT cap SQL, year isolation (KZ-001: properties of generated SQL asserted against the DB, not the call sequence).
+- **Server unit:** `kpi-rules.service.spec.ts` table-driven per rule with renamed labels/codes (K-005 discriminators); `control-list-metadata.service.spec.ts` (types, coercion, system rules, back-fill); write/read services with mocked repositories **plus** integration-style tests against the local DB for: concurrent create, two concurrent SMT saves on one indicator (cap holds), year History with a deleted KPI (K8), no-op update keeps the version, carry forward with injected failure, SMT cap SQL, year isolation (KZ-001: properties of generated SQL asserted against the DB, not the call sequence).
 - **Controller:** roles per handler (ODS Admin, System Admin, Center Admin, Technical Support, Contributor) and machine-token rejection.
 - **Control Lists regression:** existing suites + `org.level` response contract (only additive `metadata: {}`).
 - **Client:** `kpi-rules.spec.ts` on the shared fixture; editor component tests driving real control changes (KZ-015 transition, not end state); table filter/sort/export; sidebar and guard; control-lists value modal with attributes.

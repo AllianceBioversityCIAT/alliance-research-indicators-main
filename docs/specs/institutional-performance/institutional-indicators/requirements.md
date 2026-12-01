@@ -255,6 +255,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - Target and unit targets are validated against the unit value's metadata, read at save time: `boolean` → Yes or No; other types → a number within `[min, max]` (each bound only when set) with at most `decimals` decimals (integer types: 0). Violations → `400` naming the field and the rule.
 - Each control-list field (`kpi.unit_of_measure`, `kpi.direction`, `kpi.measurement_frequency`, `kpi.level`) must hold a value of its own list (membership check, R-CLG-004) → `400` otherwise. A **deactivated** value stays valid on KPI years that already store it but is not offered for new selections (src R-LIST-5).
 - No rule reads a label or a code (src R-LIST-4).
+- *(Rev 3)* The system attributes `value_type` (unit of measure) and `allows_smt` (level) are **required**. A value whose required metadata is missing is **not offered** in the editor and is rejected on save (`400` naming the attribute); an Admin fills it in the Control Lists value form (R-KPI-002).
 - *Maintain within range*: `is_range` is stored; min/max capture is out of scope (proposal §6).
 
 #### Scenario: Percentage above 100
@@ -349,7 +350,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - Delete removes **only the selected year's** KPI year, after an in-page confirmation showing the Id and statement. Other years are unchanged. The Id is never reused (R-KPI-005).
-- The row is removed **physically** with its people and units, and a **full snapshot** of the removed row (every field, people, units, unit targets) is written to the change log first, so *History* still shows it (Q-JD-1, 2026-12-01: a kept row would point at framework elements, list values and org units that their modules delete physically, C-13). This replaces the source spec's soft delete (src R-DEL-4) and proposal §5.1.
+- The row is removed **physically** with its people and units, and a **full snapshot** of the removed row (every field, people, units, unit targets) is written to the change log first, so *History* still shows it (Q-JD-1, 2026-12-01: a kept row would point at framework elements, list values and org units that their modules may delete physically, C-13). This replaces the source spec's soft delete (src R-DEL-4) and proposal §5.1.
 - Delete is disabled (UI) and refused (`409`, *"Reports exist. Delete is not possible for this year."*) when the report-count seam reports drafts or submitted reports for the KPI year.
 - Past years remain editable and deletable (Q-7); every change is audited (R-KPI-014).
 
@@ -375,7 +376,8 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - Audit rows are never edited or deleted by the application.
 
 **Acceptance criteria**
-- [ ] AC.1 — Each changed field appears once with old/new in the write's entry; an update that changes nothing writes no entry; delete (with snapshot) and carry forward write their actions.
+- [ ] AC.1 — Each changed field appears once with old/new in the write's entry; an update that changes nothing writes no entry and keeps the row version; delete (with snapshot) and carry forward write their actions.
+- [ ] AC.2 — The year History lists every KPI's entries of the portfolio-year, including a KPI deleted in that year with its snapshot; filtering by KPI Id narrows it; deadline changes appear without a KPI.
 
 ### R-KPI-015 — Concurrency (src E-7)
 
@@ -431,7 +433,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As an** authorized user **I want** to see, filter and open the KPIs of a year.
 
 **Details**
-- Header: eyebrow *ADMIN · ODS*, title *Alliance KPI setup · Institutional Objectives <Y>*, subtitle, and on the right **Carry forward to <Y+1>**, **+ Add KPI**, **Export .xlsx**.
+- Header: eyebrow *ADMIN · ODS*, title *Alliance KPI setup · Institutional Objectives <Y>*, subtitle, and on the right **History** (year History, R-KPI-014), **Carry forward to <Y+1>**, **+ Add KPI**, **Export .xlsx**.
 - Inside the list card, on the find row (as child 3, B-10): **Portfolio** selector (child 3's, default: portfolio whose dates contain today) and **Year** selector (every year of the portfolio, labelled *"<Y> · <n> KPIs"* from a per-year count, default current year when in range, else the first). Reporting deadline field (R-KPI-017) above the cards.
 - Three summary cards for the selected year: **KPIs defined** (*"<n> · across <i> indicators · <j> indicators without KPIs"*), **KPIs to present to the SMT** (*"<n> · Strategic only, max. 2 per indicator · <k> indicators with KPIs but none selected"*), **Required data missing** (*"<n> · empty required fields in <m> KPIs"*).
 - Filters, combined with AND: search (Id, statement, owner and unit names), performance area, indicator, level, department/unit, objective, SMT (any/Yes/No), Data (any/Complete/Missing fields); **Clear filters**. Filters persist while moving between list and editor in the session.
