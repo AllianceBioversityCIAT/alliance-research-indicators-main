@@ -2,7 +2,7 @@
 
 - **Target:** `design.md` + `requirements.md` at commit `07ce1831d` (contract: `proposal.md`, `source/`, `../family.md` §4)
 - **Mode:** blind dual review, read-only judges. Judge A: Sonnet · Judge B: Fable (author: Opus — author ≠ auditor)
-- **Round:** 1 — findings merged; correction pending the owner's answer
+- **Round:** 2 — round 1 fixed (`bfc93b654`, owner Q-JD-1/Q-JD-2); scoped re-judgment 1 found JD-20…JD-28; round 2 fixes applied, final scoped re-judgment pending
 
 ## Merged ledger (round 1)
 
@@ -38,3 +38,19 @@
 
 - **Q-JD-1 (JD-2, JD-4):** delete a KPI year **physically**, keeping a full snapshot in the change log (Id never reused; history readable in *History*), instead of a soft delete. Removes the dangling FKs and the deleted-row collision. Amends R-KPI-013 and proposal §5.1 ("soft-deletes only this row").
 - **Q-JD-2 (JD-1):** use the existing keys `kpi.measurement_frequency` and prefix `KLV`, category *Key Performance Indicators (KPIs)*; leave `kpi.type` untouched (no rule in this spec).
+
+## Scoped re-judgment 1 (delta `07ce1831d..bfc93b654`)
+
+Judge A: 19/19 resolved. Judge B: 17 resolved, JD-4 and JD-16 partial. Fix-caused findings:
+
+| ID | Sources | Severity | Finding | Round-2 fix |
+| --- | --- | --- | --- | --- |
+| JD-20 | JA2-1 + JB2-1 | **SEVERE — confirmed** | History of a physically deleted year unreachable (K8 keyed by `kpiYearId`, link only in the editor) | K8 keyed by portfolio + year + optional KPI; year History button on the page; R-KPI-013 scenario and R-KPI-014 amended |
+| JD-21 | JB2-2 | WARNING | "A later carry forward copies the KPI again" contradicts the `409` when Y+1 has KPIs | AC reworded: only into an empty year; accepted limit |
+| JD-22 | JB2-3 | WARNING | Pre-check omits lists 1–4 / values 1–17; extra admin values get no metadata | Pre-check extended; extra values filled by an Admin, not offered until then |
+| JD-23 | JB2-4 | WARNING | "Sets" undefined; client reset on level change missing | "Set" = create or value different from stored; client mirror resets SMT/mode |
+| JD-24 | JB2-5 | WARNING | No-op update behaviour missing in design | No write, no log row, same version |
+| JD-25 | JA2-2 + JB2-7 | SUGGESTION | §15 stale P-25 | Fixed |
+| JD-26 | JA2-3, JA2-4, JB2-8 | SUGGESTION | Proposal Q-4 stale; wrong cross-reference; leftovers; system min/max not locked | Fixed; system min/max locked |
+| JD-27 | JB2-6, JB2-9 | SUGGESTION | Seed citation lines; org-unit physical delete conditional | Fixed; P-28 and C-13 qualified |
+| JD-28 | JA2-5 | info | Stale K0 count under concurrency | Not needed |

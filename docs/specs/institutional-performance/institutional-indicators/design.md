@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server + client
 - **Spec id:** 2026-12-institutional-indicators
-- **Status:** draft — Phase 2 gate · **r2 (2026-12-01)**: Judgment Day round 1 fixes JD-1…JD-19 applied ([`judgment.md`](judgment.md)), awaiting scoped re-judgment
+- **Status:** draft — Phase 2 gate · **r3 (2026-12-01)**: Judgment Day round 2 fixes JD-20…JD-27 applied, awaiting final scoped re-judgment · r2: round 1 fixes JD-1…JD-19 ([`judgment.md`](judgment.md))
 - **Owner:** Hector F. Tobón (requester) · Manuel Almánzar (IBD)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (approved 2026-12-01)
 - **Linked detailed design:** [`docs/trd/trd.md`](../../../trd/trd.md) — server module layout, persistence, client architecture
@@ -122,16 +122,16 @@ As proposal §5.3.1: `control_list_attributes` (`list_id` FK, `attr_key` varchar
 4. `target_mode = BY_UNIT` ⇒ unit has `allows_unit_targets = true` and ≥ 2 units.
 5. `present_to_smt = 1` ⇒ level has `allows_smt = true`; ≤ 2 `present_to_smt = 1` rows per (`portfolio_id`, `year`, `indicator_element_id`). **Every write that can change SMT, level or indicator (K4, K5) and K7 lock the `portfolios` row first**, so the count and the write are serialised per portfolio (JD-5).
 6. `objective_id` ⇒ IOB with the row's `portfolio_id` and `year`; `indicator_element_id` ⇒ indicator-level element of `portfolio_id`.
-7. `row_version` increments on every update; update/delete with a different version → `409`.
+7. `row_version` increments on every update **that changes at least one field**; a no-op update writes no change-log row and keeps the version (JD-24); update/delete with a different version → `409`.
 
 ### 3.4 Seeds
 
-Both seed migrations run their inserts on a **dedicated query runner with its own transaction**, as child 3 (`1795000000003-seedStrategyFramework.ts:12-16,48-53`, P-30), because the shared runner is not transactional once DDL ran in the same batch (JD-13). Seed functions live in `src/db/seeds/` (exported functions under `migrations/` are loaded as migrations), and raw SQL avoids `?` and `:word` outside quoted literals (`namedPlaceholders`) — both warnings from `control-lists.seed.ts:8-16,31-34`.
+Both seed migrations run their inserts on a **dedicated query runner with its own transaction**, as child 3 (`1795000000003-seedStrategyFramework.ts:12-16,48-53`, P-30), because the shared runner is not transactional once DDL ran in the same batch (JD-13). Seed functions live in `src/db/seeds/` (exported functions under `migrations/` are loaded as migrations), and raw SQL avoids `?` and `:word` outside quoted literals (`namedPlaceholders`) — both warnings from `control-lists.seed.ts:8-16,25-29`.
 
 - **`seedKpiListAttributes`** — onto the **existing** lists (P-27): resolves lists 1–4 by `list_key` and asserts their ids and the 17 value ids (1–17) match; inserts the **9** system attributes and **48** value-attribute rows (`INSERT … SELECT … WHERE NOT EXISTS`); creates no list or value. A missing list or a value id that does not belong to its list fails the migration naming it.
 - **`seedInstitutionalKpis`** — reads `institutional-kpis.data.ts` (committed, typed): resolves indicator by code within Portfolio 2's framework, IOB by code and year 2026, control-list values by **list key + fixed value id 1–17** (never by label or code, R-KPI-008), org units by permanent id (org seed ids are fixed, 1–117); inserts KPIs, KPI years, units, unit targets, the 2026 deadline, and one `seed` change-log row per KPI. Idempotent by `uq_ikpi_portfolio_code`. Fails (rolled back) on any unresolved reference, naming the KPI.
 - **Generator** — a throw-away script (not committed, as child 3) reads the workbook and writes the data file; the seed task records file date, sha256, row count and the ODS decisions on src §12 (KZ-008: what was executed per mapping row).
-- **Dev pre-check** (JD-16) — before the merge that carries `…0003`, a read-only query on Dev confirms every indicator code, IOB code and unit id of the data file resolves; the result goes in the seed task's record. A failing seed would block every Dev deploy (root `CLAUDE.md` §4.3, 2026-08-27).
+- **Dev pre-check** (JD-16, JD-22) — before the merge that carries `…0002`/`…0003`, a read-only query on Dev confirms lists 1–4 and values 1–17 exist in their lists (they are deletable on Dev until the KPI provider is registered), lists any **extra** admin-added values of lists 1–4 (they get no seeded metadata; an Admin fills it in the value form before they are offered — a value without required metadata is not offered and fails validation), and confirms every indicator code, IOB code and unit id of the data file resolves; the result goes in the seed task's record. A failing seed would block every Dev deploy (root `CLAUDE.md` §4.3, 2026-08-27).
 
 ## 4. API surface
 
@@ -147,12 +147,12 @@ Base `/api/institutional-kpis` (unversioned — root `CLAUDE.md` §4.1). Roles: 
 | K5 | `PATCH /:kpiYearId` | W | `UpdateKpiDto` (`rowVersion` + fields; omitted = unchanged; `people`/`units` replace the set when present) | `KpiYearDetail` | 400 · 404 · 409 version / SMT / joint-reporting seam |
 | K6 | `DELETE /:kpiYearId?rowVersion=` | W | — | `{ id }` — physical delete after the snapshot entry (R-KPI-013) | 404 · 409 version / reports exist |
 | K7 | `POST /carry-forward` | W | `{ portfolioId, fromYear }` | `{ copied, withoutObjective }` | 400 last year / empty source · 409 no IOBs in Y+1 / Y+1 has KPIs |
-| K8 | `GET /:kpiYearId/history` | R | — | `KpiChangeEntry[]` newest first | 404 |
+| K8 | `GET /history?portfolioId&year[&kpiId]` | R | — | `KpiChangeEntry[]` newest first (KPI code, action, user, time, changes) — keyed by portfolio, year and optional KPI, so **deleted KPIs stay reachable** (JD-20) | 400 · 404 portfolio |
 | K9 | `PUT /deadline` | W | `{ portfolioId, year, text }` | `{ text }` | 400 |
 | K10 | `GET /units?year` | R | — | org year view rows (id, code, name, acronym, level, parentId) — a **projection** of `OrgStructureReadService.getYearView`, whose rows nest name/acronym/level/parent under `version` (P-9) | 400 |
 | K11 | `GET /read?portfolioId&year` | A | — | `KpiYearDetail[]` (consumer read, R-KPI-021) | 400 · 404 |
 
-**Route order:** the literal routes (`context`, `next-code`, `units`, `read`, `carry-forward`, `deadline`) are declared **before** `/:kpiYearId`, and a controller test asserts each literal path does not reach the `:kpiYearId` handler (JD-9; same rule as `organizational-structure.controller.ts:213`).
+**Route order:** the literal routes (`context`, `next-code`, `units`, `read`, `history`, `carry-forward`, `deadline`) are declared **before** `/:kpiYearId`, and a controller test asserts each literal path does not reach the `:kpiYearId` handler (JD-9; same rule as `organizational-structure.controller.ts:213`).
 
 Control Lists (`control-lists.controller.ts`; roles `SYSTEM_ADMIN, TECHNICAL_SUPPORT` as every admin route there, P-7):
 
@@ -174,8 +174,8 @@ Staff search: child 3's `GET /api/strategy-framework/staff` (ODS roles already, 
 1. DTO validation (shape only).
 2. Load snapshot in the transaction: existing row (K5, `FOR UPDATE`), indicator element, IOB, control-list values with metadata (`ControlListMetadataService`), people (active check on **new** carnets only), units (year view membership on **new** units only), SMT count of the indicator-year excluding this row, report counts from the seam.
 3. `KpiRulesService.validate(snapshot, input)` → list of field errors → `400` with every error; SMT cap / seam blocks → `409`.
-4. **Reject vs coerce (JD-15):** a request that *sets* SMT *Yes* without `allows_smt`, or *sets* `BY_UNIT` outside invariant 4 → `400`. When the request changes another field (level, unit of measure, units) and that invalidates a **stored** value, coerce it: stored SMT *Yes* → *No* (an unset SMT stays `NULL`); stored `BY_UNIT` → `ORGANIZATION` keeping the sum. Then compute `target_value` in `BY_UNIT`.
-5. Persist; diff old/new per field → one change-log row (`create`/`update`/`move` when the indicator changed).
+4. **Reject vs coerce (JD-15, JD-23):** a field is *set* when the request creates the KPI year or sends a value **different from the stored one**. A request that *sets* SMT *Yes* without `allows_smt`, or *sets* `BY_UNIT` outside invariant 4 → `400`. When the request changes another field (level, unit of measure, units) and that invalidates a **stored** value, coerce it: stored SMT *Yes* → *No* (an unset SMT stays `NULL`); stored `BY_UNIT` → `ORGANIZATION` keeping the sum. Then compute `target_value` in `BY_UNIT`.
+5. Diff old/new per field; **no changed field → return the detail unchanged** (no write, no log row, same version). Otherwise persist and write one change-log row (`create`/`update`/`move` when the indicator changed).
 6. Return K2's detail.
 
 ### 5.2 Completeness (R-KPI-006)
@@ -214,6 +214,8 @@ Header (eyebrow, title, subtitle; right: Carry forward · Add KPI · Export .xls
 
 ### 6.4 Editor (R-KPI-019)
 Reactive form; sections as in the mockup; segmented buttons via `ods-pressed.directive` (`aria-pressed`); options from `GET_ControlListValuesByKey(key, true, portfolioId)` merged with the stored value when deactivated (shown *"(inactive)"*). Live rules from `kpi-rules.ts`: SMT *Yes* disabled + hint, target mode availability, unit target rows, sum. Save → K4/K5 → toast *"KPI-017 saved"*, stay. `409` version → alert with the server message and a **Reload** action.
+
+Live client mirror (JD-23): changing the level to one without `allows_smt` resets the form's SMT to *No* (unset stays unset); changing the unit of measure or the units so that *By unit* is no longer allowed switches the form to *Organization* keeping the sum — so the editor never sends a value the server would reject. The page header carries a **History** button (year History, K8 without `kpiId`).
 
 Owner and custodian use two `app-staff-picker` instances with distinct `inputId`s (`kpiOwnerPicker`, `kpiCustodianPicker`); the hint ids derive from them (D-KPI-12).
 
@@ -304,7 +306,7 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 | P-25 | Child 3's framework renders provider counts on every row | other | `framework-view.util.ts:149-152,217` (Judge B, round 1) | `07ce1831d` | Low — totals not shown | — |
 | P-26 | Portfolio 2 is id 2, years 2026–2030 | data-env | `1782328490591-CreatePlatformsTable.ts:14`; `SEED_PORTFOLIO_ID = 2` in `seed-data/strategy-framework.data.ts` | `8114f452d` | Low | — |
 | P-27 | The KPI lists exist with fixed ids: category 1; lists 1 `kpi.unit_of_measure`, 2 `kpi.direction`, 3 `kpi.measurement_frequency`, 4 `kpi.level` (KLV), 5 `kpi.type`; values 1–17 = the 17 labels, 18–19 `kpi.type`; `uq_control_lists_key` unique | existence | `sed -n 40,46p` + `grep -n "'UOM-\|'DIR-\|'FRQ-\|'KLV-"` on `src/db/seeds/control-lists.seed.ts` (architect re-run); `1790900000001-createControlLists.ts:43` (Judge B) | `07ce1831d` | High — D-KPI-15 | — |
-| P-28 | Other modules delete physically: framework elements, control-list values, org units | shared-state | `strategy-framework.service.ts:334`; `control-lists.service.ts:591-603`; `organizational-structure.service.ts:600-665` | `07ce1831d` | High — D-KPI-4 | — |
+| P-28 | Other modules delete physically: framework elements and control-list values always; org units **when the entry's first version starts at or after the current year** (otherwise a logical delete) | shared-state | `strategy-framework.service.ts:334`; `control-lists.service.ts:591-603`; `organizational-structure.service.ts:600-665` (branch `:602-604`, Judge B round 1 re-check) | `07ce1831d` | High — D-KPI-4 | — |
 | P-29 | The editor's child-3 reads exist for ODS Admin: `framework/editor`, `objectives`, `objectives/years`; client methods in `api.service.ts` | location | `strategy-framework.controller.ts:111,310,329`; `api.service.ts:1694-1758` (Judge A) | `07ce1831d` | Low — own routes | — |
 | P-30 | Child 3's seed migration uses a dedicated query runner with its own transaction | location | `1795000000003-seedStrategyFramework.ts:12-16,48-53` (Judge B) | `07ce1831d` | Low | — |
 | P-31 | The staff picker also hard-codes `staffPickerHint`; `ods-field-focus.spec.ts:17` reads its SCSS by path | consumer | `staff-picker.component.ts:54-55`; `ods-admin/ods-field-focus.spec.ts:17` (Judge B) | `07ce1831d` | Low | staff-picker task re-greps `staff-picker` over all specs |
@@ -322,7 +324,7 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 Depth check: **Full** confirmed — new module, schema in two modules, seed, three registries.
 
 ## 15. Open questions
-None blocking. `UNVERIFIED` rows P-23…P-25 are owned by tasks.
+None blocking. `UNVERIFIED` rows P-23 and P-24 are owned by tasks.
 
 ## 16. References
 Proposal rev 4 · source spec v0.2 · archived child 1 (`2026-10-08-…control-lists`), `changes/control-lists-global-scope`, child 2 (`2026-11-10-…organizational-structure`), child 3 (`2026-11-30-…strategy-framework`) · Kaizen K-004, K-005, K-017, KZ-001, KZ-008, KZ-015, KZ-017.

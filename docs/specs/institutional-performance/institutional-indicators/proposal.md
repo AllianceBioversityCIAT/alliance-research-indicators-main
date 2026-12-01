@@ -194,7 +194,7 @@ ODS Admin and System Admin (role from child 3); server-side check on every write
 | Q-1 | **No Excel import.** The 2026 data is loaded once from the SharePoint workbook and maintained in the application. F-4 needs no exception |
 | Q-2 | **KPIs are per year.** Each year KPIs can be updated, created or deleted. An edit may change any KPI metadata or only add that year's expected target |
 | Q-3 | Indicator review status **out of scope** |
-| Q-4 | **Create the needed control lists, with their metadata and values** (§5.3) |
+| Q-4 | **Create the needed control lists, with their metadata and values** (§5.3) — *amended 2026-12-01 (Q-JD-2): the lists already exist (fact 3.7); only metadata is added* |
 | Q-5 | **Reuse** child 3's staff picker (`staff_carnet`) |
 | Q-6 | KPIs belong to **Portfolio 2**; today only 2026 exists |
 | Q-7 | **Past years stay editable** by ODS, every change audited; child 5 decides what reporting locks |
