@@ -163,6 +163,14 @@ export class ControlListMetadataService {
     }
 
     if (attribute.is_system) {
+      // The required flag is locked like min/max (R-KPI-001, amended
+      // 2026-12-01); re-sending the stored value is a no-op.
+      if (
+        dto.isRequired !== undefined &&
+        dto.isRequired !== Boolean(attribute.is_required)
+      ) {
+        this.throwSystemConflict(attribute, 'required flag is locked');
+      }
       if (
         dto.min !== undefined &&
         !this.sameNumber(dto.min, attribute.min_value)
@@ -269,10 +277,10 @@ export class ControlListMetadataService {
 
   /**
    * Validates `metadata` against the list's declared attributes and returns
-   * the rows to store. EVERY declared attribute is checked, not the first
-   * failing one only; any wrong type, out-of-bounds NUMBER, CHOICE outside
-   * its choices, missing required attribute or undeclared key is a 400
-   * naming the attribute.
+   * the rows to store. Every declared attribute is visited, and the FIRST
+   * failure throws (errors are not aggregated): any wrong type,
+   * out-of-bounds NUMBER, CHOICE outside its choices, missing required
+   * attribute or undeclared key is a 400 naming that attribute.
    *
    * `create`: an omitted attribute takes its default (or none), and a
    * required one left without a value fails. `update`: an omitted attribute

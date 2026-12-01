@@ -358,6 +358,31 @@ describe('Control Lists — attributes and value metadata against real MySQL (T-
       await expectUntouched();
     });
 
+    it('PATCH {isRequired:false} on a required system attribute -> 409; is_required unchanged in the DB', async () => {
+      const r = await q(
+        `INSERT INTO control_list_attributes
+           (list_id, attr_key, name, data_type, is_required, default_value, is_system, display_order, created_at)
+         VALUES (?, 'sys_required', 'Req', 'NUMBER', 1, '0', 1, 8, NOW())`,
+        [listId],
+      );
+      const reqId = Number(r.insertId);
+      await http()
+        .patch(`/attributes/${reqId}`)
+        .set('x-test-roles', TS)
+        .send({ isRequired: false })
+        .expect(409);
+      const [row] = await q(
+        `SELECT is_required FROM control_list_attributes WHERE id = ?`,
+        [reqId],
+      );
+      expect(Number(row.is_required)).toBe(1);
+      await http()
+        .patch(`/attributes/${reqId}`)
+        .set('x-test-roles', TS)
+        .send({ isRequired: true })
+        .expect(200);
+    });
+
     it('PATCH name, order and default -> 200', async () => {
       const res = await http()
         .patch(`/attributes/${sysId}`)

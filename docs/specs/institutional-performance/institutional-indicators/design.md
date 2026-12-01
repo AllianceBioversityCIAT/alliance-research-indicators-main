@@ -160,7 +160,7 @@ Control Lists (`control-lists.controller.ts`; roles `SYSTEM_ADMIN, TECHNICAL_SUP
 | --- | --- | --- |
 | CL1 | `GET /lists/:id/attributes` | new |
 | CL2 | `POST /lists/:id/attributes` | new (`is_system` not accepted) |
-| CL3 | `PATCH /attributes/:id` | new (key/type immutable; on system attributes also min/max locked — R-KPI-001) |
+| CL3 | `PATCH /attributes/:id` | new (key/type immutable; on system attributes also min/max and the required flag locked — R-KPI-001, amended 2026-12-01) |
 | CL4 | `DELETE /attributes/:id` | new (`409` on system) |
 | CL5 | `POST /lists/:id/values`, `PATCH /values/:id` | accept optional `metadata: Record<string, boolean\|number\|string\|null>` |
 | CL6 | `GET /by-key/:listKey/values`, `GET /lists/:id/values` | each value gains `metadata` (additive, P-5) |
@@ -223,7 +223,7 @@ Owner and custodian use two `app-staff-picker` instances with distinct `inputId`
 Chips + type-ahead over K10 rows (name, acronym, code); **Browse** opens a `p-dialog` (modal, focus trap, Esc) with a `p-tree` of the year view (Expand all, Collapse all, Clear selection, Done); selection is independent per node (`selectionMode="multiple"`, no propagation). Stored units missing from the year → struck chip with *"Not in the <Y> structure"*.
 
 ### 6.6 Control Lists screen
-Value modal: one control per attribute after the existing fields, in attribute order. List row action **Metadata fields** → modal with a small attributes table (key, name, type, required, system lock) and add/edit/delete (system rows: delete hidden; key, type, min and max read-only). Values table: **Metadata** column (text, ellipsis + tooltip).
+Value modal: one control per attribute after the existing fields, in attribute order. List row action **Metadata fields** → modal with a small attributes table (key, name, type, required, system lock) and add/edit/delete (system rows: delete hidden; key, type, min, max and required read-only). Values table: **Metadata** column (text, ellipsis + tooltip).
 
 ### 6.7 Tokens
 Existing utilities and `var(--ac-*)`; no hex literals. Card accents reuse existing status tokens (primary, green, amber) — confirmed at the T-17-style HITL; no new token unless the HITL asks for one (D-KPI-10).

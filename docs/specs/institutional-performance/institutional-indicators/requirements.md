@@ -94,7 +94,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - A list holds zero or more **attributes**: `attr_key` (unique within the list, `^[a-z][a-z0-9_]{1,49}$`, immutable after create), name, optional description, **data type** (`BOOLEAN`, `NUMBER`, `TEXT`, `CHOICE`), `choices` (required and non-empty for `CHOICE`, forbidden otherwise), optional minimum and maximum (only for `NUMBER`), required flag, optional default value (valid for the type), **system** flag, display order.
-- A **system** attribute cannot be deleted, and its key and data type cannot change. Name, description, choices (only by adding), default and order stay editable; a system attribute's minimum and maximum are **locked** (e.g. `decimals` stays 0–4). Only seed migrations set the system flag; the API does not.
+- A **system** attribute cannot be deleted, and its key and data type cannot change. Name, description, choices (only by adding), default and order stay editable; a system attribute's minimum and maximum are **locked** (e.g. `decimals` stays 0–4), and so is its required flag (*amended 2026-12-01, owner, T-02 review: a system attribute that is required stays required*). Only seed migrations set the system flag; the API does not.
 - Adding an attribute to a list that already has values gives every existing value the default (none when no default; a required attribute without a default cannot be added to a list with values → `400`).
 - Deleting a non-system attribute deletes its stored values with it.
 - A list with no attributes behaves exactly as today.
@@ -113,7 +113,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Acceptance criteria**
 - [ ] AC.1 — Attribute CRUD per list, key uniqueness, immutable key, choices rule, default back-fill.
-- [ ] AC.2 — System attribute: delete / key change / type change → `409`; name, order, default editable → `200`.
+- [ ] AC.2 — System attribute: delete / key change / type change / min-max change / required-flag change → `409` (min-max: Details; required flag: amended 2026-12-01); name, order, default editable → `200`.
 - [ ] AC.3 — Admin and Technical Support allowed; Center Admin, ODS Admin, Contributor → `403` (C-7 unchanged).
 
 ### R-KPI-002 — Values carry metadata (extends R-CTL-004)

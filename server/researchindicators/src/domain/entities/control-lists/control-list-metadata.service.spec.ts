@@ -393,6 +393,30 @@ describe('ControlListMetadataService', () => {
       expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
+    it('locks the required flag: a different value is 409 and writes nothing; the same value is ok', async () => {
+      const requiredSystem = attr({
+        id: 7,
+        attr_key: 'value_type',
+        data_type: T.CHOICE,
+        choices: ['integer'],
+        is_required: true,
+        is_system: true,
+      });
+      attributeRepo.findOne.mockResolvedValue(requiredSystem);
+      const error = await service
+        .updateAttribute(7, { isRequired: false }, 1)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(
+        JSON.stringify((error as ConflictException).getResponse()),
+      ).toContain('value_type');
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+      await expect(
+        service.updateAttribute(7, { isRequired: true }, 1),
+      ).resolves.toBeDefined();
+      expect(txAttrRepo.update).toHaveBeenCalledTimes(1);
+    });
+
     it('refuses removing a choice (add-only) with 409, allows adding one', async () => {
       attributeRepo.findOne.mockResolvedValue(choiceSystem);
       await expect(

@@ -80,14 +80,14 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 
 ### T-02 — Metadata service, attribute CRUD, value writes with metadata
 - **Status:** done · **Size:** L · **Depends:** T-01
-- **Requirements:** R-KPI-001 (all Details; scenario *Declare an attribute* incl. AND IT MUST reject a duplicate key `409`; scenario *System attribute protected* incl. BUT must NOT change any stored value; system min/max locked; AC.1, AC.2, AC.3), R-KPI-002 (server: validation per type, NUMBER bounds, CHOICE, required, undeclared key → `400`; atomic save; omitted keeps / `null` clears; scenario *Invalid metadata* BUT must NOT create the value; AC.1)
+- **Requirements:** R-KPI-001 (all Details; scenario *Declare an attribute* incl. AND IT MUST reject a duplicate key `409`; scenario *System attribute protected* incl. BUT must NOT change any stored value; system min/max and required flag locked (amended 2026-12-01); AC.1, AC.2, AC.3), R-KPI-002 (server: validation per type, NUMBER bounds, CHOICE, required, undeclared key → `400`; atomic save; omitted keeps / `null` clears; scenario *Invalid metadata* BUT must NOT create the value; AC.1)
 - **Design:** §2.1 (`control-list-metadata.service.ts`, DTOs), §3.2 (coercion), §4 CL1–CL5, §5.7; D-KPI-2; P-7, P-32
 - **Scope:**
   - `ControlListMetadataService` (singleton, repositories only): declare/update/delete attribute with the system rules; back-fill default on add; reject a required attribute without default on a list with values (`400`); validate + coerce value metadata; delete non-system attribute with its values.
   - Controller routes CL1–CL4 with `@Roles(SYSTEM_ADMIN, TECHNICAL_SUPPORT)` and Swagger; CL5: create/update value DTOs accept `metadata`; the value write and its metadata in one transaction.
   - `is_system` never accepted from the API (DTO `forbidNonWhitelisted`).
   - Backend route: stack NestJS; implement lead `nestjs-expert` support `error-handling-patterns`; test-first lead `tdd` support `nestjs-expert`.
-- **Tests:** service table tests per data type (valid, wrong type, out-of-bounds, CHOICE outside, missing required, undeclared key); system rules (delete/key/type/min/max → `409`; name/order/default → ok); back-fill; atomicity (injected failure on the metadata insert leaves no value row); controller role matrix (Admin, Technical Support allowed; Center Admin, ODS Admin, Contributor `403`).
+- **Tests:** service table tests per data type (valid, wrong type, out-of-bounds, CHOICE outside, missing required, undeclared key); system rules (delete/key/type/min/max/required → `409`; name/order/default → ok); back-fill; atomicity (injected failure on the metadata insert leaves no value row); controller role matrix (Admin, Technical Support allowed; Center Admin, ODS Admin, Contributor `403`).
 - **Falsifier:** (a) accept undeclared keys → the `allow_unit_targets` row goes green-to-red as `201`; (b) skip the system check on type change → *System attribute protected* row returns `200`; (c) save value outside the transaction → the injected-failure test finds an orphan value.
 - **Red run:** predicted — greenfield artifact (observed in T-02).
 - **Disqualifier:** a fixture with one attribute per type cannot tell "validate all attributes" from "validate the first" — the case table holds ≥ 2 attributes on one list with the error on the second.
@@ -270,7 +270,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 
 ### T-13 — Control Lists screen: metadata fields and value metadata
 - **Status:** todo · **Size:** M · **Depends:** T-02, T-03
-- **Requirements:** R-KPI-001 (admin UI: Metadata fields modal; system rows: delete hidden, key/type/min/max read-only), R-KPI-002 (value form one control per type in order; red asterisk on required; Metadata column; AC.2)
+- **Requirements:** R-KPI-001 (admin UI: Metadata fields modal; system rows: delete hidden, key/type/min/max/required read-only), R-KPI-002 (value form one control per type in order; red asterisk on required; Metadata column; AC.2)
 - **Design:** §6.6; P-7
 - **Scope:** `control-lists.component.*` (value modal fields, list row action, attributes modal, Metadata column); `api.service.ts` CL1–CL4 methods; interfaces.
   - Frontend route: stack Angular 19 + PrimeNG; implement lead `angular-developer` support `ui-ux-pro-max`.
@@ -371,7 +371,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 
 | Requirement | Scenario / clause | Task(s) |
 | --- | --- | --- |
-| R-KPI-001 | *Declare an attribute* + AND IT MUST `409` duplicate key; *System attribute protected* + BUT must NOT change stored values; system min/max locked; roles AC.3 | T-02 (server), T-13 (UI) |
+| R-KPI-001 | *Declare an attribute* + AND IT MUST `409` duplicate key; *System attribute protected* + BUT must NOT change stored values; system min/max and required locked; roles AC.3 | T-02 (server), T-13 (UI) |
 | R-KPI-002 | *New unit of measure* + AND IT MUST appear in the editor with no deployment | T-02, T-03, T-16 (offered), T-18 (live check with "Hours") |
 | R-KPI-002 | *Invalid metadata* + BUT must NOT create | T-02 |
 | R-KPI-003 | *Typed metadata* + AND IT MUST JSON types; `{}` for `org.level` | T-03 |
