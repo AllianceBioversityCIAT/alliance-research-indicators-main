@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server + client
 - **Spec id:** 2026-12-institutional-indicators
-- **Status:** draft — Phase 2 gate · **r3 (2026-12-01)**: Judgment Day round 2 fixes JD-20…JD-27 applied, awaiting final scoped re-judgment · r2: round 1 fixes JD-1…JD-19 ([`judgment.md`](judgment.md))
+- **Status:** **approved 2026-12-01** (Phase 2 gate after Judgment Day APPROVED; Phase 3 gate) · **r3 (2026-12-01)**: Judgment Day round 2 fixes JD-20…JD-27 applied, awaiting final scoped re-judgment · r2: round 1 fixes JD-1…JD-19 ([`judgment.md`](judgment.md))
 - **Owner:** Hector F. Tobón (requester) · Manuel Almánzar (IBD)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (approved 2026-12-01)
 - **Linked detailed design:** [`docs/trd/trd.md`](../../../trd/trd.md) — server module layout, persistence, client architecture

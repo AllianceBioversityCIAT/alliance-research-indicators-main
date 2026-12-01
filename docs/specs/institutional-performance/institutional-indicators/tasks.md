@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/institutional-kpis/` + `control-lists` extension; client *ODS Admin › KPI setup* + Control Lists screen
 - **Spec id:** 2026-12-institutional-indicators
-- **Status:** not-started — Phase 3 gate
+- **Status:** not-started — **approved 2026-12-01** (Phase 3 gate, owner)
 - **Owner:** Hector F. Tobón (requester) · Manuel Almánzar (IBD) · implementation: the child-3 teammate (proposal hand-off)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (r3, Judgment Day **APPROVED** — [`judgment.md`](judgment.md))
