@@ -20,6 +20,23 @@
 - **Decision (owner, 2026-12-01):** asked to choose between the Claude Sonnet worker, Cursor on Auto, or waiting for the Grok quota, the owner chose **Claude Sonnet worker**. From T-01 onward the Implementer is the `akili-implementer` wrapper (`sonnet`).
 - **P-17 first step (run by Leader before the dispatch):** after `git fetch`, newest migration on `origin/dev` = `1795000000003-seedStrategyFramework.ts`, on `origin/staging` = `1792764939185-mergeTipHandleDuplicates.ts` → no renumber, `17951…` stands.
 
+### 1.2 Resume point (2026-12-01, session end — read this first)
+
+- **State:** 12 / 18 done — T-01…T-11 and T-13, all committed on `institutional-kpis` (last code commit `9eb6fb268`), **nothing pushed** (owner pushes). Working tree clean. Server lane complete except T-12.
+- **Next eligible:** **T-14** (staff picker move, route, sidebar item, page shell — client) → then T-15 and T-16 (both depend only on T-14; same package, so one at a time) → T-17 (after T-16) → T-18 (after T-12, T-13, T-15, T-17).
+- **T-12 (seed 2026 KPIs) is blocked on the owner:** needs `2026_Strategic-Objectives-Tracking-Tool.xlsx` and a Dev read-only pre-check. It must also assert K11 returns the seeded 2026 year (R-KPI-021 AC.1 seeded half — no other task owns it).
+- **Process in force:** Leader orchestrates only (all code to a fresh `akili-implementer` per task, kept alive through FAIL/rework, released after PASS); Reviewer `akili-reviewer` (opus); evidence re-run by the Leader; full server/client suite re-run after each worker. Client UI is committed only after the owner sees it (owner may ask the Leader to check it in Chrome — the Claude-in-Chrome extension works; the owner logs in via SSO, the Leader never enters credentials). Never apply migrations to Dev — the owner does (`npm run migration:execute`); the Control Lists screen worked on Dev on 2026-12-01, so `1795100000000` and `…0002` are applied there; confirm `…0001` (KPI tables) is applied before the owner checks T-14 against Dev. Commit automatically, never push, no Co-Authored-By trailer.
+- **Mockups for the KPI screens:** `mockup/kpi-setup-list.png`, `mockup/kpi-setup-editor.png` (real images). The family `.dc.html` mockups render as unfilled templates (structure only).
+- **Forward pointers for the client tasks (consolidated from the entries below):**
+  - **T-14:** API is `/api/institutional-kpis/...` unversioned (K0–K11, design §4); roles ODS Admin + System Admin.
+  - **T-14/T-17:** carry-forward toast "<m> without a matching objective" = source objectives with no same-code objective in Y+1 (D-1); K7 returns `{copied, withoutObjective}` (200).
+  - **T-16:** client rules mirror of `kpi-rules.cases.ts` with a checksum test; assert `count === orgUnitIds.length`; Yes/No targets travel as 1/0 on reads AND writes, shown via the unit's `value_type` (D-KPI-5 amended); request fields `owners`/`custodians` (carnet lists) and `units` (`{orgUnitId, unitTarget?}[]`); targets JSON numbers, ≤ 4 decimals; the 409 version-conflict time is formatted in the browser from ISO `changedAt`.
+  - **T-16/T-17:** two kinds of 409 — version conflict (user + time, Reload dialog) vs lock conflict (`errors.retryable: true`, "try again", no Reload) — design §4 *Lock conflicts*; a cleared deadline arrives as `null` (K1 and K9).
+  - **T-17:** K8 history passes `changes` through untouched — render `coercions`, `code`, `carry_forward` entries and the delete snapshot.
+- **Open items for the owner (not blocking):** pre-existing `strategy-framework.controller.ts:85` `SetUpInterceptor` → `?portfolioId=abc` likely 500 with raw SQL text (reasoned, not observed on that route); child 5 contract notes (T-08/T-11 entries).
+- **Budget:** design §14 re-estimated ≈ 21,500 LOC (server ≈ 17,000 — essentially reached; client ≈ 4,500 — T-13 only so far); review rounds used ≈ 22 of ≈ 27 — expect the client tasks to push past the round estimate; check at T-16.
+- **To resume:** `/akili-resume institutional-performance/institutional-indicators` or `/akili-execute institutional-performance/institutional-indicators` (starts at T-14).
+
 ## 2. Task Execution History
 
 ### T-01 — Attribute tables, entities and migration — PASS (attempt 2)
