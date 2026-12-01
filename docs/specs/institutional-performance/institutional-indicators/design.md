@@ -317,9 +317,9 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 
 | Measure | Estimate |
 | --- | --- |
-| Tasks | 16 |
+| Tasks | 16 at design time → **18** at decomposition (tasks.md: editor split in two, docs/HITL task) |
 | LOC (incl. tests) | ≈ 6,500 (server ≈ 3,600 · client ≈ 2,900) |
-| Review rounds | ≈ 24 (1.5 per task; rules-heavy service and editor tasks expected at 2) |
+| Review rounds | ≈ 27 (1.5 per task × 18; rules-heavy service and editor tasks expected at 2) |
 
 Depth check: **Full** confirmed — new module, schema in two modules, seed, three registries.
 
