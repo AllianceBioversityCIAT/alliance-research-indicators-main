@@ -155,3 +155,20 @@
 - Requirements covered: requirements §7 (KPI data), R-KPI-005 (identity storage), R-KPI-013 (CASCADE children), R-KPI-014 (change-log table), R-KPI-017 (settings table)
 - Running totals vs re-estimated budget: tasks 5/18 (T-13 PASS pending owner visual) · server LOC ≈ 5,260 vs ≈ 12,000 · review rounds 9 vs ≈ 27
 - Constitution impact: **new module** `domain/entities/institutional-kpis/` registered in `entities.module.ts` and `main.routes.ts` — for `/akili-archive`: TRD module list + `server/researchindicators/src/CLAUDE.md` module index (if it lists modules), CodeGraph re-index pending. No child guide needed yet
+
+### T-06 — `KpiRulesService` and the shared case table — PASS (attempt 1)
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort high; skills `tdd` (lead), `nestjs-expert`
+- files changed (3 new, +1,449): `domain/entities/institutional-kpis/kpi-rules.service.ts` (`resolve`, `validate`, `isByUnitAvailable`, `completeness`; no repository), `kpi-rules.cases.ts` (`KPI_RULE_CASES`, literal expectations, JSON-serializable), `kpi-rules.service.spec.ts`
+- Snapshot contract for T-07: `KpiRulesSnapshot = { stored: KpiRulesState | null (null = create), values: Record<valueId, { listKey, isActive, metadata, label?, code? }> }` (label/code never read); `resolve` → `{ errors: {field, rule, message}[], state, coercions }`; `completeness` → `{key, orgUnitId?}[]` in spec order
+- TDD red against a typed stub: `Tests: 138 failed, 83 passed, 221 total` (e.g. `[bound] pct-105` expected `[{"field":"target","rule":"above_max"}]`, received `[]`; the 83 green are accept/empty rows by construction); after: 221/221; module folder 4 / 236
+- Falsifiers: (1) max keyed on the label with metadata dropped → renamed pass `3 failed` (pct-105, pct-100.1, score-101) — a first attempt with a metadata fallback stayed green and was discarded as not a falsifier; (2) `>` → `>=` on max → `4 failed` (pct-100, score-100, both passes); (3) unit targets by `=== undefined` → `3 failed`; restored (diff clean)
+- Case rows per clause: completeness 32, bound 23, decimals 11, yesno 5, membership/deactivated 11, required metadata 4, mode validation 5, mode availability 17, sum 5, SMT 10, coercion/set-vs-stored 11; validation and resolve rows run twice (original + renamed labels and codes)
+- Not Done / Assumptions (10 judgment calls; Reviewer classified 1, 3 as spec gaps and 5 as a minor gap → owner, below; 2, 4, 6–10 conform)
+- evidence re-run (Leader, inline): **VERIFIED** — `npx jest src/domain/entities/institutional-kpis` 4 / 236; eslint exit 0; build exit 0
+- Reviewer (`akili-reviewer`, opus, fresh): **PASS** — R-KPI-006/008/009/010 clauses in T-06 scope and inv. 3–5 met; no read of label/code/value; case table plain data with a JSON round-trip test; literal expectations
+- ADVISORY (non-gating): boolean `targetValue` reaches `raw.trim()` → TypeError/500 at service level; no-unit targets unchecked and unbounded units accept `1e15` → `decimal(18,4)` overflow 500; `String(1e21)` / `String(1e-7)` read as `not_a_number` (**forward pointer → T-07**: the DTO types `targetValue`/`unitTarget` as a finite number within `decimal(18,4)` and returns `400`, never `500`); `kpi-rules.cases.ts` imports types from the service (**forward pointer → T-16**: client copy needs a matching types module or the checksum excludes the import line); coercion fires on any save that leaves the stored state invalid, not only when the request changes level/unit/units (→ owner)
+- **Forward pointer → T-07:** register `KpiRulesService` in `institutional-kpis.module.ts` providers
+- spawns: implementer 18 calls, 151,723 tokens, ended partial (assumptions only); reviewer not reported by host
+- Requirements covered: R-KPI-006 (rules half, AC.2), R-KPI-008 (AC.1, scenarios *Percentage above 100*, *Renamed value still validates*), R-KPI-009 (AC.1 server half), R-KPI-010 (rules half), D-KPI-3, D-KPI-8
+- Running totals vs re-estimated budget: tasks 6/18 (+ T-13 PASS awaiting owner visual) · server LOC ≈ 6,710 vs ≈ 12,000 · review rounds 10 vs ≈ 27 · T-07 tripwire next

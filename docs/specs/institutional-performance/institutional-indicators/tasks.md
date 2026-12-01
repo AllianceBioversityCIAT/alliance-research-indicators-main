@@ -153,7 +153,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `nestjs-expert`
 
 ### T-06 — `KpiRulesService` and the shared case table
-- **Status:** todo · **Size:** M · **Depends:** T-03, T-05
+- **Status:** done · **Size:** M · **Depends:** T-03, T-05
 - **Requirements:** R-KPI-006 (completeness list order, `TBD`, per-unit items, missing-unit items; AC.2), R-KPI-008 (validation by metadata; scenario *Percentage above 100* AND IT MUST accept 100 and 0; scenario *Renamed value still validates*; required metadata missing → not valid; AC.1), R-KPI-009 (mode availability; sum; AC.1 server half), R-KPI-010 (`allows_smt`; reject vs coerce definition), D-KPI-3, D-KPI-8
 - **Design:** §3.3 inv. 3–5, §5.1 step 4, §5.2; P-27
 - **Scope:** pure `kpi-rules.service.ts` (no repository) + `kpi-rules.cases.ts` (a JSON-serializable case table the client mirror re-uses in T-16).
