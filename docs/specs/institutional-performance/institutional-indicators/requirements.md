@@ -215,7 +215,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - Save requires only **indicator** and **statement** (≤ 500 chars). Everything else is optional for saving.
-- The **completeness check** of a KPI year lists, in this order, every item that is missing: objective, unit of measure, baseline (empty or `TBD`, case-insensitive), the year's target (or, in *By unit* mode, one item per unit without a target: *"Target missing for N unit(s)"*), direction, frequency, KPI owner, KPI custodian, KPI level, *To present to SMT* (unset), at least one contributing unit, and one item per contributing unit not in the year's structure (R-KPI-012).
+- The **completeness check** of a KPI year lists, in this order, every item that is missing: objective, unit of measure, baseline (empty or `TBD`, case-insensitive), the year's target (or, in *By unit* mode, **one** item when any contributing unit lacks a target: *"Target missing for N unit(s)"*, N = the units without a target — *amended 2026-12-01, owner, T-06 review*), direction, frequency, KPI owner, KPI custodian, KPI level, *To present to SMT* (unset), at least one contributing unit, and one item per contributing unit not in the year's structure (R-KPI-012).
 - The check is computed by the server on every read and returned with the KPI year; the client mirrors it live in the editor.
 
 #### Scenario: Minimal save
@@ -226,7 +226,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Acceptance criteria**
 - [ ] AC.1 — Save with indicator + statement → `201`; without either → `400`.
-- [ ] AC.2 — Completeness list per field, `TBD` baseline counts as missing, per-unit target items, missing-unit items.
+- [ ] AC.2 — Completeness list per field, `TBD` baseline counts as missing, one counted unit-target item ("Target missing for N unit(s)", amended 2026-12-01), missing-unit items.
 
 ### R-KPI-007 — Indicator and objective (src R-IND-1…2, R-OBJ-1)
 
@@ -255,7 +255,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - Target and unit targets are validated against the unit value's metadata, read at save time: `boolean` → Yes or No; other types → a number within `[min, max]` (each bound only when set) with at most `decimals` decimals (integer types: 0). Violations → `400` naming the field and the rule.
 - Each control-list field (`kpi.unit_of_measure`, `kpi.direction`, `kpi.measurement_frequency`, `kpi.level`) must hold a value of its own list (membership check, R-CLG-004) → `400` otherwise. A **deactivated** value stays valid on KPI years that already store it but is not offered for new selections (src R-LIST-5).
 - No rule reads a label or a code (src R-LIST-4).
-- *(Rev 3)* The system attributes `value_type` (unit of measure) and `allows_smt` (level) are **required**. A value whose required metadata is missing is **not offered** in the editor and is rejected on save (`400` naming the attribute); an Admin fills it in the Control Lists value form (R-KPI-002).
+- *(Rev 3)* The system attributes `value_type` (unit of measure) and `allows_smt` (level) are **required**. A value whose required metadata is missing is **not offered** in the editor and is rejected on save (`400` naming the attribute); an Admin fills it in the Control Lists value form (R-KPI-002). *(Amended 2026-12-01, owner, T-06 review: rejected only when the request **sets** that value; a KPI year that already stores it keeps saving, like a deactivated value.)*
 - *Maintain within range*: `is_range` is stored; min/max capture is out of scope (proposal §6).
 
 #### Scenario: Percentage above 100

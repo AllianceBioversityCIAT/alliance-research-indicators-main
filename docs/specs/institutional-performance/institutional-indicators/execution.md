@@ -172,3 +172,19 @@
 - spawns: implementer 18 calls, 151,723 tokens, ended partial (assumptions only); reviewer not reported by host
 - Requirements covered: R-KPI-006 (rules half, AC.2), R-KPI-008 (AC.1, scenarios *Percentage above 100*, *Renamed value still validates*), R-KPI-009 (AC.1 server half), R-KPI-010 (rules half), D-KPI-3, D-KPI-8
 - Running totals vs re-estimated budget: tasks 6/18 (+ T-13 PASS awaiting owner visual) · server LOC ≈ 6,710 vs ≈ 12,000 · review rounds 10 vs ≈ 27 · T-07 tripwire next
+
+#### T-06 gate decisions (owner, 2026-12-01)
+- **Completeness unit targets → "1 item 'N unit(s)'":** in By-unit mode one counted item when any unit lacks a target. Execute-time spec edits: `requirements.md` R-KPI-006 line 218 and AC.2 line 229; `tasks.md` T-06 Requirements line 157. T-06 reopened for the change (same Implementer). Missing-unit items stay one per unit.
+- **Required metadata → "Only when set":** a stored value lacking required metadata keeps saving; rejected only when the request sets it. Edit: `requirements.md` R-KPI-008 rev 3 line 258; `tasks.md` line 157. T-06 change.
+- **Coercion scope → "Coerce on any save":** kept as built; `design.md` §5.1 step 4 (line 177) amended to say so, and that the coercion is recorded in the change-log row (carry to T-07).
+- **Sum kept → "Sum of remaining":** kept as built; `design.md` §5.1 step 4 says "keeping the sum of the unit targets still selected".
+- Correction closure: grep of `one item per unit without a target`, `keeping the sum.`, `per-unit`, `rejected on save` over the spec folder (excluding proposal, judgment, source and this log) → only amended sites remain. These sections are named conformance checks for the T-06 amendment review, T-07, T-15 (cards) and T-16 (client mirror).
+
+**T-06 amendment** (2026-12-01) — same Implementer, effort medium — **PASS**
+- files changed: `kpi-rules.service.ts` (By-unit completeness → one `{key:'unit_target', count, orgUnitIds}` when any unit lacks a target; `missing_metadata` only when `isSet(field)`), `kpi-rules.cases.ts` (rows for 1/2/3 units missing → count 1/2/3; stored-without-metadata keeps saving / re-sent unchanged / newly set rejected, for unit and level)
+- Falsifiers: (a) per-unit items again → `Tests: 4 failed, 226 passed`; (b) required rule on stored values → `Tests: 6 failed, 224 passed`; restored
+- evidence re-run (Leader, inline): **VERIFIED** — `npx jest src/domain/entities/institutional-kpis` 4 / 245; eslint exit 0; build exit 0
+- Reviewer (`akili-reviewer`, opus, same context): **PASS** — named checks requirements 218 / 229 / 258, design 177, tasks 157 all conform; case table still plain JSON with literal expectations
+- ADVISORY (non-gating): `count` duplicates `orgUnitIds.length` (**forward pointer → T-16**: mirror asserts `count === orgUnitIds.length` or derives it); a stored unit without `value_type` now keeps saving, so its target is unchecked — joins the earlier storage-range advisory (**forward pointer → T-07**: reject non-numeric and out-of-`decimal(18,4)` targets/unit targets with `400` whatever the unit metadata says); "coercion recorded in the change-log row" belongs to T-07 (**forward pointer → T-07**)
+- spawns: implementer 3 calls, 161,484 tokens (cumulative), ended complete; reviewer not reported by host
+- Rows: completeness 33, required metadata 8, others unchanged

@@ -386,11 +386,39 @@ const VALIDATION: KpiValidationCase[] = [
     expected: [{ field: 'levelValueId', rule: 'missing_metadata' }],
   },
   {
-    id: 'stored-unit-without-value-type-still-rejected',
+    id: 'stored-unit-without-value-type-keeps-saving',
     clause: 'required',
     stored: state({ unitValueId: 20 }),
     input: { directionValueId: 8 },
+    expected: [],
+  },
+  {
+    id: 'stored-unit-without-value-type-resent-unchanged',
+    clause: 'required',
+    stored: state({ unitValueId: 20 }),
+    input: { unitValueId: 20, directionValueId: 8 },
+    expected: [],
+  },
+  {
+    id: 'unit-without-value-type-newly-set',
+    clause: 'required',
+    stored: state({ unitValueId: 2 }),
+    input: { unitValueId: 20 },
     expected: [{ field: 'unitValueId', rule: 'missing_metadata' }],
+  },
+  {
+    id: 'stored-level-without-allows-smt-keeps-saving',
+    clause: 'required',
+    stored: state({ levelValueId: 21 }),
+    input: { directionValueId: 8 },
+    expected: [],
+  },
+  {
+    id: 'level-without-allows-smt-newly-set',
+    clause: 'required',
+    stored: state({ levelValueId: 15 }),
+    input: { levelValueId: 21 },
+    expected: [{ field: 'levelValueId', rule: 'missing_metadata' }],
   },
   // Mode (R-KPI-009 server half)
   {
@@ -857,7 +885,7 @@ const COMPLETENESS: KpiCompletenessCase[] = [
     { key: 'unit_not_in_structure', orgUnitId: 10 },
     { key: 'unit_not_in_structure', orgUnitId: 11 },
   ]),
-  // By unit: no year target item, one item per unit without a target
+  // By unit: no year target item, one counted item when any unit lacks a target
   missing(
     'by-unit-target-missing-for-1-unit',
     {
@@ -869,7 +897,7 @@ const COMPLETENESS: KpiCompletenessCase[] = [
         { orgUnitId: 12, unitTarget: null },
       ],
     },
-    [{ key: 'unit_target', orgUnitId: 12 }],
+    [{ key: 'unit_target', count: 1, orgUnitIds: [12] }],
   ),
   missing(
     'by-unit-target-missing-for-2-units',
@@ -881,10 +909,21 @@ const COMPLETENESS: KpiCompletenessCase[] = [
         { orgUnitId: 11, unitTarget: null },
       ],
     },
-    [
-      { key: 'unit_target', orgUnitId: 10 },
-      { key: 'unit_target', orgUnitId: 11 },
-    ],
+    [{ key: 'unit_target', count: 2, orgUnitIds: [10, 11] }],
+  ),
+  missing(
+    'by-unit-target-missing-for-3-units',
+    {
+      targetMode: 'BY_UNIT',
+      targetValue: 4,
+      units: [
+        { orgUnitId: 10, unitTarget: 4 },
+        { orgUnitId: 11, unitTarget: null },
+        { orgUnitId: 12, unitTarget: '' },
+        { orgUnitId: 13, unitTarget: null },
+      ],
+    },
+    [{ key: 'unit_target', count: 3, orgUnitIds: [11, 12, 13] }],
   ),
   missing(
     'by-unit-all-targets-present',
@@ -963,8 +1002,7 @@ const COMPLETENESS: KpiCompletenessCase[] = [
       { key: 'objective' },
       { key: 'unit_of_measure' },
       { key: 'baseline' },
-      { key: 'unit_target', orgUnitId: 10 },
-      { key: 'unit_target', orgUnitId: 11 },
+      { key: 'unit_target', count: 2, orgUnitIds: [10, 11] },
       { key: 'direction' },
       { key: 'frequency' },
       { key: 'owner' },

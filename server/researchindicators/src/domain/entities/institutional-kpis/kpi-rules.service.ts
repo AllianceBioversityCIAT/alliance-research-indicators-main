@@ -91,6 +91,9 @@ export type KpiCompletenessKey =
 export interface KpiCompletenessItem {
   key: KpiCompletenessKey;
   orgUnitId?: number;
+  /** `unit_target` only: units without a target (R-KPI-006, amended). */
+  count?: number;
+  orgUnitIds?: number[];
 }
 
 export interface KpiCompletenessState extends KpiRulesState {
@@ -211,7 +214,7 @@ export class KpiRulesService {
       unitMeta !== null &&
       typeof valueType === 'string' &&
       VALUE_TYPES.includes(valueType);
-    if (members.unitValueId && !unitReady) {
+    if (members.unitValueId && !unitReady && isSet('unitValueId')) {
       errors.push({
         field: 'unitValueId',
         rule: 'missing_metadata',
@@ -219,7 +222,11 @@ export class KpiRulesService {
       });
     }
     const levelFlag = members.levelValueId?.metadata.allows_smt;
-    if (members.levelValueId && typeof levelFlag !== 'boolean') {
+    if (
+      members.levelValueId &&
+      typeof levelFlag !== 'boolean' &&
+      isSet('levelValueId')
+    ) {
       errors.push({
         field: 'levelValueId',
         rule: 'missing_metadata',
@@ -316,9 +323,16 @@ export class KpiRulesService {
     const baseline = (state.baseline ?? '').trim();
     if (baseline === '' || baseline.toLowerCase() === 'tbd') add('baseline');
     if (state.targetMode === 'BY_UNIT') {
-      state.units
+      const lacking = state.units
         .filter((u) => isBlank(u.unitTarget))
-        .forEach((u) => add('unit_target', u.orgUnitId));
+        .map((u) => u.orgUnitId);
+      if (lacking.length > 0) {
+        items.push({
+          key: 'unit_target',
+          count: lacking.length,
+          orgUnitIds: lacking,
+        });
+      }
     } else if (isBlank(state.targetValue)) {
       add('target');
     }
