@@ -27,7 +27,7 @@
       </div>
       <textarea id="outcome-achieved" pTextarea rows="5" class="w-full" style="resize: none" [disabled]="true"
         [style.border]="q4Invalid() ? '2px solid var(--ac-orange-1)' : null" [value]="q4Value()"
-        placeholder="Filled in from the Quantification section [Actual count]: number, unit, category and narrative of each measure"></textarea>
+        placeholder="Filled in with the narrative of each measure in the Quantification section [Actual count]"></textarea>
 
       @if (sourceChips().length) {
       <div class="flex flex-wrap items-center gap-2" data-testid="q4-sources">
