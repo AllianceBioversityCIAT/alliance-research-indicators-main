@@ -58,7 +58,7 @@ describe('ShortOutcome2026Component', () => {
     expect(html).toContain('Who benefited from the reported change?');
     expect(html).toContain('What outcome or impact was achieved?');
     const counters = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-word-counter')).map(c => c.textContent?.replace(/\s+/g, ' ').trim());
-    expect(counters.filter(c => c === 'Words used: 0/25').length).toBe(3);
+    expect(counters.filter(c => c === 'Words used: 0/25')).toHaveLength(3);
     expect(counters).toContain('Words used: 0');
   });
 
@@ -78,6 +78,14 @@ describe('ShortOutcome2026Component', () => {
     setup();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('This field is required');
     expect(text('[data-testid="q4-required"]')).toContain('This field is required');
+  });
+
+  it('Q4 required state uses the same warning colour as the other questions', () => {
+    setup();
+    const message = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="q4-required"]') as HTMLElement;
+    expect(message.className).toContain('text-[var(--ac-warning-1)]');
+    expect(message.className).not.toContain('orange');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#outcome-achieved')!.getAttribute('style')).not.toContain('orange');
   });
 
   describe('Q4 is the Actual count narratives only', () => {
