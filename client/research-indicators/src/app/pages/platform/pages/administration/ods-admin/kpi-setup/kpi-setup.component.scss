@@ -7,12 +7,16 @@
   width: 100%;
 }
 
-// One row, no card: icon + bold label, the input, the helper inline (wraps on a narrow page).
+// One row inside a card (as in the mock, same look as the list card): icon + bold label, the input, the helper inline (wraps on a narrow page).
 .kpi-setup__deadline-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 12px;
+  background: var(--ac-white-1);
 }
 
 .kpi-setup__deadline-label {
