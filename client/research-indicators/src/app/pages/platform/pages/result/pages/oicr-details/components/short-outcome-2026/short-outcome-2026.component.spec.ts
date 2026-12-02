@@ -5,7 +5,6 @@ import { ShortOutcome2026Component } from './short-outcome-2026.component';
 import { CacheService } from '@shared/services/cache/cache.service';
 import { PatchOicr } from '@shared/interfaces/oicr-creation.interface';
 import { QuantificationItemData } from '@components/quantification-item/quantification-item.component';
-import { QuantificationUnitCategory } from '@shared/interfaces/oicr-catalogs.interface';
 
 const baseBody = (extra: Partial<PatchOicr> = {}): PatchOicr =>
   ({
@@ -59,7 +58,7 @@ describe('ShortOutcome2026Component', () => {
     expect(html).toContain('Who benefited from the reported change?');
     expect(html).toContain('What outcome or impact was achieved?');
     const counters = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-word-counter')).map(c => c.textContent?.replace(/\s+/g, ' ').trim());
-    expect(counters.filter(c => c === 'Words used: 0/25').length).toBe(3);
+    expect(counters.filter(c => c === 'Words used: 0/25')).toHaveLength(3);
     expect(counters).toContain('Words used: 0');
   });
 
@@ -81,74 +80,69 @@ describe('ShortOutcome2026Component', () => {
     expect(text('[data-testid="q4-required"]')).toContain('This field is required');
   });
 
-  describe('Q4 is written from the Actual count rows', () => {
-    const categories: QuantificationUnitCategory[] = [
-      { id: 1, macro_category: 'Individuals', name: 'Community Members', is_percentage: false },
-      { id: 2, macro_category: 'Organizations', name: 'Cooperatives', is_percentage: false },
-      { id: 3, macro_category: 'Performance Metrics & Indicators', name: 'Adoption Rate', is_percentage: true }
-    ];
+  it('Q4 required state uses the same warning colour as the other questions', () => {
+    setup();
+    const message = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="q4-required"]') as HTMLElement;
+    expect(message.className).toContain('text-[var(--ac-warning-1)]');
+    expect(message.className).not.toContain('orange');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#outcome-achieved')!.getAttribute('style')).not.toContain('orange');
+  });
+
+  describe('Q4 is the Actual count narratives only', () => {
     const quants: QuantificationItemData[] = [
-      { number: 20, unit: 'Community Members', unit_macro_category: 'Individuals', comments: 'Trained in seed saving' },
+      { number: 20, unit: 'Community Members', unit_macro_category: 'Individuals', comments: '20 community members trained in seed saving' },
       { number: null, unit: '', comments: '   ' },
       { number: 1500, unit: 'Cooperatives', unit_macro_category: 'Organizations', comments: '' },
-      { number: 45, unit: 'Adoption Rate', unit_macro_category: 'Performance Metrics & Indicators', comments: 'Adopted the new variety' },
-      { number: 15, unit: 'hectares restored', unit_macro_category: 'Other', comments: 'Degraded land recovered' }
+      { number: 45, unit: 'Adoption Rate', unit_macro_category: 'Performance Metrics & Indicators', comments: '45% of farmers adopted the new variety' }
     ];
-    const expected = [
-      '20 Individuals (Community Members): Trained in seed saving',
-      '1,500 Organizations (Cooperatives)',
-      '45% Adoption Rate: Adopted the new variety',
-      '15 hectares restored: Degraded land recovered'
-    ].join('\n');
+    const expected = ['20 community members trained in seed saving', '45% of farmers adopted the new variety'].join('\n');
 
-    const setupQ4 = (initial: Partial<PatchOicr> = {}, rows = quants, disabled = false) => {
-      setup(initial, rows, disabled);
-      fixture.componentRef.setInput('unitCategories', categories);
-      flush();
-    };
-
-    it('writes one line per measure: number, unit, category, then the narrative; empty rows are skipped', () => {
-      setupQ4();
+    it('writes only the narrative of each row, one per line, without number, unit or category; rows without one are skipped', () => {
+      setup({}, quants);
       expect(body().outcome_achieved).toBe(expected);
       expect(body().outcome_achieved_edited).toBe(false);
       expect(q4().value).toBe(expected);
+      expect(q4().value).not.toContain('Individuals');
+      expect(q4().value).not.toContain('Cooperatives');
       expect(text('[data-testid="q4-sources"]')).toContain('Taken from:');
       expect(text('[data-testid="q4-sources"]')).toContain('ACTUAL COUNT # 1 · Community Members');
-      expect(text('[data-testid="q4-sources"]')).not.toContain('ACTUAL COUNT # 2');
-      expect(text('[data-testid="q4-note"]')).toContain('Written from Quantification [Actual count]');
+      expect(text('[data-testid="q4-sources"]')).toContain('ACTUAL COUNT # 4 · Adoption Rate');
+      expect(text('[data-testid="q4-sources"]')).not.toContain('ACTUAL COUNT # 3');
+      expect(text('[data-testid="q4-note"]')).toContain('Taken from the narrative of each measure');
     });
 
     it('the field is disabled, so the user cannot type in it, and there is no Restore', () => {
-      setupQ4();
+      setup({}, quants);
       expect(q4().disabled).toBe(true);
       expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="q4-restore"]')).toBeNull();
     });
 
-    it('keeps following the rows (transition: starts empty, then measures arrive and change)', () => {
-      setupQ4({}, []);
+    it('keeps following the narratives (transition: starts empty, then narratives arrive and change)', () => {
+      setup({}, []);
       expect(body().outcome_achieved ?? '').toBe('');
       expect(text('[data-testid="q4-note"]')).toContain('This answer fills in by itself');
       fixture.componentRef.setInput('quantifications', quants);
       flush();
       expect(body().outcome_achieved).toBe(expected);
-      fixture.componentRef.setInput('quantifications', [{ number: 3, unit: '', comments: 'Only a number and a comment' }]);
+      fixture.componentRef.setInput('quantifications', [{ number: 3, unit: 'Farmers', comments: 'Only this narrative' }]);
       flush();
-      expect(body().outcome_achieved).toBe('3: Only a number and a comment');
+      expect(body().outcome_achieved).toBe('Only this narrative');
     });
 
-    it('a saved hand-edited answer is replaced by the rows and the edited flag cleared', () => {
-      setupQ4({ outcome_achieved: 'My own words', outcome_achieved_edited: true });
+    it('a number and unit without a narrative leave Q4 empty and required', () => {
+      setup({}, [{ number: 10, unit: 'Farmers', comments: '' }]);
+      expect(body().outcome_achieved ?? '').toBe('');
+      expect(text('[data-testid="q4-required"]')).toContain('This field is required');
+    });
+
+    it('a saved hand-edited answer is replaced by the narratives and the edited flag cleared', () => {
+      setup({ outcome_achieved: 'My own words', outcome_achieved_edited: true }, quants);
       expect(body().outcome_achieved).toBe(expected);
       expect(body().outcome_achieved_edited).toBe(false);
     });
 
-    it('without the catalog a percentage category is written like any other', () => {
-      setup({}, [quants[3]]);
-      expect(body().outcome_achieved).toBe('45 Performance Metrics & Indicators (Adoption Rate): Adopted the new variety');
-    });
-
     it('does not touch the body when disabled (external result / non-editable status)', () => {
-      setupQ4({ outcome_achieved: 'saved' }, quants, true);
+      setup({ outcome_achieved: 'saved' }, quants, true);
       expect(body().outcome_achieved).toBe('saved');
       expect(q4().value).toBe('saved');
     });

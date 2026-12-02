@@ -3,39 +3,17 @@ import { TextareaModule } from 'primeng/textarea';
 import { TextareaComponent } from '@shared/components/custom-fields/textarea/textarea.component';
 import { WordCounterComponent } from '@shared/components/custom-fields/word-counter/word-counter.component';
 import { PatchOicr } from '@shared/interfaces/oicr-creation.interface';
-import { QuantificationUnitCategory } from '@shared/interfaces/oicr-catalogs.interface';
-import { OTHER_UNIT_MACRO, PERCENT_TEXT_PATTERN, QuantificationItemData } from '@components/quantification-item/quantification-item.component';
+import { QuantificationItemData } from '@components/quantification-item/quantification-item.component';
 
 export interface Q4SourceChip {
   label: string;
 }
 
 /**
- * The measure part of one Actual count row: number, then unit and category.
- * `20 Individuals (Community Members)`, `45% Adoption Rate`, `15 hectares restored` (macro Other).
- */
-export const describeMeasure = (q: QuantificationItemData, categories: QuantificationUnitCategory[] = []): string => {
-  const unit = (q.unit ?? '').trim();
-  const macro = (q.unit_macro_category ?? '').trim();
-  const isOther = macro === OTHER_UNIT_MACRO;
-  const percentCategory = categories.some(c => c.macro_category === macro && c.name === unit && c.is_percentage);
-  const isPercentage = !!unit && (isOther ? PERCENT_TEXT_PATTERN.test(unit) : percentCategory);
-
-  const hasNumber = q.number !== null && q.number !== undefined && `${q.number}` !== '';
-  const suffix = isPercentage ? '%' : '';
-  const amount = hasNumber ? `${Number(q.number).toLocaleString('en-US')}${suffix}` : '';
-
-  let unitText = unit;
-  if (unit && macro && !isOther && !isPercentage) unitText = `${macro} (${unit})`;
-  else if (!unit && macro && !isOther) unitText = macro;
-
-  return [amount, unitText].filter(Boolean).join(' ');
-};
-
-/**
  * OICR Details 2026 — Short Outcome/Impact Statement as four questions.
- * "What outcome or impact was achieved?" is read-only: it is written from the Actual count rows,
- * one line per measure (`<number> <unit> (<category>): <narrative>`), and always follows them.
+ * "What outcome or impact was achieved?" is read-only: it is the narrative of each Actual count row,
+ * one per line, and always follows them. The Quantification guidance asks users to state the number
+ * and unit inside the narrative, so nothing else is added.
  */
 @Component({
   selector: 'app-short-outcome-2026',
@@ -47,31 +25,20 @@ export class ShortOutcome2026Component {
   readonly wordLimit = 25;
   body = input.required<WritableSignal<PatchOicr>>();
   quantifications = input<QuantificationItemData[]>([]);
-  /** Unit category catalog, to tell percentage categories apart. */
-  unitCategories = input<QuantificationUnitCategory[]>([]);
   disabled = input(false);
 
-  /** Actual count rows with anything filled in, in order, with their 1-based position. */
-  private readonly measureRows = computed(() =>
+  /** Actual count rows that carry a narrative, in order, with their 1-based position. */
+  private readonly narrativeRows = computed(() =>
     this.quantifications()
-      .map((q, i) => ({
-        no: i + 1,
-        unit: (q.unit ?? '').trim(),
-        measure: describeMeasure(q, this.unitCategories()),
-        comment: (q.comments ?? '').trim()
-      }))
-      .filter(r => r.measure || r.comment)
+      .map((q, i) => ({ no: i + 1, unit: (q.unit ?? '').trim(), comment: (q.comments ?? '').trim() }))
+      .filter(r => r.comment)
   );
 
-  /** One line per measure: `<number> <unit> (<category>): <narrative>`. */
-  readonly autoText = computed(() =>
-    this.measureRows()
-      .map(r => (r.measure && r.comment ? `${r.measure}: ${r.comment}` : r.measure || r.comment))
-      .join('\n')
-  );
+  /** The narratives, one per line. */
+  readonly autoText = computed(() => this.narrativeRows().map(r => r.comment).join('\n'));
 
   readonly sourceChips = computed<Q4SourceChip[]>(() =>
-    this.measureRows().map(r => ({ label: `ACTUAL COUNT # ${r.no}${r.unit ? ' · ' + r.unit : ''}` }))
+    this.narrativeRows().map(r => ({ label: `ACTUAL COUNT # ${r.no}${r.unit ? ' · ' + r.unit : ''}` }))
   );
 
   readonly q4Value = computed(() => this.body()().outcome_achieved ?? '');
@@ -79,11 +46,11 @@ export class ShortOutcome2026Component {
 
   readonly q4Note = computed(() =>
     this.autoText()
-      ? 'Written from Quantification [Actual count]: the number, unit, category and narrative of each measure. To change it, edit those measures below.'
-      : 'This answer fills in by itself with each measure you report in Quantification [Actual count], below: its number, unit, category and narrative.'
+      ? 'Taken from the narrative of each measure in Quantification [Actual count]. To change it, edit those narratives below.'
+      : 'This answer fills in by itself with the narrative you write for each measure in Quantification [Actual count], below.'
   );
 
-  /** Q4 always follows the Actual count rows; a hand-edited answer saved earlier is replaced too. */
+  /** Q4 always follows the Actual count narratives; a hand-edited answer saved earlier is replaced too. */
   private readonly followQuantification = effect(() => {
     const auto = this.autoText();
     const current = this.body()();
