@@ -138,6 +138,14 @@ export class AllianceSidebarComponent implements OnInit, AfterViewInit, OnDestro
             link: '/administration/ods-admin/institutional-objectives',
             icon: 'pi-flag',
             iconSize: '13px'
+          },
+          // @akili-spec institutional-performance/institutional-indicators T-14 — R-KPI-024: third item, after
+          // Institutional Objectives. The link equals the route path in app.routes.ts (KZ-017).
+          {
+            label: 'KPI setup',
+            link: '/administration/ods-admin/kpi-setup',
+            icon: 'pi-sliders-h',
+            iconSize: '13px'
           }
         ]
       });

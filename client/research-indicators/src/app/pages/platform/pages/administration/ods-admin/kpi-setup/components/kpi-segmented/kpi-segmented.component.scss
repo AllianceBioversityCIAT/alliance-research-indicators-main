@@ -1,0 +1,60 @@
+// Tokens only. Mock: #1c3d6b selected -> --ac-primary-blue-400, #c9d3de border -> --ac-grey-300, amber -> --ac-warning-1.
+// Dark mode: --ac-white-1 and --ac-grey-900 are both #e5e5e5 there, so the unpressed surface is --ac-grey-100
+// (#f4f7f9 / #2b2b2b) with --ac-grey-900 text (#191919 / #e5e5e5). Pressed: --ac-primary-blue-400 (#153c71 / #1c2938) with --ac-white-1 (#fff / #e5e5e5).
+:host {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 6px;
+  background: var(--ac-grey-100);
+}
+
+:host(.kpi-segmented--empty) {
+  border-color: var(--ac-warning-1);
+}
+
+.kpi-segmented__button {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  border-left: 1px solid var(--ac-grey-300);
+  background: var(--ac-grey-100);
+  color: var(--ac-grey-900);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kpi-segmented__button:first-child {
+  border-left: 0;
+}
+
+.kpi-segmented__button[aria-pressed='true'] {
+  background: var(--ac-primary-blue-400);
+  color: var(--ac-white-1);
+}
+
+.kpi-segmented__button:disabled {
+  background: var(--ac-grey-200);
+  color: var(--ac-grey-600);
+  font-weight: 400;
+  cursor: not-allowed;
+}
+
+.kpi-segmented__button:focus-visible {
+  outline: 2px solid var(--ac-pfm-accent-navy);
+  outline-offset: -3px;
+}
+
+// On a pressed (navy) button the navy ring vanishes: draw a white inset ring instead (the host clips an outward one).
+.kpi-segmented__button[aria-pressed='true']:focus-visible {
+  outline-color: var(--ac-white-1);
+}

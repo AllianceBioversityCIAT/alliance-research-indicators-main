@@ -5,8 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Brackets, DataSource, FindOperator } from 'typeorm';
+import { DataSource, FindOperator } from 'typeorm';
 import { ControlListsService } from './control-lists.service';
+import { ControlListMetadataService } from './control-list-metadata.service';
 import { ControlListCategoryRepository } from './repositories/control-list-category.repository';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -137,6 +138,10 @@ describe('ControlListsService', () => {
     getInUseCount: mockGetInUseCount,
   };
 
+  // R-KPI-003: metadata reads live in the singleton metadata service.
+  const mockLoadMetadata = jest.fn();
+  const mockMetadataGetValuesByKey = jest.fn();
+
   let logSpy: jest.SpyInstance;
   let warnSpy: jest.SpyInstance;
 
@@ -189,6 +194,7 @@ describe('ControlListsService', () => {
     // list-has-values delete check) stay 0 unless a test overrides them.
     mockValueFind.mockResolvedValue([]);
     mockValueCount.mockResolvedValue(0);
+    mockLoadMetadata.mockResolvedValue(new Map());
     mockGetConsumerNamesForKey.mockReturnValue([]);
     mockGetInUseCounts.mockResolvedValue(new Map());
     mockGetInUseCount.mockResolvedValue(0);
@@ -241,6 +247,16 @@ describe('ControlListsService', () => {
           useValue: mockPortfolioRepository,
         },
         { provide: DataSource, useValue: mockDataSource },
+        // R-KPI-002: no attributes declared in these suites, so no metadata rows.
+        {
+          provide: ControlListMetadataService,
+          useValue: {
+            resolveValueMetadata: jest.fn().mockResolvedValue([]),
+            loadMetadata: mockLoadMetadata,
+            getValuesByKey: mockMetadataGetValuesByKey,
+            writeValueMetadata: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -1162,6 +1178,7 @@ describe('ControlListsService', () => {
           inUse: 0,
           appliesTo: [],
           appliesToAll: true,
+          metadata: {},
         },
         {
           id: 8,
@@ -1174,6 +1191,7 @@ describe('ControlListsService', () => {
           inUse: 0,
           appliesTo: [],
           appliesToAll: true,
+          metadata: {},
         },
       ]);
     });
@@ -2010,140 +2028,36 @@ describe('ControlListsService', () => {
     });
   });
 
-  describe('getValuesByKey (A13, T-04, R-CLG-009)', () => {
-    // R-CLG-004: the key alone selects the list - no scope key in the lookup.
-    it('throws NotFoundException for an unknown key (R-CLG-004 AC.1) without building a query', async () => {
-      mockListFindOne.mockResolvedValue(null);
+  describe('getValuesByKey (A13, R-KPI-003)', () => {
+    // The query/order/filter tests moved with the read to
+    // control-list-metadata.service.spec.ts (design 5.7).
+    it('delegates to the metadata service with the options and returns its result unchanged', async () => {
+      const expected = [{ id: 1, metadata: { decimals: 0 } }];
+      mockMetadataGetValuesByKey.mockResolvedValue(expected);
 
-      await expect(service.getValuesByKey('kpi.unknown', true)).rejects.toThrow(
-        NotFoundException,
-      );
-      expect(mockListFindOne).toHaveBeenCalledWith({
-        where: { list_key: 'kpi.unknown', is_active: true },
+      const result = await service.getValuesByKey('kpi.direction', false, 2);
+
+      expect(mockMetadataGetValuesByKey).toHaveBeenCalledWith('kpi.direction', {
+        activeOnly: false,
+        portfolioId: 2,
       });
-      expect(mockValueCreateQueryBuilder).not.toHaveBeenCalled();
+      expect(result).toBe(expected);
     });
+  });
 
-    // R-CTL-006 "Ordered read" + the natural-sort tie-break (same family as
-    // T-03's comparator fixture): equal display order, UOM-2 before UOM-10.
-    it('orders by display order first, then natural code (UOM-2 before UOM-10 at equal order)', async () => {
-      mockListFindOne.mockResolvedValue(
-        buildList({ id: 3, list_key: 'kpi.unit_of_measure' }),
-      );
-      mockQbGetMany.mockResolvedValue([
-        buildValue({ id: 1, list_id: 3, code: 'UOM-10', display_order: 1 }),
-        buildValue({ id: 2, list_id: 3, code: 'UOM-2', display_order: 1 }),
-        buildValue({ id: 3, list_id: 3, code: 'UOM-1', display_order: 0 }),
+  describe('getValues (A9) metadata (R-KPI-002 AC.2)', () => {
+    it('attaches each value metadata from the metadata service, {} when it has none', async () => {
+      mockListFindOne.mockResolvedValue(buildList({ id: 2 }));
+      mockValueFind.mockResolvedValue([
+        buildValue({ id: 1, list_id: 2 }),
+        buildValue({ id: 2, list_id: 2, code: 'DIR-02' }),
       ]);
+      mockLoadMetadata.mockResolvedValue(new Map([[1, { decimals: 0 }]]));
 
-      const result = await service.getValuesByKey('kpi.unit_of_measure', true);
+      const result = await service.getValues(2);
 
-      expect(result.map((v) => v.code)).toEqual(['UOM-1', 'UOM-2', 'UOM-10']);
-    });
-
-    // KZ-017: the next four tests pin PLUMBING on a chainable double - which
-    // clauses are added in which situation. They do NOT, and cannot, show the
-    // operator precedence of the generated SQL: that property (the `OR` of the
-    // portfolio condition never widening the surrounding `AND`s) is asserted on
-    // a real MySQL in `test/control-lists-applies-to.integration-spec.ts`.
-    it('restricts to the list and, when activeOnly is true (default), to active values', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-
-      await service.getValuesByKey('kpi.direction', true);
-
-      expect(mockQbWhere).toHaveBeenCalledWith('cv.list_id = :listId', {
-        listId: 3,
-      });
-      expect(mockQbAndWhere).toHaveBeenCalledWith('cv.is_active = :isActive', {
-        isActive: true,
-      });
-    });
-
-    // R-CTL-004 "Deactivate": activeOnly=false includes inactive values.
-    it('adds no active clause when activeOnly is false', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-
-      await service.getValuesByKey('kpi.direction', false);
-
-      expect(mockQbWhere).toHaveBeenCalledWith('cv.list_id = :listId', {
-        listId: 3,
-      });
-      expect(mockQbAndWhere).not.toHaveBeenCalled();
-    });
-
-    // R-CLG-009 *No filter*: without portfolioId every value is returned, and
-    // no portfolio is even looked up.
-    it('adds no portfolio condition and asks no portfolio question without portfolioId', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-
-      await service.getValuesByKey('kpi.direction', true);
-
-      expect(mockPortfolioFindOne).not.toHaveBeenCalled();
-      const conditions = mockQbAndWhere.mock.calls.map((call) => call[0]);
-      expect(conditions.some((c) => c instanceof Brackets)).toBe(false);
-    });
-
-    it('adds the portfolio condition as ONE Brackets group when portfolioId names an active portfolio', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-      mockPortfolioFindOne.mockResolvedValue({ id: 2 });
-
-      await service.getValuesByKey('kpi.direction', true, 2);
-
-      expect(mockPortfolioFindOne).toHaveBeenCalledWith({
-        where: { id: 2, is_active: true },
-        select: { id: true },
-      });
-      const brackets = mockQbAndWhere.mock.calls
-        .map((call) => call[0])
-        .filter((c) => c instanceof Brackets);
-      expect(brackets).toHaveLength(1);
-    });
-
-    // R-CLG-009 *Unknown portfolio*: 404 on the read; the lookup asks for an
-    // ACTIVE portfolio, so an inactive one is the same 404.
-    it('answers 404 for an unknown or inactive portfolioId and reads no values', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-      mockPortfolioFindOne.mockResolvedValue(null);
-
-      await expect(
-        service.getValuesByKey('kpi.direction', true, 99),
-      ).rejects.toMatchObject({
-        status: 404,
-        message: 'Portfolio 99 not found',
-      });
-      expect(mockPortfolioFindOne.mock.calls[0][0].where.is_active).toBe(true);
-      expect(mockValueCreateQueryBuilder).not.toHaveBeenCalled();
-      expect(mockQbGetMany).not.toHaveBeenCalled();
-    });
-
-    it('attaches the summed in-use count per value, same as A9', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-      mockQbGetMany.mockResolvedValue([
-        buildValue({ id: 1, list_id: 3, code: 'DIR-01', display_order: 0 }),
-      ]);
-      mockGetInUseCounts.mockResolvedValue(new Map([[1, 4]]));
-
-      const result = await service.getValuesByKey('kpi.direction', true);
-
-      expect(result[0].inUse).toBe(4);
-    });
-
-    // R-CLG-009 *No filter*: each value carries its Applies to set.
-    it('attaches appliesTo / appliesToAll to every value', async () => {
-      mockListFindOne.mockResolvedValue(buildList({ id: 3 }));
-      mockQbGetMany.mockResolvedValue([
-        buildValue({ id: 1, list_id: 3, code: 'DIR-01', display_order: 0 }),
-        buildValue({ id: 3, list_id: 3, code: 'DIR-03', display_order: 2 }),
-      ]);
-      mockLinkFind.mockResolvedValue([{ value_id: '3', portfolio_id: '2' }]);
-      mockPortfolioFind.mockResolvedValue([{ id: 2 }]);
-
-      const result = await service.getValuesByKey('kpi.direction', true);
-
-      expect(result.map((v) => [v.id, v.appliesTo, v.appliesToAll])).toEqual([
-        [1, [], true],
-        [3, [2], false],
-      ]);
+      expect(mockLoadMetadata).toHaveBeenCalledWith([1, 2]);
+      expect(result.map((v) => v.metadata)).toEqual([{ decimals: 0 }, {}]);
     });
   });
 });

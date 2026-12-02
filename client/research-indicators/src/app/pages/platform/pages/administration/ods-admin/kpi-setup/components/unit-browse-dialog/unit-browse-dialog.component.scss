@@ -1,0 +1,99 @@
+@use '../kpi-unit-type';
+
+// Tokens only (design §6.7). jsdom cannot judge layout or colour (KZ-017).
+.unit-browse__sub,
+.unit-browse__hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-700);
+}
+
+.unit-browse__toolbar {
+  display: flex;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.unit-browse__hint {
+  margin-bottom: 8px;
+}
+
+:host ::ng-deep .unit-browse__tree {
+  max-height: 55vh;
+  overflow: auto;
+}
+
+// Dark pairs: checked box --ac-primary-blue-400 (#153c71 / #1c2938) with --ac-white-1, bordered --ac-pfm-accent-navy (#0d2b4e / #7c9cb9); indeterminate box and selected count use --ac-pfm-accent-navy; selected row --ac-pfm-info-bg (#e7eefa / #1b2b46).
+// Row: check box, bold name, full name, type badge, count at the right. Selected rows take the light-blue surface.
+:host ::ng-deep .unit-browse__tree .p-tree-node-content.p-tree-node-selected {
+  background: var(--ac-pfm-info-bg);
+  color: inherit;
+}
+
+.unit-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.unit-row__box {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ac-grey-500);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--ac-pfm-accent-navy);
+}
+
+.unit-row__box[data-state='checked'] {
+  border-color: var(--ac-pfm-accent-navy);
+  background: var(--ac-primary-blue-400);
+  color: var(--ac-white-1);
+}
+
+.unit-row__box[data-state='indeterminate'] {
+  border-color: var(--ac-pfm-accent-navy);
+}
+
+.unit-row__name {
+  font-weight: 700;
+  color: var(--ac-grey-900);
+}
+
+.unit-row__full {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ac-grey-700);
+}
+
+.unit-row__badge {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.unit-row__count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ac-grey-700);
+}
+
+.unit-row--selected .unit-row__count {
+  color: var(--ac-pfm-accent-navy);
+  font-weight: 600;
+}

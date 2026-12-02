@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -109,4 +110,21 @@ export class CreateControlListValueDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   portfolioIds?: number[];
+  // R-KPI-002: values for the attributes the list declares, keyed by
+  // `attr_key`. Types, bounds, choices, required and undeclared keys are the
+  // service's checks (`ControlListMetadataService`) because they need the
+  // list's declaration.
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Metadata by attribute key (boolean | number | string | null). ' +
+      "Validated against the list's declared attributes: wrong type, " +
+      'out-of-bounds NUMBER, CHOICE outside its choices, missing required ' +
+      'attribute or undeclared key -> 400 naming the attribute',
+    example: { decimals: 1 },
+  })
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, boolean | number | string | null>;
 }

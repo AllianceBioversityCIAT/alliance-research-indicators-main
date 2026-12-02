@@ -10,6 +10,7 @@ import { CacheService } from '@services/cache/cache.service';
 import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
 import { appConfigurationGuard } from '@guards/app-configuration.guard';
 import { centerAdminGuard } from '@guards/center-admin.guard';
+import { odsAdminGuard } from '@guards/ods-admin.guard';
 
 /** Recursively finds a route declaration by its own `path`, independent of nesting depth. */
 function findRouteByPath(routeList: Routes, path: string): Route | undefined {
@@ -166,6 +167,67 @@ describe('app.routes — control-lists route (System admin)', () => {
     await expect(navigateWithRoles([SYSTEM_ADMIN], '/administration/center-admin/control-lists')).resolves.not.toBe(
       '/administration/center-admin/control-lists'
     );
+  });
+});
+
+/**
+ * institutional-performance/institutional-indicators T-14 (R-KPI-023 AC.2, R-KPI-024, KZ-017).
+ * The route table is asserted directly and the router is asked to resolve the exact sidebar link,
+ * with a REAL RolesService fed with role data (a boolean stand-in would pass whatever it returns).
+ * The denied URL is redirected to /home, the guard's existing "not authorized" destination.
+ */
+describe('app.routes — kpi-setup route (ODS Admin)', () => {
+  const SIDEBAR_LINK = '/administration/ods-admin/kpi-setup';
+
+  type RoleEntry = { role_id: number; role?: { focus_id?: number; sec_role_id?: number } };
+
+  const navigateWithRoles = async (roleList: RoleEntry[], url: string) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideLocationMocks(),
+        {
+          provide: CacheService,
+          useValue: {
+            isLoggedIn: signal(true),
+            isValidatingToken: signal(false),
+            dataCache: signal({ user: { user_role_list: roleList } })
+          }
+        },
+        { provide: CreateResultManagementService, useValue: { editingOicr: () => false } }
+      ]
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(url).catch(() => undefined);
+    return router.url;
+  };
+
+  const SYSTEM_ADMIN: RoleEntry = { role_id: 1 };
+  const ODS_ADMIN: RoleEntry = { role_id: 11 };
+  const CENTER_ADMIN: RoleEntry = { role_id: 9, role: { focus_id: 1, sec_role_id: 9 } };
+  const CONTRIBUTOR_ONLY: RoleEntry = { role_id: 2 };
+
+  it('declares canMatch: [odsAdminGuard] on administration/ods-admin/kpi-setup', () => {
+    const route = findRouteByPath(routes, 'administration/ods-admin/kpi-setup');
+    expect(route).toBeTruthy();
+    expect(route?.canMatch).toEqual([odsAdminGuard]);
+  });
+
+  it('keeps the sidebar link equal to the declared route path', () => {
+    expect(SIDEBAR_LINK).toBe(`/${findRouteByPath(routes, 'administration/ods-admin/kpi-setup')?.path}`);
+  });
+
+  it('admits an ODS Admin (role 11) and a System Admin (role 1) to the sidebar link', async () => {
+    await expect(navigateWithRoles([ODS_ADMIN], SIDEBAR_LINK)).resolves.toBe(SIDEBAR_LINK);
+    await expect(navigateWithRoles([SYSTEM_ADMIN], SIDEBAR_LINK)).resolves.toBe(SIDEBAR_LINK);
+  });
+
+  it('redirects a Center Admin and a Contributor-only user typing the URL to /home', async () => {
+    await expect(navigateWithRoles([CENTER_ADMIN], SIDEBAR_LINK)).resolves.toBe('/home');
+    await expect(navigateWithRoles([CONTRIBUTOR_ONLY], SIDEBAR_LINK)).resolves.toBe('/home');
   });
 });
 

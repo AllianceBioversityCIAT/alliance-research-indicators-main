@@ -37,6 +37,8 @@ The following variables are defined in the `:root` for both light and dark theme
 ### Light Blue
 
 - `--ac-light-blue-50`: `#e6f2ff` — surface tint, not a ramp step: the quietest blue that still reads as blue beside `--ac-grey-100`. Use it for "selected but calm" backgrounds (filter chips), never for text.
+- `--ac-light-blue-75`: `#d9e1eb` — surface fill between `-50` and `-100` (active view-toggle). Lightness sits about halfway from `-50` to `-100`. Not a saturated ramp colour.
+- `--ac-light-blue-95`: `#b8d4e8` — the next surface fill (active view-toggle hover). Still lighter than `-100`, so it stays below that index.
 - `--ac-light-blue-100`: `#79d9ff`
 - `--ac-light-blue-200`: `#00b6ff`
 - `--ac-light-blue-300`: `#1689ca`
@@ -125,6 +127,8 @@ When the dark mode is active, the following variables will be applied:
 
 - `--ac-background`: `#191919`
 - `--ac-light-blue-50`: `#2f3d4d`
+- `--ac-light-blue-75`: `#8197b1` — same hue and saturation as dark `-50`, lifted so the dark `-400` icon (`#23466b`) clears 3:1 (3.24:1). On `#2f3d4d` that icon is 1.14:1, and against black the ceiling is 2.16:1.
+- `--ac-light-blue-95`: `#93a7bd` — one step lighter than `-75` (hover). Icon contrast 3.94:1.
 - `--ac-light-blue-100`: `#4a708b`
 - `--ac-light-blue-200`: `#369`
 - `--ac-light-blue-300`: `#2b5986`

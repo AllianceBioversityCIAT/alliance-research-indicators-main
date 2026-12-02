@@ -7,6 +7,7 @@ import { DataTableComponent } from '@shared/components/data-table/data-table.com
 import ControlListsComponent from './control-lists.component';
 import {
   ControlList,
+  ControlListAttribute,
   ControlListCategory,
   ControlListSummary,
   ControlListValue
@@ -113,6 +114,8 @@ const controlListValue = (overrides: Partial<ControlListValue> = {}): ControlLis
   // R-CLG-009 / AC.3: every value applies to all portfolios unless restricted (A9 `appliesTo`/`appliesToAll`).
   appliesTo: [],
   appliesToAll: true,
+  // R-KPI-003: `{}` for a list that declares no attributes.
+  metadata: {},
   ...overrides
 });
 
@@ -190,7 +193,12 @@ describe('ControlListsComponent', () => {
     GET_ControlListValues: jest.fn(),
     POST_ControlListValue: jest.fn(),
     PATCH_ControlListValue: jest.fn(),
-    DELETE_ControlListValue: jest.fn()
+    DELETE_ControlListValue: jest.fn(),
+    // institutional-indicators T-13 (CL1–CL4)
+    GET_ControlListAttributes: jest.fn(),
+    POST_ControlListAttribute: jest.fn(),
+    PATCH_ControlListAttribute: jest.fn(),
+    DELETE_ControlListAttribute: jest.fn()
   };
 
   // Every ApiService member the page reaches for that the mock does not define lands here — the
@@ -230,6 +238,10 @@ describe('ControlListsComponent', () => {
     api.POST_ControlListValue.mockResolvedValue(ok(controlListValue()));
     api.PATCH_ControlListValue.mockResolvedValue(ok(controlListValue()));
     api.DELETE_ControlListValue.mockResolvedValue(ok({ id: 101 }));
+    api.GET_ControlListAttributes.mockResolvedValue(ok([]));
+    api.POST_ControlListAttribute.mockResolvedValue(ok(null));
+    api.PATCH_ControlListAttribute.mockResolvedValue(ok(null));
+    api.DELETE_ControlListAttribute.mockResolvedValue(ok({ id: 0 }));
 
     await TestBed.configureTestingModule({
       imports: [ControlListsComponent],
@@ -579,9 +591,7 @@ describe('ControlListsComponent', () => {
     await setup([existing]);
     // No single offending field here (it is a category-has-lists conflict, not a column
     // conflict), so `errors` is the field-less object form — still never `errorDetail.description`.
-    api.DELETE_ControlListCategory.mockResolvedValueOnce(
-      fail(409, { description: 'This category still has 1 list. Remove its lists first.' })
-    );
+    api.DELETE_ControlListCategory.mockResolvedValueOnce(fail(409, { description: 'This category still has 1 list. Remove its lists first.' }));
 
     component.delete(existing);
     const alertConfig = actions.showGlobalAlert.mock.calls[0][0];
@@ -599,9 +609,7 @@ describe('ControlListsComponent', () => {
         confirmCallback: expect.objectContaining({ label: 'Close' })
       })
     );
-    expect(actions.showToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ detail: 'Category deleted successfully' })
-    );
+    expect(actions.showToast).not.toHaveBeenCalledWith(expect.objectContaining({ detail: 'Category deleted successfully' }));
   });
 
   // ─── Navigator a11y (NFR-CTL-004) ───────────────────────────────────────────────
@@ -731,9 +739,7 @@ describe('ControlListsComponent', () => {
       fixture.detectChanges();
 
       expect(component.selectedListId()).toBe(directionList.id);
-      expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-header-name"]')?.textContent?.trim()).toBe(
-        'Direction'
-      );
+      expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-header-name"]')?.textContent?.trim()).toBe('Direction');
     });
 
     // CR-2 / D-CTL-18: any list, seeded or created, can be deleted once empty, so Delete list
@@ -776,7 +782,7 @@ describe('ControlListsComponent', () => {
     // Follow-up to T-02: Code prefix was hidden entirely on edit. It must now show — disabled,
     // pre-filled with the list's real prefix — same treatment as System key above (KZ-001: asserted
     // on the rendered native input, not just `component.listForm()`).
-    it('shows the Code prefix input on edit, disabled, pre-filled with the list\'s real prefix', async () => {
+    it("shows the Code prefix input on edit, disabled, pre-filled with the list's real prefix", async () => {
       await setup([kpiCategory]);
       const el = fixture.nativeElement as HTMLElement;
 
@@ -948,7 +954,9 @@ describe('ControlListsComponent', () => {
     it('shows a blocked (409) list delete AS-IS behind a single Close, and does not toast success', async () => {
       await setup([kpiCategory]);
       component.selectList(directionList.id);
-      api.DELETE_ControlList.mockResolvedValueOnce(fail(409, { description: 'List "Direction" (key kpi.direction) cannot be deleted while it has values' }));
+      api.DELETE_ControlList.mockResolvedValueOnce(
+        fail(409, { description: 'List "Direction" (key kpi.direction) cannot be deleted while it has values' })
+      );
 
       component.deleteList();
       const alertConfig = actions.showGlobalAlert.mock.calls[actions.showGlobalAlert.mock.calls.length - 1][0];
@@ -1018,9 +1026,7 @@ describe('ControlListsComponent', () => {
       fixture.detectChanges();
 
       const el = fixture.nativeElement as HTMLElement;
-      const headers = Array.from(el.querySelectorAll('[data-testid^="column-header-"]')).map(node =>
-        node.getAttribute('data-testid')
-      );
+      const headers = Array.from(el.querySelectorAll('[data-testid^="column-header-"]')).map(node => node.getAttribute('data-testid'));
       const orderIndex = headers.indexOf('column-header-displayOrder');
       const inUseIndex = headers.indexOf('column-header-inUse');
       const activeIndex = headers.indexOf('column-header-isActive');
@@ -1159,9 +1165,7 @@ describe('ControlListsComponent', () => {
 
     it('pre-fills the proposed next code on create, computed from the already-loaded values of the SAME prefix', async () => {
       await setup([kpiCategory]);
-      api.GET_ControlListValues.mockResolvedValueOnce(
-        ok([controlListValue({ id: 1, code: 'DIR-07' }), controlListValue({ id: 2, code: 'DIR-03' })])
-      );
+      api.GET_ControlListValues.mockResolvedValueOnce(ok([controlListValue({ id: 1, code: 'DIR-07' }), controlListValue({ id: 2, code: 'DIR-03' })]));
       component.selectList(directionList.id);
       await fixture.whenStable();
       fixture.detectChanges();
@@ -1175,9 +1179,7 @@ describe('ControlListsComponent', () => {
     // unique index — a lowercase `dir-04` must count, or the pre-filled `DIR-02` would 409 on Save.
     it('counts a lowercase code of the same prefix when proposing the next code (dir-04 -> DIR-05)', async () => {
       await setup([kpiCategory]);
-      api.GET_ControlListValues.mockResolvedValueOnce(
-        ok([controlListValue({ id: 1, code: 'DIR-01' }), controlListValue({ id: 2, code: 'dir-04' })])
-      );
+      api.GET_ControlListValues.mockResolvedValueOnce(ok([controlListValue({ id: 1, code: 'DIR-01' }), controlListValue({ id: 2, code: 'dir-04' })]));
       component.selectList(directionList.id);
       await fixture.whenStable();
       fixture.detectChanges();
@@ -1192,7 +1194,11 @@ describe('ControlListsComponent', () => {
       const orgCategory = category({ id: 3, name: 'Organizational structure', lists: [orgLevelList] });
       await setup([orgCategory]);
       api.GET_ControlListValues.mockResolvedValueOnce(
-        ok([controlListValue({ id: 1, listId: 20, code: 'L1' }), controlListValue({ id: 2, listId: 20, code: 'L4' }), controlListValue({ id: 3, listId: 20, code: 'L2' })])
+        ok([
+          controlListValue({ id: 1, listId: 20, code: 'L1' }),
+          controlListValue({ id: 2, listId: 20, code: 'L4' }),
+          controlListValue({ id: 3, listId: 20, code: 'L2' })
+        ])
       );
       component.selectList(orgLevelList.id);
       await fixture.whenStable();
@@ -1300,10 +1306,7 @@ describe('ControlListsComponent', () => {
 
       await component.saveValue();
 
-      expect(api.POST_ControlListValue).toHaveBeenCalledWith(
-        directionList.id,
-        expect.objectContaining({ displayOrder: 0 })
-      );
+      expect(api.POST_ControlListValue).toHaveBeenCalledWith(directionList.id, expect.objectContaining({ displayOrder: 0 }));
     });
 
     it('omits displayOrder on PATCH when the Order field was cleared (null), instead of wiping it to 0', async () => {
@@ -1450,7 +1453,14 @@ describe('ControlListsComponent', () => {
     // rule distinguishes (design §10 / tasks T-02 disqualifier): unrestricted, restricted-to-P2,
     // restricted to a SET containing P2, linked only to INACTIVE portfolios, and an inactive value.
     const increase = controlListValue({ id: 1, code: 'DIR-01', value: 'Increase', displayOrder: 1 });
-    const maintain = controlListValue({ id: 2, code: 'DIR-02', value: 'Maintain within range', displayOrder: 2, appliesTo: [2], appliesToAll: false });
+    const maintain = controlListValue({
+      id: 2,
+      code: 'DIR-02',
+      value: 'Maintain within range',
+      displayOrder: 2,
+      appliesTo: [2],
+      appliesToAll: false
+    });
     const legacy = controlListValue({ id: 3, code: 'DIR-03', value: 'Legacy band', displayOrder: 3, appliesTo: [], appliesToAll: false });
     const both = controlListValue({ id: 4, code: 'DIR-04', value: 'Both portfolios', displayOrder: 4, appliesTo: [1, 2], appliesToAll: false });
     const retired = controlListValue({ id: 5, code: 'DIR-05', value: 'Retired value', displayOrder: 5, isActive: false });
@@ -1570,7 +1580,13 @@ describe('ControlListsComponent', () => {
 
       const appliesToIndex = exported[0].indexOf('Applies to');
       expect(appliesToIndex).toBeGreaterThan(-1);
-      expect(exported.slice(1).map(row => row[appliesToIndex])).toEqual(['All', 'Portfolio 2', 'No active portfolio', 'Portfolio 1, Portfolio 2', 'All']);
+      expect(exported.slice(1).map(row => row[appliesToIndex])).toEqual([
+        'All',
+        'Portfolio 2',
+        'No active portfolio',
+        'Portfolio 1, Portfolio 2',
+        'All'
+      ]);
     });
 
     // ─── Show values for: filter (same rule as A13, client-side) ───────────────────────────────
@@ -1818,6 +1834,410 @@ describe('ControlListsComponent', () => {
       component.valueForm.update(current => ({ ...current, value: 'New one' }));
       await component.saveValue();
       expect(api.POST_ControlListValue.mock.calls[0][1]).not.toHaveProperty('portfolioIds');
+    });
+  });
+  // ─── institutional-indicators T-13: Metadata fields + value metadata (R-KPI-001, R-KPI-002, design §6.6) ──────
+
+  describe('metadata fields', () => {
+    const attr = (overrides: Partial<ControlListAttribute>): ControlListAttribute => ({
+      id: 1,
+      listId: 10,
+      key: 'notes',
+      name: 'Notes',
+      description: null,
+      dataType: 'TEXT',
+      choices: null,
+      min: null,
+      max: null,
+      isRequired: false,
+      defaultValue: null,
+      isSystem: false,
+      displayOrder: 0,
+      ...overrides
+    });
+    // Disqualifier: ids and display orders DISAGREE — id order is notes, flag, decimals, value_type; display order is the reverse-ish.
+    const notes = attr({ id: 1, key: 'notes', name: 'Notes', dataType: 'TEXT', displayOrder: 3 });
+    const flag = attr({ id: 2, key: 'allows_unit_targets', name: 'Allows unit targets', dataType: 'BOOLEAN', displayOrder: 1, isSystem: true });
+    const decimals = attr({
+      id: 3,
+      key: 'decimals',
+      name: 'Decimals',
+      dataType: 'NUMBER',
+      min: 0,
+      max: 4,
+      isRequired: true,
+      defaultValue: 0,
+      displayOrder: 2,
+      isSystem: true
+    });
+    const valueType = attr({ id: 4, key: 'value_type', name: 'Value type', dataType: 'CHOICE', choices: ['integer', 'decimal'], displayOrder: 0 });
+    const attributes = [notes, flag, decimals, valueType];
+    const expectedKeys = ['value_type', 'allows_unit_targets', 'decimals', 'notes'];
+
+    const list = listSummary({ id: 10, key: 'kpi.unit_of_measure', name: 'Unit of measure', codePrefix: 'UOM' });
+    const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const q = <T extends HTMLElement>(testId: string): T => root().querySelector(`[data-testid="${testId}"]`) as T;
+
+    // The PrimeNG selects of the modals: the testid sits on the <p-select> host; drive them through their model output.
+    const selectDe = (testId: string) => fixture.debugElement.query(By.css(`[data-testid="${testId}"]`));
+    const selectInstance = (testId: string): Select => selectDe(testId).componentInstance as Select;
+    function choose(testId: string, value: string | null): void {
+      selectDe(testId).triggerEventHandler('ngModelChange', value);
+      fixture.detectChanges();
+    }
+
+    async function settle(): Promise<void> {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    async function openList(
+      attributesResponse: () => Promise<unknown> = () => Promise.resolve(ok(attributes)),
+      values: ControlListValue[] = []
+    ): Promise<void> {
+      await setup([category({ lists: [list] })]);
+      api.GET_ControlListValues.mockResolvedValue(ok(values));
+      api.GET_ControlListAttributes.mockImplementation(attributesResponse);
+      component.selectList(list.id);
+      await settle();
+    }
+
+    /** Clicks the rendered "Add value" button — the product's own transition into the modal (KZ-015). */
+    async function openValueModal(): Promise<void> {
+      q('add-value-button').querySelector('button')!.click();
+      await settle();
+    }
+
+    function type(input: HTMLInputElement, value: string): void {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    }
+
+    it('renders one control per attribute in display_order, not id order, with the matching control type', async () => {
+      await openList();
+      await openValueModal();
+
+      const rendered = Array.from(root().querySelectorAll('[data-testid^="metadata-field-"]')).map(el =>
+        (el.getAttribute('data-testid') ?? '').replace('metadata-field-', '')
+      );
+      expect(rendered).toEqual(expectedKeys);
+      expect(q('metadata-input-value_type').tagName).toBe('P-SELECT');
+      expect(q<HTMLInputElement>('metadata-input-allows_unit_targets').type).toBe('checkbox');
+      expect(q<HTMLInputElement>('metadata-input-decimals').type).toBe('number');
+      expect(q<HTMLInputElement>('metadata-input-notes').type).toBe('text');
+      // Choices render as options; the number input carries the declared bounds.
+      expect((selectInstance('metadata-input-value_type').options as { label: string }[]).map(o => o.label)).toEqual(['integer', 'decimal']);
+      expect(q<HTMLInputElement>('metadata-input-decimals').getAttribute('min')).toBe('0');
+      expect(q<HTMLInputElement>('metadata-input-decimals').getAttribute('max')).toBe('4');
+      // The new value starts from the default (decimals = 0).
+      expect(q<HTMLInputElement>('metadata-input-decimals').value).toBe('0');
+    });
+
+    it('shows the red asterisk only on required attributes', async () => {
+      await openList();
+      await openValueModal();
+
+      const star = (key: string): boolean => !!q(`metadata-field-${key}`).querySelector('.text-red-500');
+      expect(star('decimals')).toBe(true);
+      expect(star('notes')).toBe(false);
+      expect(star('value_type')).toBe(false);
+      expect(star('allows_unit_targets')).toBe(false);
+    });
+
+    it('sends metadata typed (boolean true, number 2.5, never strings) after the controls are changed in the open modal', async () => {
+      await openList();
+      await openValueModal();
+      component.valueForm.update(current => ({ ...current, value: 'Hours' }));
+
+      choose('metadata-input-value_type', 'decimal');
+      q<HTMLInputElement>('metadata-input-allows_unit_targets').click();
+      type(q<HTMLInputElement>('metadata-input-decimals'), '2.5');
+      type(q<HTMLInputElement>('metadata-input-notes'), '  per hour ');
+      await component.saveValue();
+
+      const [listId, body] = api.POST_ControlListValue.mock.calls[0];
+      expect(listId).toBe(10);
+      expect(body.metadata).toEqual({ value_type: 'decimal', allows_unit_targets: true, decimals: 2.5, notes: 'per hour' });
+      expect(typeof body.metadata.decimals).toBe('number');
+      expect(typeof body.metadata.allows_unit_targets).toBe('boolean');
+    });
+
+    it('on create, an empty optional field is omitted; on edit it is sent as null to clear the stored value', async () => {
+      const stored = controlListValue({ id: 301, code: 'UOM-01', value: 'Hours', metadata: { notes: 'old', decimals: 1, allows_unit_targets: true, value_type: 'integer' } });
+      await openList(undefined, [stored]);
+      await openValueModal();
+      component.valueForm.update(current => ({ ...current, value: 'New' }));
+      await component.saveValue();
+      expect(Object.keys(api.POST_ControlListValue.mock.calls[0][1].metadata).sort()).toEqual(['allows_unit_targets', 'decimals']);
+
+      component.startEditValue(stored);
+      fixture.detectChanges();
+      expect(q<HTMLInputElement>('metadata-input-notes').value).toBe('old');
+      type(q<HTMLInputElement>('metadata-input-notes'), '');
+      await component.saveValue();
+
+      expect(api.PATCH_ControlListValue.mock.calls[0][1].metadata).toEqual({
+        value_type: 'integer',
+        allows_unit_targets: true,
+        decimals: 1,
+        notes: null
+      });
+    });
+
+    it('editing before CL1 resolves never sends a clear or false for metadata keys the admin was never shown', async () => {
+      const stored = controlListValue({ id: 303, code: 'UOM-03', value: 'Kilos', metadata: { allows_unit_targets: true, notes: 'keep', decimals: 1 } });
+      await setup([category({ lists: [list] })]);
+      api.GET_ControlListValues.mockResolvedValue(ok([stored]));
+      let releaseAttributes!: (value: unknown) => void;
+      api.GET_ControlListAttributes.mockImplementation(() => new Promise(resolve => (releaseAttributes = resolve)));
+      component.selectList(list.id);
+      await settle(); // values are in, CL1 is still pending
+
+      component.startEditValue(stored);
+      releaseAttributes(ok([notes, flag, valueType])); // none required: the stale-form save is not blocked
+      await settle();
+      component.valueForm.update(current => ({ ...current, description: 'edited' }));
+      await component.saveValue();
+
+      const body = api.PATCH_ControlListValue.mock.calls[0][1];
+      const sent = body.metadata ?? {};
+      expect(Object.values(sent)).not.toContain(false);
+      expect(Object.values(sent)).not.toContain(null);
+      expect(sent).not.toHaveProperty('allows_unit_targets');
+      expect(sent).not.toHaveProperty('notes');
+    });
+
+    it('Add value and the row Edit are disabled while the metadata fields are still loading', async () => {
+      await setup([category({ lists: [list] })]);
+      api.GET_ControlListValues.mockResolvedValue(ok([controlListValue({ id: 304 })]));
+      let releaseAttributes!: (value: unknown) => void;
+      api.GET_ControlListAttributes.mockImplementation(() => new Promise(resolve => (releaseAttributes = resolve)));
+      component.selectList(list.id);
+      await settle();
+
+      expect(q('add-value-button').querySelector('button')!.disabled).toBe(true);
+      expect(q<HTMLButtonElement>('edit-value-button').disabled).toBe(true);
+      releaseAttributes(ok(attributes));
+      await settle();
+      expect(q('add-value-button').querySelector('button')!.disabled).toBe(false);
+      expect(q<HTMLButtonElement>('edit-value-button').disabled).toBe(false);
+    });
+
+    it('a cleared required TEXT field says it is required, not out of range', async () => {
+      const req = attr({ id: 7, key: 'label', name: 'Label', dataType: 'TEXT', isRequired: true });
+      await openList(() => Promise.resolve(ok([req])));
+      await openValueModal();
+      type(q<HTMLInputElement>('metadata-input-label'), 'x');
+      type(q<HTMLInputElement>('metadata-input-label'), '');
+
+      expect(q('metadata-error-label').textContent).toContain('Label is required');
+      expect(q<HTMLInputElement>('metadata-input-label').getAttribute('aria-required')).toBe('true');
+      expect(q<HTMLInputElement>('metadata-input-label').getAttribute('aria-describedby')).toBe('metadata-err-label');
+    });
+
+    it('a non-numeric NUMBER default is a validation error, not a silent null', async () => {
+      const custom = attr({ id: 9, key: 'weight', name: 'Weight', dataType: 'NUMBER', displayOrder: 5 });
+      await openList(() => Promise.resolve(ok([custom])));
+      await openAttributesModal();
+      (q('edit-attribute-button') as HTMLElement).click();
+      await settle();
+      component.updateAttributeForm({ defaultRaw: 'abc' }); // a stored non-numeric default (a number input would blank typed junk itself)
+      fixture.detectChanges();
+      await component.saveAttribute();
+
+      expect(api.PATCH_ControlListAttribute).not.toHaveBeenCalled();
+      expect(component.attributeFormInvalid()).toBe(true);
+      expect(q('attribute-default-error').textContent).toContain('must be a number');
+    });
+
+    it('blocks the save and names the field when a required attribute is empty or a number is out of range', async () => {
+      await openList();
+      await openValueModal();
+      component.valueForm.update(current => ({ ...current, value: 'Hours' }));
+
+      type(q<HTMLInputElement>('metadata-input-decimals'), '');
+      expect(q('metadata-error-decimals').textContent).toContain('Decimals is required');
+      expect(component.valueFormInvalid()).toBe(true);
+      await component.saveValue();
+      expect(api.POST_ControlListValue).not.toHaveBeenCalled();
+
+      type(q<HTMLInputElement>('metadata-input-decimals'), '9');
+      expect(q('metadata-error-decimals').textContent).toContain('outside the allowed range');
+      expect(component.valueFormInvalid()).toBe(true);
+
+      type(q<HTMLInputElement>('metadata-input-decimals'), '3');
+      expect(q('metadata-error-decimals')).toBeNull();
+      expect(component.valueFormInvalid()).toBe(false);
+    });
+
+    it('shows the Metadata column as `key: value` in attribute order (not the object key order), with the full text as tooltip', async () => {
+      const row = controlListValue({
+        id: 302,
+        code: 'UOM-02',
+        value: 'Percent',
+        // Deliberately the opposite of display order: the server gives no key order.
+        metadata: { notes: 'n', decimals: 2, allows_unit_targets: false, value_type: 'decimal' }
+      });
+      await openList(undefined, [row]);
+
+      expect(root().querySelector('[data-testid="column-header-metadataLabel"]')?.textContent).toContain('Metadata');
+      const cell = q('cell-ellipsis');
+      expect(cell.textContent?.trim()).toBe('value_type: decimal, allows_unit_targets: false, decimals: 2, notes: n');
+      expect(cell.getAttribute('title')).toBe('value_type: decimal, allows_unit_targets: false, decimals: 2, notes: n');
+      expect(cell.className).toContain('truncate');
+    });
+
+    it('has no Metadata column for a list that declares no attributes', async () => {
+      await openList(() => Promise.resolve(ok([])), [controlListValue()]);
+
+      expect(root().querySelector('[data-testid="column-header-metadataLabel"]')).toBeNull();
+    });
+
+    // ─── Metadata fields modal ────────────────────────────────────────────────────────────────
+
+    async function openAttributesModal(): Promise<void> {
+      q('metadata-fields-button').querySelector('button')!.click();
+      await settle();
+    }
+
+    it('lists the attributes in display order; a system row shows the lock and NO delete, a custom row has delete', async () => {
+      await openList();
+      await openAttributesModal();
+
+      const rows = Array.from(root().querySelectorAll('[data-testid="attribute-row"]'));
+      expect(rows.map(r => r.getAttribute('data-attribute-key'))).toEqual(expectedKeys);
+      const rowFor = (key: string): Element => rows.find(r => r.getAttribute('data-attribute-key') === key)!;
+      expect(rowFor('decimals').querySelector('[data-testid="attribute-system-lock"]')).toBeTruthy();
+      expect(rowFor('decimals').querySelector('[data-testid="delete-attribute-button"]')).toBeNull();
+      expect(rowFor('allows_unit_targets').querySelector('[data-testid="delete-attribute-button"]')).toBeNull();
+      expect(rowFor('notes').querySelector('[data-testid="delete-attribute-button"]')).toBeTruthy();
+      expect(rowFor('notes').querySelector('[data-testid="attribute-system-lock"]')).toBeNull();
+      expect(rowFor('decimals').textContent).toContain('Number');
+      expect(rowFor('decimals').textContent).toContain('Yes');
+      expect(modalConfig()['controlListForm'].title).toBe('Metadata fields - Unit of measure');
+    });
+
+    it('editing a system attribute: key, type, min, max and required are read-only and never sent', async () => {
+      await openList();
+      await openAttributesModal();
+      (Array.from(root().querySelectorAll('[data-testid="attribute-row"]')).find(r => r.getAttribute('data-attribute-key') === 'decimals')!
+        .querySelector('[data-testid="edit-attribute-button"]') as HTMLElement).click();
+      await settle();
+
+      expect(q<HTMLInputElement>('attribute-key-input').disabled).toBe(true);
+      expect(selectInstance('attribute-type-select').disabled).toBe(true);
+      expect(q<HTMLInputElement>('attribute-min-input').disabled).toBe(true);
+      expect(q<HTMLInputElement>('attribute-max-input').disabled).toBe(true);
+      expect(q<HTMLInputElement>('attribute-required-input').disabled).toBe(true);
+      expect(q('attribute-system-note')).toBeTruthy();
+
+      type(q<HTMLInputElement>('attribute-name-input'), 'Decimal places');
+      type(q<HTMLInputElement>('attribute-default-input'), '1');
+      await component.saveAttribute();
+
+      const [id, body] = api.PATCH_ControlListAttribute.mock.calls[0];
+      expect(id).toBe(3);
+      expect(body).toEqual({ name: 'Decimal places', description: null, defaultValue: 1, displayOrder: 2 });
+      expect(typeof body.defaultValue).toBe('number');
+      for (const forbidden of ['key', 'dataType', 'min', 'max', 'isRequired']) expect(body).not.toHaveProperty(forbidden);
+    });
+
+    it('editing a custom attribute can change required and the range, still never key or type', async () => {
+      const custom = attr({ id: 9, key: 'weight', name: 'Weight', dataType: 'NUMBER', min: 0, max: 10, displayOrder: 5 });
+      await openList(() => Promise.resolve(ok([custom])));
+      await openAttributesModal();
+      (q('edit-attribute-button') as HTMLElement).click();
+      await settle();
+
+      expect(q<HTMLInputElement>('attribute-min-input').disabled).toBe(false);
+      expect(q<HTMLInputElement>('attribute-required-input').disabled).toBe(false);
+      q<HTMLInputElement>('attribute-required-input').click();
+      type(q<HTMLInputElement>('attribute-max-input'), '20');
+      await component.saveAttribute();
+
+      expect(api.PATCH_ControlListAttribute.mock.calls[0][1]).toEqual({
+        name: 'Weight',
+        description: null,
+        defaultValue: null,
+        displayOrder: 5,
+        isRequired: true,
+        min: 0,
+        max: 20
+      });
+    });
+
+    it('creates an attribute with typed bounds and default, then re-reads attributes and values', async () => {
+      await openList();
+      await openAttributesModal();
+      q('add-attribute-button').querySelector('button')!.click();
+      await settle();
+
+      type(q<HTMLInputElement>('attribute-key-input'), 'weight');
+      type(q<HTMLInputElement>('attribute-name-input'), 'Weight');
+      choose('attribute-type-select', 'NUMBER');
+      type(q<HTMLInputElement>('attribute-min-input'), '1');
+      type(q<HTMLInputElement>('attribute-max-input'), '5');
+      type(q<HTMLInputElement>('attribute-default-input'), '2');
+      api.GET_ControlListAttributes.mockClear();
+      api.GET_ControlListValues.mockClear();
+      await component.saveAttribute();
+
+      const [listId, body] = api.POST_ControlListAttribute.mock.calls[0];
+      expect(listId).toBe(10);
+      expect(body).toEqual({ key: 'weight', name: 'Weight', dataType: 'NUMBER', isRequired: false, min: 1, max: 5, defaultValue: 2, displayOrder: 4 });
+      expect(api.GET_ControlListAttributes).toHaveBeenCalledWith(10);
+      expect(api.GET_ControlListValues).toHaveBeenCalledWith(10);
+    });
+
+    it('shows a server refusal inside the attribute form instead of closing it', async () => {
+      await openList();
+      await openAttributesModal();
+      q('add-attribute-button').querySelector('button')!.click();
+      await settle();
+      type(q<HTMLInputElement>('attribute-key-input'), 'notes');
+      type(q<HTMLInputElement>('attribute-name-input'), 'Notes again');
+      api.POST_ControlListAttribute.mockResolvedValueOnce(fail(409, { description: 'Attribute notes already exists', field: 'key' }));
+
+      await component.saveAttribute();
+      fixture.detectChanges();
+
+      expect(q('attribute-form-error').textContent).toContain('Attribute notes already exists');
+      expect(q('attribute-form')).toBeTruthy();
+    });
+
+    it('delete asks for confirmation, then calls CL4 and refreshes; a system attribute cannot be deleted', async () => {
+      await openList();
+      await openAttributesModal();
+      (Array.from(root().querySelectorAll('[data-testid="attribute-row"]')).find(r => r.getAttribute('data-attribute-key') === 'notes')!
+        .querySelector('[data-testid="delete-attribute-button"]') as HTMLElement).click();
+
+      expect(actions.showGlobalAlert).toHaveBeenCalledTimes(1);
+      expect(api.DELETE_ControlListAttribute).not.toHaveBeenCalled();
+      await actions.showGlobalAlert.mock.calls[0][0].confirmCallback.event();
+      await settle();
+      expect(api.DELETE_ControlListAttribute).toHaveBeenCalledWith(1);
+
+      component.deleteAttribute(decimals);
+      expect(actions.showGlobalAlert).toHaveBeenCalledTimes(1);
+    });
+
+    it('an inactive list (CL1 answers 404) does not crash: the Metadata fields modal shows the message and the value form still works', async () => {
+      await openList(() => Promise.resolve(fail(404, 'Control list 10 not found', 'NotFoundException')));
+
+      expect(component.attributes()).toEqual([]);
+      await openAttributesModal();
+      expect(q('attributes-load-error').textContent).toContain('Control list 10 not found');
+      expect(q('add-attribute-button')).toBeNull();
+
+      component.startCreateValue();
+      component.valueForm.update(current => ({ ...current, value: 'Plain' }));
+      fixture.detectChanges();
+      await component.saveValue();
+      expect(api.POST_ControlListValue.mock.calls[0][1]).not.toHaveProperty('metadata');
     });
   });
 });

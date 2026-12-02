@@ -1,0 +1,205 @@
+@use '../../../ods-code-pill' as pill;
+
+// Tokens only (design §6.7). Cells wrap (the shared table-wrap rules do not reach this own p-table).
+// jsdom cannot judge the left bar or the wrapping (KZ-017).
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.kpi-table {
+  overflow-x: auto;
+}
+
+:host ::ng-deep .p-datatable-resizable-table > .p-datatable-thead > tr > th,
+:host ::ng-deep .p-datatable-resizable-table > .p-datatable-tbody > tr > td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+:host ::ng-deep .p-datatable-thead > tr > th[data-testid='column-header-kpi'] {
+  width: 38%;
+}
+
+:host ::ng-deep .kpi-table__open {
+  width: 2rem;
+  text-align: right;
+  color: var(--ac-grey-600);
+}
+
+// Row bar: an inset shadow on the first cell does not shift the layout.
+.kpi-row {
+  cursor: pointer;
+}
+
+.kpi-row:focus-visible {
+  outline: 2px solid var(--ac-light-blue-400);
+  outline-offset: -2px;
+}
+
+:host ::ng-deep .kpi-row > td:first-child {
+  box-shadow: inset 4px 0 0 var(--ac-grey-300);
+}
+
+:host ::ng-deep .kpi-row--smt > td:first-child {
+  box-shadow: inset 4px 0 0 var(--ac-light-blue-400);
+}
+
+:host ::ng-deep .kpi-row--complete > td:first-child {
+  box-shadow: inset 4px 0 0 var(--ac-green-400);
+}
+
+:host ::ng-deep .kpi-row--missing > td:first-child {
+  box-shadow: inset 4px 0 0 var(--ac-warning-1);
+}
+
+.kpi-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 4px;
+}
+
+.kpi-cell__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.kpi-cell__statement {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ac-grey-800);
+}
+
+.kpi-cell__missing {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ac-warning-fg);
+}
+
+.kpi-pill {
+  @include pill.ods-code-pill;
+}
+
+.kpi-pill--unit {
+  margin: 0 4px 4px 0;
+}
+
+.kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ac-grey-100);
+  border: 1px solid var(--ac-grey-300);
+  color: var(--ac-grey-800);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+// Level tones: Strategic navy, Tactical light blue, Operational grey, not set amber. Joint is amber too.
+.kpi-badge--strategic {
+  background: var(--ac-primary-blue-400);
+  border-color: var(--ac-primary-blue-400);
+  color: var(--ac-white-1);
+}
+
+.kpi-badge--tactical {
+  background: var(--ac-pfm-info-bg);
+  border-color: var(--ac-pfm-info-bg);
+  color: var(--ac-pfm-info-fg);
+}
+
+.kpi-badge--operational {
+  background: var(--ac-grey-200);
+  border-color: var(--ac-grey-200);
+  color: var(--ac-grey-800);
+}
+
+.kpi-badge--unset,
+.kpi-badge--joint {
+  background: var(--ac-warning-surface);
+  border-color: var(--ac-warning-surface);
+  color: var(--ac-warning-fg);
+}
+
+.kpi-indicator {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ac-grey-800);
+}
+
+.kpi-indicator__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--kpi-area-accent, var(--ac-grey-500));
+}
+
+.kpi-objective {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ac-grey-800);
+}
+
+.kpi-units-more {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-grey-700);
+}
+
+.kpi-units-none {
+  font-size: 13px;
+  color: var(--ac-warning-fg);
+}
+
+.kpi-smt {
+  color: var(--ac-grey-600);
+}
+
+.kpi-smt--yes {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ac-pfm-accent-navy);
+}
+
+.kpi-data {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.kpi-data--missing {
+  color: var(--ac-warning-fg);
+}
+
+.kpi-data--complete {
+  color: var(--ac-pfm-success-fg);
+}
+
+// Read by screen readers instead of the visual em dash.
+.kpi-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

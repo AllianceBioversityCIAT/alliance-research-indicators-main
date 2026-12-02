@@ -1,0 +1,91 @@
+<section class="kpi-target" [class.kpi-target--panel]="available()" data-testid="target-section" aria-labelledby="kpiTargetHeading">
+  <h3 id="kpiTargetHeading" class="kpi-target__heading" data-testid="target-heading">How is the target set?</h3>
+  @if (available()) {
+    <app-kpi-segmented
+      [options]="modeOptions"
+      [value]="mode()"
+      labelledBy="kpiTargetHeading"
+      (picked)="choose($any($event))"
+      data-testid="target-modes" />
+  } @else {
+    <p class="ods-field__hint" data-testid="target-unavailable">
+      One target for the organization. Targets by unit need a unit of measure that allows them and more than one contributing unit.
+    </p>
+  }
+
+  @if (confirming()) {
+    <div class="kpi-target__confirm" role="alertdialog" aria-label="Discard unit targets" data-testid="target-confirm">
+      <p class="m-0 text-[14px]">
+        Keep the current sum{{ sumText() === '' ? '' : ' (' + sumText() + ')' }} as the organization target and discard the unit targets?
+      </p>
+      <div class="flex gap-2">
+        <p-button
+          type="button"
+          label="Discard unit targets"
+          size="small"
+          severity="info"
+          (onClick)="confirmOrganization()"
+          data-testid="target-confirm-yes">
+        </p-button>
+        <p-button
+          type="button"
+          label="Keep targets by unit"
+          size="small"
+          severity="secondary"
+          [outlined]="true"
+          (onClick)="keepByUnit()"
+          data-testid="target-confirm-no">
+        </p-button>
+      </div>
+    </div>
+  }
+
+  @if (mode() === 'BY_UNIT') {
+    <p class="ods-field__hint" data-testid="target-by-unit-hint">Enter one target per contributing unit. The organization target is their sum.</p>
+    <ul class="kpi-target__rows m-0 flex list-none flex-col gap-3 p-0" data-testid="target-rows">
+      @for (row of rows(); track row.orgUnitId) {
+        <li class="kpi-target__row ods-field" data-testid="target-row">
+          <label class="label" [attr.for]="'kpiUnitTarget' + row.orgUnitId">{{ row.label }}</label>
+          @if (isBoolean()) {
+            <p-select
+              [inputId]="'kpiUnitTarget' + row.orgUnitId"
+              [options]="yesNo"
+              optionLabel="label"
+              optionValue="value"
+              [ngModel]="row.target === '' ? null : row.target"
+              (onChange)="onInput(row.orgUnitId, $event.value ?? '')"
+              [showClear]="true"
+              appendTo="body"
+              styleClass="w-full"
+              [ariaLabel]="row.label + ' target'"
+              data-testid="unit-target-input">
+            </p-select>
+          } @else {
+            <input
+              pInputText
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              [id]="'kpiUnitTarget' + row.orgUnitId"
+              [value]="row.target"
+              [class.ods-field--invalid]="row.error !== null"
+              [attr.aria-invalid]="row.error !== null ? 'true' : null"
+              [attr.aria-describedby]="row.error !== null ? 'kpiUnitTargetError' + row.orgUnitId : null"
+              (input)="onInput(row.orgUnitId, $any($event.target).value)"
+              data-testid="unit-target-input" />
+          }
+          @if (row.notInStructure) {
+            <p class="ods-field__hint" data-testid="unit-not-in-structure">Not in the {{ year() }} structure</p>
+          }
+          @if (row.error; as message) {
+            <p [id]="'kpiUnitTargetError' + row.orgUnitId" class="ods-field__message" data-testid="unit-target-error">{{ message }}</p>
+          }
+        </li>
+      }
+    </ul>
+    <p class="kpi-target__sum" data-testid="target-sum">
+      <span class="label">Sum of the unit targets below</span>
+      <span data-testid="target-sum-value">{{ sumText() === '' ? '—' : sumText() }}</span>
+    </p>
+  }
+</section>

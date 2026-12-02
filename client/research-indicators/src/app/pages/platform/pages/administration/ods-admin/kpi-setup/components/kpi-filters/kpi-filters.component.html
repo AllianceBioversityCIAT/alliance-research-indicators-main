@@ -1,0 +1,143 @@
+<div class="kpi-filters" data-testid="kpi-filters">
+  <app-ods-find-field
+    label="Search"
+    placeholder="Search by KPI id, statement, owner or unit"
+    inputId="kpiSearch"
+    inputTestId="kpi-search"
+    clearTestId="kpi-search-clear"
+    [value]="filters().search"
+    (queryChange)="patch({ search: $event })">
+    <ng-content />
+  </app-ods-find-field>
+
+  <div class="kpi-filters__row" role="group" aria-label="Filters" data-testid="kpi-filter-row">
+    <div class="ods-field">
+      <label for="kpiFilterArea" class="label">Performance area</label>
+      <p-select
+        inputId="kpiFilterArea"
+        [options]="options().areas"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().areaId"
+        (onChange)="patch({ areaId: $event.value ?? null })"
+        placeholder="All performance areas"
+        [showClear]="true"
+        [filter]="true"
+        appendTo="body"
+        styleClass="w-full min-w-[220px]"
+        ariaLabel="Performance area"
+        data-testid="filter-area">
+      </p-select>
+    </div>
+    <div class="ods-field">
+      <label for="kpiFilterIndicator" class="label">Indicator</label>
+      <p-select
+        inputId="kpiFilterIndicator"
+        [options]="options().indicators"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().indicatorId"
+        (onChange)="patch({ indicatorId: $event.value ?? null })"
+        placeholder="All indicators"
+        [showClear]="true"
+        [filter]="true"
+        appendTo="body"
+        styleClass="w-full min-w-[220px]"
+        ariaLabel="Indicator"
+        data-testid="filter-indicator">
+      </p-select>
+    </div>
+    <div class="ods-field">
+      <label for="kpiFilterLevel" class="label">KPI level</label>
+      <p-select
+        inputId="kpiFilterLevel"
+        [options]="options().levels"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().levelId"
+        (onChange)="patch({ levelId: $event.value ?? null })"
+        placeholder="All levels"
+        [showClear]="true"
+        appendTo="body"
+        styleClass="w-full min-w-[160px]"
+        ariaLabel="KPI level"
+        data-testid="filter-level">
+      </p-select>
+    </div>
+    <div class="ods-field">
+      <label for="kpiFilterUnit" class="label">Department or unit</label>
+      <p-select
+        inputId="kpiFilterUnit"
+        [options]="options().units"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().unitId"
+        (onChange)="patch({ unitId: $event.value ?? null })"
+        placeholder="All departments and units"
+        [showClear]="true"
+        [filter]="true"
+        appendTo="body"
+        styleClass="w-full min-w-[220px]"
+        ariaLabel="Department or unit"
+        data-testid="filter-unit">
+      </p-select>
+    </div>
+    <div class="ods-field">
+      <label for="kpiFilterObjective" class="label">Objective</label>
+      <p-select
+        inputId="kpiFilterObjective"
+        [options]="options().objectives"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().objectiveId"
+        (onChange)="patch({ objectiveId: $event.value ?? null })"
+        placeholder="All objectives"
+        [showClear]="true"
+        appendTo="body"
+        styleClass="w-full min-w-[160px]"
+        ariaLabel="Objective"
+        data-testid="filter-objective">
+      </p-select>
+    </div>
+    <div class="ods-field">
+      <label for="kpiFilterSmt" class="label">SMT</label>
+      <p-select
+        inputId="kpiFilterSmt"
+        [options]="smtOptions"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().smt"
+        (onChange)="patch({ smt: $event.value })"
+        appendTo="body"
+        styleClass="w-full min-w-[130px]"
+        ariaLabel="SMT"
+        data-testid="filter-smt">
+      </p-select>
+    </div>
+    <div class="ods-field">
+      <label for="kpiFilterData" class="label">Data</label>
+      <p-select
+        inputId="kpiFilterData"
+        [options]="dataOptions"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().data"
+        (onChange)="patch({ data: $event.value })"
+        appendTo="body"
+        styleClass="w-full min-w-[170px]"
+        ariaLabel="Data"
+        data-testid="filter-data">
+      </p-select>
+    </div>
+    <p-button
+      label="Clear filters"
+      icon="pi pi-filter-slash !text-[12px]"
+      severity="secondary"
+      size="small"
+      styleClass="!rounded-[9px] !text-[13px]"
+      [disabled]="!filtersActive()"
+      (onClick)="cleared.emit()"
+      data-testid="clear-filters">
+    </p-button>
+  </div>
+</div>

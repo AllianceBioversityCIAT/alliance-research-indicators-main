@@ -1,5 +1,5 @@
 import { PartialType, PickType } from '@nestjs/swagger';
-import { IsNotEmpty, ValidateIf } from 'class-validator';
+import { IsNotEmpty, IsObject, ValidateIf } from 'class-validator';
 import { CreateControlListValueDto } from './create-control-list-value.dto';
 
 /**
@@ -17,6 +17,7 @@ export class UpdateControlListValueDto extends PartialType(
     'displayOrder',
     'isActive',
     'portfolioIds',
+    'metadata',
   ] as const),
 ) {
   // Same technique as UpdateControlListDto.categoryId/.name (T-02 rework,
@@ -74,4 +75,10 @@ export class UpdateControlListValueDto extends PartialType(
     (dto: UpdateControlListValueDto) => dto.portfolioIds !== undefined,
   )
   portfolioIds?: number[];
+  // R-KPI-002: omitted attributes keep their stored value; a `null` entry
+  // clears a non-required attribute. `metadata: null` itself is a 400
+  // (same `@ValidateIf` replacement of the inherited `@IsOptional()` as above).
+  @ValidateIf((dto: UpdateControlListValueDto) => dto.metadata !== undefined)
+  @IsObject()
+  metadata?: Record<string, boolean | number | string | null>;
 }

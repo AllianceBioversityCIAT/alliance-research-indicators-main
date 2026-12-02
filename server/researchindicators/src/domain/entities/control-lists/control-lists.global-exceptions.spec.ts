@@ -3,6 +3,8 @@ import { HttpStatus, ValidationPipe } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ControlListsService } from './control-lists.service';
+import { ControlListMetadataService } from './control-list-metadata.service';
+import { ControlListAttribute } from './entities/control-list-attribute.entity';
 import { ControlListCategoryRepository } from './repositories/control-list-category.repository';
 import { ControlListRepository } from './repositories/control-list.repository';
 import { ControlListValueRepository } from './repositories/control-list-value.repository';
@@ -128,7 +130,10 @@ describe('Control Lists — real GlobalExceptions contract (T-01/T-02)', () => {
     findOne: mockPortfolioFindOne,
   };
   const mockLinkRepository = { find: jest.fn() };
-  const mockDataSource = { transaction: jest.fn() };
+  const mockDataSource = {
+    query: jest.fn().mockResolvedValue([]),
+    transaction: jest.fn(),
+  };
 
   const mockGetInUseCount = jest.fn();
   const mockUsageRegistry = {
@@ -201,6 +206,14 @@ describe('Control Lists — real GlobalExceptions contract (T-01/T-02)', () => {
           useValue: mockPortfolioRepository,
         },
         { provide: DataSource, useValue: mockDataSource },
+        // R-KPI-002/003: the REAL metadata service (the by-key read lives
+        // there now, design 5.7) over mocked repositories: no attributes
+        // declared in these suites, so no metadata rows.
+        ControlListMetadataService,
+        {
+          provide: getRepositoryToken(ControlListAttribute),
+          useValue: { find: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile();
 

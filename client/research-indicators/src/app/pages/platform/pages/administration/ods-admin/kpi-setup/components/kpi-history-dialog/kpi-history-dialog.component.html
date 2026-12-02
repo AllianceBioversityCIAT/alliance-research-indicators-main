@@ -1,0 +1,77 @@
+<p-dialog
+  [visible]="visible()"
+  (visibleChange)="onVisible($event)"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [closable]="true"
+  [closeOnEscape]="true"
+  [focusTrap]="true"
+  [header]="header()"
+  [style]="{ width: '42rem', maxWidth: '94vw' }"
+  styleClass="kpi-history-dialog"
+  appendTo="body"
+  closeAriaLabel="Close"
+  data-testid="kpi-history-dialog">
+  @if (yearMode() && !loading() && !error() && entries().length > 0) {
+    <div class="ods-field kpi-history__filter" data-testid="history-filter-field">
+      <label for="kpiHistoryFilter" class="label">Filter by KPI Id</label>
+      <p-select
+        inputId="kpiHistoryFilter"
+        [options]="filterOptions()"
+        optionLabel="label"
+        optionValue="kpiId"
+        [ngModel]="kpiFilter()"
+        (onChange)="kpiFilter.set($event.value)"
+        [filter]="true"
+        appendTo="body"
+        styleClass="w-full"
+        ariaLabel="Filter by KPI Id"
+        data-testid="history-filter">
+      </p-select>
+    </div>
+  }
+
+  @if (loading()) {
+    <app-custom-progress-bar></app-custom-progress-bar>
+  } @else if (error()) {
+    <div class="kpi-history__state" role="alert" data-testid="history-error">
+      <p class="m-0 text-sm atc-red-1">{{ error() }}</p>
+      <p-button
+        type="button"
+        label="Retry"
+        icon="pi pi-refresh !text-[12px]"
+        severity="secondary"
+        size="small"
+        (onClick)="retry()"
+        data-testid="history-retry">
+      </p-button>
+    </div>
+  } @else if (shown().length === 0) {
+    <p class="kpi-history__state m-0" role="status" data-testid="history-empty">No changes recorded.</p>
+  } @else {
+    <ol class="kpi-history__list m-0 list-none p-0" data-testid="history-list">
+      @for (entry of shown(); track entry.id) {
+        <li class="kpi-history__entry" data-testid="history-entry">
+          <p class="kpi-history__head m-0">
+            <span class="kpi-history__action" data-testid="history-action">{{ entry.title }}</span>
+            @if (entry.code) {
+              <span class="kpi-history__code" data-testid="history-code">{{ entry.code }}</span>
+            }
+          </p>
+          <p class="kpi-history__meta m-0" data-testid="history-meta">{{ entry.by }} · {{ timeOf(entry.at) }}</p>
+          @if (entry.lines.length > 0) {
+            <ul class="kpi-history__lines m-0 list-none p-0">
+              @for (line of entry.lines; track line.label) {
+                <li data-testid="history-line">
+                  <span class="kpi-history__field">{{ line.label }}</span
+                  >: <span class="kpi-history__value">{{ line.text }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </li>
+      }
+    </ol>
+  }
+</p-dialog>

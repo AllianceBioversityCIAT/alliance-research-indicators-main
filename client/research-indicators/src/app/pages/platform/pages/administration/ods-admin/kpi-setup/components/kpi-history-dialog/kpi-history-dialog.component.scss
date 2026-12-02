@@ -1,0 +1,72 @@
+@use '../../../ods-field';
+
+// Tokens only (design §6.7). jsdom cannot judge layout or colour (KZ-017).
+.kpi-history__filter {
+  margin-bottom: 12px;
+}
+
+.kpi-history__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--ac-grey-700);
+}
+
+.kpi-history__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.kpi-history__entry {
+  border: 1px solid var(--ac-grey-200);
+  border-radius: 8px;
+  background: var(--ac-white-1);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-grey-800);
+}
+
+.kpi-history__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kpi-history__action {
+  font-weight: 700;
+}
+
+.kpi-history__code {
+  border-radius: 999px;
+  background: var(--ac-grey-100);
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.kpi-history__meta {
+  color: var(--ac-grey-700);
+  font-size: 13px;
+}
+
+.kpi-history__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.kpi-history__field {
+  font-weight: 600;
+}
+
+.kpi-history__value {
+  overflow-wrap: anywhere;
+}

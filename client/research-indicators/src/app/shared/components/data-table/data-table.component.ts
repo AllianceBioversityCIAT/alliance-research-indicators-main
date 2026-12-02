@@ -18,6 +18,8 @@ export interface DataTableColumn<T> {
   width?: string;
   sortable?: boolean;
   type?: DataTableColumnType;
+  /** Opt-in: a long text cell is cut with an ellipsis and carries its full text as a tooltip (institutional-indicators R-KPI-002). */
+  ellipsis?: boolean;
 }
 
 interface SortEvent {

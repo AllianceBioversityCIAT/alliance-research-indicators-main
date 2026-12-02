@@ -1,0 +1,83 @@
+<div class="unit-picker ods-field" data-testid="unit-picker">
+  <div class="unit-picker__label-row">
+    <label [for]="inputId()" class="label" data-testid="unit-label">
+      {{ label() }}
+      @if (required()) {
+        <span class="text-red-500" aria-hidden="true">*</span>
+      }
+      @if (aside()) {
+        &ngsp;<span class="unit-picker__aside">{{ aside() }}</span>
+      }
+    </label>
+    <span [id]="hintId()" class="unit-picker__count" data-testid="unit-hint">{{ countText() }}</span>
+  </div>
+  <div class="unit-picker__search" [class.unit-picker__search--empty]="empty()" data-testid="unit-box">
+    @if (views().length > 0) {
+      <ul class="unit-picker__chips m-0 flex list-none flex-wrap gap-2 p-0" role="list" aria-label="Selected contributing units">
+        @for (view of views(); track view.chip.orgUnitId) {
+          <li
+            class="unit-picker__chip"
+            [class]="typeClass(view.type)"
+            [class.unit-picker__chip--missing]="view.chip.notInStructure"
+            data-testid="unit-chip">
+            <span class="unit-picker__text">
+              <span class="unit-picker__label" data-testid="unit-chip-label">{{ view.title }}</span>
+              @if (view.chip.notInStructure) {
+                <span class="unit-picker__sub" data-testid="unit-chip-reason">Not in the {{ year() }} structure</span>
+              } @else if (view.sub) {
+                <span class="unit-picker__sub" data-testid="unit-chip-sub">{{ view.sub }}</span>
+              }
+            </span>
+            <button
+              type="button"
+              class="unit-picker__remove cursor-pointer"
+              [attr.aria-label]="'Remove ' + view.chip.label"
+              (click)="remove(view.chip.orgUnitId)"
+              data-testid="unit-chip-remove">
+              <i class="pi pi-times" aria-hidden="true"></i>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    <p-autoComplete
+      [inputId]="inputId()"
+      [suggestions]="suggestions()"
+      (completeMethod)="search($event.query)"
+      (onSelect)="pick($event.value)"
+      (onKeyUp)="onSearchKey($event)"
+      [multiple]="true"
+      [unique]="true"
+      optionLabel="label"
+      dataKey="id"
+      [minLength]="1"
+      [delay]="150"
+      [typeahead]="true"
+      appendTo="body"
+      styleClass="w-full"
+      ariaLabel="Search a contributing unit"
+      placeholder="Search a department, office, region or unit…"
+      data-testid="unit-search">
+      <ng-template let-suggestion pTemplate="item">
+        <span class="flex flex-col text-[13px]">
+          <span class="atc-grey-800 font-bold">{{ suggestion.title }}</span>
+          @if (suggestion.sub) {
+            <span class="atc-grey-700">{{ suggestion.sub }}</span>
+          }
+        </span>
+      </ng-template>
+    </p-autoComplete>
+    <p-button
+      type="button"
+      label="Browse"
+      icon="pi pi-sitemap !text-[12px]"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      (onClick)="browse()"
+      data-testid="unit-browse">
+    </p-button>
+  </div>
+</div>
+
+<app-unit-browse-dialog [(visible)]="browsing" [options]="options()" [selectedIds]="ids()" [year]="year()" (selectionChange)="onBrowse($event)" />

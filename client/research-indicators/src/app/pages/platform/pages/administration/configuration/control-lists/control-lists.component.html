@@ -114,7 +114,9 @@
               </div>
               <div class="flex shrink-0 gap-2">
                 <p-button label="Add value" icon="pi pi-plus !text-[12px]" size="small" severity="info"
-                  styleClass="!rounded-[9px] !text-[13px]" (onClick)="startCreateValue()" data-testid="add-value-button"></p-button>
+                  styleClass="!rounded-[9px] !text-[13px]" [disabled]="attributesLoading()" (onClick)="startCreateValue()" data-testid="add-value-button"></p-button>
+                <p-button label="Metadata fields" size="small" severity="secondary" styleClass="!rounded-[9px] !text-[13px]"
+                  (onClick)="openAttributes()" data-testid="metadata-fields-button"></p-button>
                 <p-button label="Edit list" size="small" severity="secondary" styleClass="!rounded-[9px] !text-[13px]"
                   (onClick)="startEditList()" data-testid="edit-list-button"></p-button>
                 <p-button label="Delete list" size="small" severity="danger" styleClass="!rounded-[9px] !text-[13px]"
@@ -139,14 +141,14 @@
                 <p class="m-0 text-[12px] atc-grey-700" data-testid="portfolios-unavailable-note">{{ portfoliosUnavailableNote }}</p>
                 }
               </div>
-              <app-data-table [columns]="valueColumns" [rows]="valueRows()" [loading]="valuesLoading()"
+              <app-data-table [columns]="valueColumns()" [rows]="valueRows()" [loading]="valuesLoading()"
                 [searchFields]="valueSearchFields" [exportFileName]="valuesExportFileName()"
                 searchPlaceholder="Search code, value or description" emptyMessage="No values yet for this list."
                 data-testid="values-table">
                 <ng-template #rowActions let-row>
                   <div class="flex gap-2">
                     <button type="button" [attr.aria-label]="'Edit ' + row.value" (click)="startEditValue(row)"
-                      data-testid="edit-value-button"
+                      [disabled]="attributesLoading()" data-testid="edit-value-button"
                       class="inline-flex h-[27px] w-[27px] cursor-pointer items-center justify-center rounded-[8px] bg-[var(--ac-grey-100)] transition-colors duration-150 hover:bg-[var(--ac-grey-200)]">
                       <i class="pi pi-pencil !text-[12px] atc-light-blue-400"></i>
                     </button>
@@ -168,7 +170,7 @@
                     <i class="pi pi-inbox !text-[28px] atc-grey-700" aria-hidden="true"></i>
                     <p class="m-0 text-sm atc-grey-700">No values yet for this list.</p>
                     <p-button label="Add value" icon="pi pi-plus !text-[12px]" severity="info" size="small"
-                      styleClass="!rounded-[9px] !text-[13px]" (onClick)="startCreateValue()" data-testid="add-value-empty-button">
+                      styleClass="!rounded-[9px] !text-[13px]" [disabled]="attributesLoading()" (onClick)="startCreateValue()" data-testid="add-value-empty-button">
                     </p-button>
                   </div>
                   }
@@ -255,11 +257,261 @@
       }
       }
     </fieldset>
+    @for (attribute of sortedAttributes(); track attribute.id) {
+    <div class="flex flex-col gap-1" [attr.data-testid]="'metadata-field-' + attribute.key">
+      @switch (attribute.dataType) {
+      @case ('BOOLEAN') {
+      <label class="flex cursor-pointer items-center gap-2 text-[13px] atc-grey-900">
+        <input type="checkbox" class="h-4 w-4 cursor-pointer" [checked]="metadataForm()[attribute.key] === true"
+          (change)="setMetadataValue(attribute.key, $any($event.target).checked)" [attr.data-testid]="'metadata-input-' + attribute.key" />
+        {{ attribute.name }}
+        @if (attribute.isRequired) {
+        <span class="text-red-500" aria-hidden="true">*</span>
+        }
+      </label>
+      }
+      @case ('NUMBER') {
+      <label class="label inline-flex items-center gap-1" [attr.for]="'metadata-' + attribute.key">
+        {{ attribute.name }}
+        @if (attribute.isRequired) {
+        <span class="text-red-500" aria-hidden="true">*</span>
+        }
+      </label>
+      <input pInputText type="number" class="w-full text-[14px]"
+        [id]="'metadata-' + attribute.key" [attr.min]="attribute.min" [attr.max]="attribute.max" [attr.required]="attribute.isRequired ? '' : null" [attr.aria-required]="attribute.isRequired ? 'true' : null"
+        [attr.aria-describedby]="metadataDescribedBy(attribute)" [value]="metadataForm()[attribute.key] ?? ''" (input)="setMetadataNumber(attribute.key, $any($event.target))"
+        [attr.data-testid]="'metadata-input-' + attribute.key" />
+      }
+      @case ('CHOICE') {
+      <label class="label inline-flex items-center gap-1" [attr.for]="'metadata-' + attribute.key">
+        {{ attribute.name }}
+        @if (attribute.isRequired) {
+        <span class="text-red-500" aria-hidden="true">*</span>
+        }
+      </label>
+      <p-select [inputId]="'metadata-' + attribute.key" [options]="metadataChoiceOptions()[attribute.key]" optionLabel="label" optionValue="value"
+        [ngModel]="metadataForm()[attribute.key] ?? null" (ngModelChange)="setMetadataValue(attribute.key, $event || null)"
+        [placeholder]="attribute.isRequired ? 'Select...' : 'None'" [showClear]="!attribute.isRequired" styleClass="w-full"
+        [attr.aria-required]="attribute.isRequired ? 'true' : null" [attr.aria-describedby]="metadataDescribedBy(attribute)"
+        [attr.data-testid]="'metadata-input-' + attribute.key">
+      </p-select>
+      }
+      @default {
+      <label class="label inline-flex items-center gap-1" [attr.for]="'metadata-' + attribute.key">
+        {{ attribute.name }}
+        @if (attribute.isRequired) {
+        <span class="text-red-500" aria-hidden="true">*</span>
+        }
+      </label>
+      <input pInputText type="text" class="w-full text-[14px]" [id]="'metadata-' + attribute.key"
+        [value]="metadataForm()[attribute.key] ?? ''" (input)="setMetadataText(attribute.key, $any($event.target).value)"
+        [attr.aria-required]="attribute.isRequired ? 'true' : null" [attr.aria-describedby]="metadataDescribedBy(attribute)"
+        [attr.data-testid]="'metadata-input-' + attribute.key" />
+      }
+      }
+      @if (attribute.description) {
+      <p class="m-0 text-[12px] atc-grey-700">{{ attribute.description }}</p>
+      }
+      @if (attribute.dataType === 'NUMBER' && (attribute.min !== null || attribute.max !== null)) {
+      <p class="m-0 text-[12px] atc-grey-700" [attr.data-testid]="'metadata-range-' + attribute.key">
+        Allowed range: {{ attribute.min ?? 'no minimum' }} to {{ attribute.max ?? 'no maximum' }}
+      </p>
+      }
+      @if (!metadataFieldValid(attribute)) {
+      <p class="m-0 text-[13px] atc-red-1" role="alert" [id]="'metadata-err-' + attribute.key" [attr.data-testid]="'metadata-error-' + attribute.key">
+        {{ attribute.name }} {{ metadataFieldMissing(attribute) ? 'is required.' : 'is outside the allowed range.' }}
+      </p>
+      }
+    </div>
+    }
     <div class="flex items-center gap-3">
       <p-toggleswitch inputId="valueActiveToggle" [ngModel]="valueForm().isActive" (ngModelChange)="updateValueFormActive($event)"
         data-testid="value-active-toggle"></p-toggleswitch>
       <label for="valueActiveToggle" class="text-sm atc-grey-900">Active</label>
     </div>
+  </div>
+  } @else if (modalMode() === 'attributes') {
+  <div class="flex w-[min(880px,85vw)] flex-col gap-4 px-10 py-8" data-testid="attributes-modal">
+    @if (attributesLoadError(); as loadError) {
+    <p class="m-0 text-sm atc-red-1" role="alert" data-testid="attributes-load-error">{{ loadError }}</p>
+    } @else if (attributesLoading() && attributes().length === 0) {
+    <p class="m-0 text-sm atc-grey-700">Loading metadata fields...</p>
+    } @else if (!attributeFormOpen()) {
+    <p class="m-0 text-[13px] atc-grey-700">
+      Each value of this list carries these fields. They are read by rules as typed data (yes/no, number, text or choice).
+    </p>
+    @if (attributeFormError(); as tableError) {
+    <p class="m-0 text-[13px] atc-red-1" role="alert" data-testid="attributes-table-error">{{ tableError }}</p>
+    }
+    @if (sortedAttributes().length === 0) {
+    <p class="m-0 text-sm atc-grey-700" data-testid="attributes-empty">This list declares no metadata fields yet.</p>
+    } @else {
+    <table class="w-full border-collapse text-left text-[13px]" data-testid="attributes-table">
+      <thead>
+        <tr class="atc-grey-800">
+          <th class="border-b border-[var(--ac-grey-200)] py-2 pr-3 font-medium">Key</th>
+          <th class="border-b border-[var(--ac-grey-200)] py-2 pr-3 font-medium">Name</th>
+          <th class="border-b border-[var(--ac-grey-200)] py-2 pr-3 font-medium">Type</th>
+          <th class="border-b border-[var(--ac-grey-200)] py-2 pr-3 font-medium">Required</th>
+          <th class="border-b border-[var(--ac-grey-200)] py-2 pr-3 font-medium">Order</th>
+          <th class="border-b border-[var(--ac-grey-200)] py-2 font-medium">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (attribute of sortedAttributes(); track attribute.id) {
+        <tr data-testid="attribute-row" [attr.data-attribute-key]="attribute.key">
+          <td class="border-b border-[var(--ac-grey-100)] py-2 pr-3 font-mono text-[12.5px] atc-light-blue-400">
+            {{ attribute.key }}
+            @if (attribute.isSystem) {
+            <i class="pi pi-lock ml-1 !text-[11px] atc-grey-700" title="System field: key, type, range and required flag are locked"
+              data-testid="attribute-system-lock"></i>
+            <span class="sr-only">System field</span>
+            }
+          </td>
+          <td class="border-b border-[var(--ac-grey-100)] py-2 pr-3 atc-grey-900">{{ attribute.name }}</td>
+          <td class="border-b border-[var(--ac-grey-100)] py-2 pr-3 atc-grey-900">{{ attributeTypeLabel(attribute.dataType) }}</td>
+          <td class="border-b border-[var(--ac-grey-100)] py-2 pr-3 atc-grey-900">{{ attribute.isRequired ? 'Yes' : 'No' }}</td>
+          <td class="border-b border-[var(--ac-grey-100)] py-2 pr-3 atc-grey-900">{{ attribute.displayOrder }}</td>
+          <td class="border-b border-[var(--ac-grey-100)] py-2">
+            <div class="flex gap-2">
+              <button type="button" [attr.aria-label]="'Edit ' + attribute.name" (click)="startEditAttribute(attribute)"
+                data-testid="edit-attribute-button"
+                class="inline-flex h-[27px] w-[27px] cursor-pointer items-center justify-center rounded-[8px] bg-[var(--ac-grey-100)] transition-colors duration-150 hover:bg-[var(--ac-grey-200)]">
+                <i class="pi pi-pencil !text-[12px] atc-light-blue-400"></i>
+              </button>
+              @if (!attribute.isSystem) {
+              <button type="button" [attr.aria-label]="'Delete ' + attribute.name" (click)="deleteAttribute(attribute)"
+                data-testid="delete-attribute-button"
+                class="inline-flex h-[27px] w-[27px] cursor-pointer items-center justify-center rounded-[8px] bg-[var(--ac-grey-100)] transition-colors duration-150 hover:bg-[var(--ac-grey-200)]">
+                <i class="pi pi-trash !text-[12px] atc-red-1"></i>
+              </button>
+              }
+            </div>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+    }
+    <div>
+      <p-button label="Add metadata field" icon="pi pi-plus !text-[12px]" severity="info" size="small"
+        styleClass="!rounded-[9px] !text-[13px]" (onClick)="startCreateAttribute()" data-testid="add-attribute-button"></p-button>
+    </div>
+    } @else {
+    <div class="flex flex-col gap-4" data-testid="attribute-form">
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrKey">Key <span class="text-red-500" aria-hidden="true">*</span> <i class="pi pi-lock !text-[11px] atc-grey-700" aria-hidden="true" data-testid="locked-icon-key"></i></label>
+        <input pInputText id="attrKey" type="text" maxlength="50" class="w-full text-[14px]"
+          [value]="attributeForm().key" [disabled]="isEditingAttribute()" placeholder="e.g. decimals"
+          (input)="updateAttributeForm({ key: $any($event.target).value })" data-testid="attribute-key-input" />
+        <p class="m-0 text-[12px] atc-grey-700">Lowercase letters, digits and underscores. Fixed once created.</p>
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrName">Name <span class="text-red-500" aria-hidden="true">*</span></label>
+        <input pInputText id="attrName" type="text" maxlength="150" class="w-full text-[14px]"
+          [value]="attributeForm().name" (input)="updateAttributeForm({ name: $any($event.target).value })" data-testid="attribute-name-input" />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrDescription">Description</label>
+        <input pInputText id="attrDescription" type="text" maxlength="500" class="w-full text-[14px]"
+          [value]="attributeForm().description" (input)="updateAttributeForm({ description: $any($event.target).value })"
+          data-testid="attribute-description-input" />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrType">Type <i class="pi pi-lock !text-[11px] atc-grey-700" aria-hidden="true" data-testid="locked-icon-type"></i></label>
+        <p-select inputId="attrType" [options]="attributeTypeOptions" optionLabel="label" optionValue="value" styleClass="w-full"
+          [ngModel]="attributeForm().dataType" [disabled]="isEditingAttribute()"
+          (ngModelChange)="updateAttributeForm({ dataType: $event, defaultRaw: '' })" data-testid="attribute-type-select">
+        </p-select>
+        @if (isEditingAttribute()) {
+        <p class="m-0 text-[12px] atc-grey-700">The type is fixed once created.</p>
+        }
+      </div>
+      @if (attributeForm().dataType === 'CHOICE') {
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrChoices">Choices (one per line) <span class="text-red-500" aria-hidden="true">*</span></label>
+        <textarea pInputText id="attrChoices" rows="4" class="w-full text-[14px]"
+          [value]="attributeForm().choicesText" (input)="updateAttributeForm({ choicesText: $any($event.target).value })"
+          data-testid="attribute-choices-input"></textarea>
+        @if (editingSystemAttribute()) {
+        <p class="m-0 text-[12px] atc-grey-700">On a system field choices can only be added.</p>
+        }
+      </div>
+      }
+      @if (attributeForm().dataType === 'NUMBER') {
+      <div class="flex gap-4">
+        <div class="flex flex-1 flex-col gap-1">
+          <label class="label inline-flex items-center gap-1" for="attrMin">Minimum @if (editingSystemAttribute()) {<i class="pi pi-lock !text-[11px] atc-grey-700" aria-hidden="true"></i>}</label>
+          <input pInputText id="attrMin" type="number" class="w-full text-[14px]"
+            [value]="attributeForm().min ?? ''" [disabled]="editingSystemAttribute()"
+            (input)="updateAttributeForm({ min: $any($event.target).value === '' ? null : $any($event.target).valueAsNumber })"
+            data-testid="attribute-min-input" />
+        </div>
+        <div class="flex flex-1 flex-col gap-1">
+          <label class="label inline-flex items-center gap-1" for="attrMax">Maximum @if (editingSystemAttribute()) {<i class="pi pi-lock !text-[11px] atc-grey-700" aria-hidden="true"></i>}</label>
+          <input pInputText id="attrMax" type="number" class="w-full text-[14px]"
+            [value]="attributeForm().max ?? ''" [disabled]="editingSystemAttribute()"
+            (input)="updateAttributeForm({ max: $any($event.target).value === '' ? null : $any($event.target).valueAsNumber })"
+            data-testid="attribute-max-input" />
+        </div>
+      </div>
+      }
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrDefault">Default value</label>
+        @switch (attributeForm().dataType) {
+        @case ('BOOLEAN') {
+        <p-select inputId="attrDefault" [options]="booleanDefaultOptions" optionLabel="label" optionValue="value" styleClass="w-full"
+          placeholder="None" [showClear]="true" [ngModel]="attributeForm().defaultRaw || null"
+          (ngModelChange)="updateAttributeForm({ defaultRaw: $event ?? '' })" data-testid="attribute-default-input">
+        </p-select>
+        }
+        @case ('CHOICE') {
+        <p-select inputId="attrDefault" [options]="attributeChoiceOptions()" optionLabel="label" optionValue="value" styleClass="w-full"
+          placeholder="None" [showClear]="true" [ngModel]="attributeForm().defaultRaw || null"
+          (ngModelChange)="updateAttributeForm({ defaultRaw: $event ?? '' })" data-testid="attribute-default-input">
+        </p-select>
+        }
+        @default {
+        <input pInputText id="attrDefault" [attr.type]="attributeForm().dataType === 'NUMBER' ? 'number' : 'text'"
+          class="w-full text-[14px]" [value]="attributeForm().defaultRaw"
+          (input)="updateAttributeForm({ defaultRaw: $any($event.target).value })" data-testid="attribute-default-input" />
+        }
+        }
+      </div>
+      @if (attributeDefaultInvalid()) {
+      <p class="m-0 text-[13px] atc-red-1" role="alert" data-testid="attribute-default-error">The default value must be a number.</p>
+      }
+      <div class="flex flex-col gap-1">
+        <label class="label inline-flex items-center gap-1" for="attrOrder">Order</label>
+        <input pInputText id="attrOrder" type="number" min="0" class="w-full text-[14px]"
+          [value]="attributeForm().displayOrder ?? ''"
+          (input)="updateAttributeForm({ displayOrder: $any($event.target).value === '' ? null : $any($event.target).valueAsNumber })"
+          data-testid="attribute-order-input" />
+      </div>
+      <label class="flex items-center gap-2 text-[13px] atc-grey-900" [class.cursor-pointer]="!editingSystemAttribute()" [class.opacity-60]="editingSystemAttribute()">
+        <input type="checkbox" class="h-4 w-4" [class.cursor-pointer]="!editingSystemAttribute()" [checked]="attributeForm().isRequired" [disabled]="editingSystemAttribute()"
+          (change)="updateAttributeForm({ isRequired: $any($event.target).checked })" data-testid="attribute-required-input" />
+        Required
+        @if (editingSystemAttribute()) {
+        <i class="pi pi-lock !text-[11px] atc-grey-700" aria-hidden="true"></i>
+        }
+      </label>
+      @if (editingSystemAttribute()) {
+      <p class="m-0 text-[12px] atc-grey-700" data-testid="attribute-system-note">
+        System field: its key, type, minimum, maximum and required flag are locked.
+      </p>
+      }
+      @if (attributeFormError(); as formError) {
+      <p class="m-0 text-[13px] atc-red-1" role="alert" data-testid="attribute-form-error">{{ formError }}</p>
+      }
+      <div class="flex gap-3">
+        <p-button label="Cancel" severity="secondary" size="small" [outlined]="true" type="button" (onClick)="cancelAttributeForm()"
+          data-testid="attribute-cancel-button"></p-button>
+        <p-button label="Save field" severity="info" size="small" type="button" [disabled]="attributeFormInvalid() || savingAttribute()"
+          (onClick)="saveAttribute()" data-testid="attribute-save-button"></p-button>
+      </div>
+    </div>
+    }
   </div>
   } @else {
   <div class="flex w-[min(560px,80vw)] flex-col gap-5 px-10 py-8">

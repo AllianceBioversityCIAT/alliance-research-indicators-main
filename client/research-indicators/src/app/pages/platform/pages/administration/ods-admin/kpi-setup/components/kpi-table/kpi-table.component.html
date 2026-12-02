@@ -1,0 +1,102 @@
+<div class="kpi-table" data-testid="kpi-table">
+  <p-table
+    [value]="rows()"
+    [customSort]="true"
+    (sortFunction)="onSort($event)"
+    [sortField]="sort()?.field ?? undefined"
+    [sortOrder]="sort()?.order ?? 1"
+    [paginator]="true"
+    [rows]="pageSize()"
+    [first]="first()"
+    [rowsPerPageOptions]="pageSizes"
+    (onPage)="onPage($event)"
+    [resizableColumns]="true"
+    columnResizeMode="fit"
+    [tableStyle]="{ 'min-width': '60rem' }"
+    styleClass="kpi-table__table">
+    <ng-template #header>
+      <tr>
+        <th pSortableColumn="kpi" pResizableColumn data-testid="column-header-kpi">KPI <p-sortIcon field="kpi" /></th>
+        <th pSortableColumn="indicator" pResizableColumn data-testid="column-header-indicator">Indicator <p-sortIcon field="indicator" /></th>
+        <th pSortableColumn="objective" pResizableColumn data-testid="column-header-objective">Objective <p-sortIcon field="objective" /></th>
+        <th pSortableColumn="units" pResizableColumn data-testid="column-header-units">Departments and units <p-sortIcon field="units" /></th>
+        <th pSortableColumn="target" pResizableColumn data-testid="column-header-target">Target <p-sortIcon field="target" /></th>
+        <th pSortableColumn="smt" pResizableColumn data-testid="column-header-smt">SMT <p-sortIcon field="smt" /></th>
+        <th pSortableColumn="data" pResizableColumn data-testid="column-header-data">Data <p-sortIcon field="data" /></th>
+        <th class="kpi-table__open" aria-hidden="true"></th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-row>
+      <tr
+        class="kpi-row"
+        [class.kpi-row--smt]="bar(row) === 'smt'"
+        [class.kpi-row--complete]="bar(row) === 'complete'"
+        [class.kpi-row--missing]="bar(row) === 'missing'"
+        [attr.data-bar]="bar(row)"
+        tabindex="0"
+        data-testid="kpi-row"
+        (click)="select(row)"
+        (keydown.enter)="select(row)"
+        (keydown.space)="$event.preventDefault(); select(row)">
+        <td data-testid="cell-kpi">
+          <div class="kpi-cell">
+            <div class="kpi-cell__badges">
+              <span class="kpi-pill" data-testid="kpi-code">{{ row.code }}</span>
+              <span class="kpi-badge" [ngClass]="'kpi-badge--' + levelTone(row)" data-testid="kpi-level">{{
+                row.level?.label ?? 'Level not set'
+              }}</span>
+              @if (row.jointReporting) {
+                <span class="kpi-badge kpi-badge--joint" data-testid="kpi-joint">Joint</span>
+              }
+              @if (row.targetMode === 'BY_UNIT') {
+                <span class="kpi-badge" data-testid="kpi-by-unit">Target by unit</span>
+              }
+            </div>
+            <p class="kpi-cell__statement" [attr.title]="row.statement" data-testid="kpi-statement">{{ row.statement }}</p>
+            @if (row.completeness.length > 0) {
+              <p class="kpi-cell__missing" data-testid="kpi-missing">Missing: {{ row.completeness.join(', ') }}</p>
+            }
+          </div>
+        </td>
+        <td data-testid="cell-indicator">
+          <span class="kpi-indicator">
+            <span class="kpi-indicator__dot" [style.--kpi-area-accent]="accent(row)" aria-hidden="true" data-testid="indicator-dot"></span>
+            <span>{{ row.indicator.code }} {{ row.indicator.name }}</span>
+          </span>
+        </td>
+        <td data-testid="cell-objective">
+          <span class="kpi-objective" [attr.title]="row.objective ? row.objective.statement : 'No objective linked'">{{ objectiveText(row) }}</span>
+        </td>
+        <td data-testid="cell-units">
+          @for (unit of shownUnits(row); track unit.orgUnitId) {
+            <span class="kpi-pill kpi-pill--unit" [attr.title]="unit.name">{{ unitLabel(unit) }}</span>
+          } @empty {
+            <span class="kpi-units-none" data-testid="units-none">None</span>
+          }
+          @if (moreUnits(row) > 0) {
+            <span class="kpi-units-more" [attr.title]="moreUnitsTitle(row)" data-testid="units-more">+{{ moreUnits(row) }}</span>
+          }
+        </td>
+        <td data-testid="cell-target">{{ targetText(row) }}</td>
+        <td data-testid="cell-smt">
+          <span class="kpi-smt" [class.kpi-smt--yes]="row.presentToSmt === true">
+            @if (row.presentToSmt === true) {
+              {{ smtText(row) }}
+            } @else {
+              <span aria-hidden="true">{{ smtText(row) }}</span
+              ><span class="kpi-sr-only">No</span>
+            }
+          </span>
+        </td>
+        <td data-testid="cell-data">
+          @if (row.completeness.length > 0) {
+            <span class="kpi-data kpi-data--missing"><i class="pi pi-exclamation-circle" aria-hidden="true"></i> {{ dataText(row) }}</span>
+          } @else {
+            <span class="kpi-data kpi-data--complete"><i class="pi pi-check" aria-hidden="true"></i> {{ dataText(row) }}</span>
+          }
+        </td>
+        <td class="kpi-table__open" aria-hidden="true"><i class="pi pi-angle-right"></i></td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>

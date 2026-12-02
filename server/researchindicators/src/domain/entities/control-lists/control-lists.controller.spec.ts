@@ -34,6 +34,10 @@ describe('ControlListsController', () => {
     updateValue: jest.fn(),
     removeValue: jest.fn(),
     getValuesByKey: jest.fn(),
+    listAttributes: jest.fn(),
+    createAttribute: jest.fn(),
+    updateAttribute: jest.fn(),
+    removeAttribute: jest.fn(),
   };
 
   const mockFormat = jest.fn();
@@ -79,9 +83,9 @@ describe('ControlListsController', () => {
       (name) => name !== 'getValuesByKey',
     );
 
-    it('discovers the 11 admin handlers plus the consumer read (A2 is gone)', () => {
-      expect(adminHandlers).toHaveLength(11);
-      expect(handlerNames).toHaveLength(12);
+    it('discovers the 15 admin handlers (11 + CL1-CL4) plus the consumer read (A2 is gone)', () => {
+      expect(adminHandlers).toHaveLength(15);
+      expect(handlerNames).toHaveLength(16);
       expect(handlerNames).not.toContain('getPortfoliosSummary');
     });
 
@@ -128,7 +132,7 @@ describe('ControlListsController', () => {
       })
       .sort();
 
-    it('lists exactly the twelve remaining routes', () => {
+    it('lists exactly the sixteen routes (twelve + CL1-CL4)', () => {
       expect(routes).toEqual(
         [
           'GET categories',
@@ -143,6 +147,10 @@ describe('ControlListsController', () => {
           'PATCH values/:id',
           'DELETE values/:id',
           'GET by-key/:listKey/values',
+          'GET lists/:id/attributes',
+          'POST lists/:id/attributes',
+          'PATCH attributes/:id',
+          'DELETE attributes/:id',
         ].sort(),
       );
     });
@@ -151,6 +159,102 @@ describe('ControlListsController', () => {
       expect(routes.filter((route) => route.includes('portfolios'))).toEqual(
         [],
       );
+    });
+  });
+
+  // R-KPI-001 CL1-CL4: delegation, envelope and Swagger decorators (the
+  // Swagger UI itself is not rendered here: decorator presence is the check).
+  describe('attributes (CL1-CL4)', () => {
+    const swaggerOf = (name: string) => {
+      const handler = (
+        ControlListsController.prototype as unknown as Record<
+          string,
+          (...args: unknown[]) => unknown
+        >
+      )[name];
+      return {
+        operation: Reflect.getMetadata(DECORATORS.API_OPERATION, handler),
+        params: Reflect.getMetadata(DECORATORS.API_PARAMETERS, handler),
+      };
+    };
+
+    it('CL1 reads the attributes of a list', async () => {
+      mockService.listAttributes.mockResolvedValue([{ id: 1 }]);
+      mockFormat.mockReturnValue({ ok: true });
+      await controller.getAttributes(7);
+      expect(mockService.listAttributes).toHaveBeenCalledWith(7);
+      expect(ResponseUtils.format).toHaveBeenCalledWith({
+        description: 'Attributes found',
+        data: [{ id: 1 }],
+        status: HttpStatus.OK,
+      });
+    });
+
+    it('CL2 declares an attribute and returns 201', async () => {
+      const dto = {
+        key: 'decimals',
+        name: 'Decimals',
+        dataType: 'NUMBER',
+      } as never;
+      mockService.createAttribute.mockResolvedValue({ id: 2 });
+      mockFormat.mockReturnValue({ ok: true });
+      await controller.createAttribute(7, dto);
+      expect(mockService.createAttribute).toHaveBeenCalledWith(7, dto);
+      expect(ResponseUtils.format).toHaveBeenCalledWith({
+        description: 'Attribute created successfully',
+        data: { id: 2 },
+        status: HttpStatus.CREATED,
+      });
+    });
+
+    it('CL3 updates an attribute and returns 200', async () => {
+      const dto = { name: 'Renamed' } as never;
+      mockService.updateAttribute.mockResolvedValue({ id: 2 });
+      mockFormat.mockReturnValue({ ok: true });
+      await controller.updateAttribute(2, dto);
+      expect(mockService.updateAttribute).toHaveBeenCalledWith(2, dto);
+      expect(ResponseUtils.format).toHaveBeenCalledWith({
+        description: 'Attribute updated successfully',
+        data: { id: 2 },
+        status: HttpStatus.OK,
+      });
+    });
+
+    it('CL4 deletes an attribute and returns 200', async () => {
+      mockService.removeAttribute.mockResolvedValue({ id: 2 });
+      mockFormat.mockReturnValue({ ok: true });
+      await controller.removeAttribute(2);
+      expect(mockService.removeAttribute).toHaveBeenCalledWith(2);
+      expect(ResponseUtils.format).toHaveBeenCalledWith({
+        description: 'Attribute 2 was deleted successfully',
+        data: { id: 2 },
+        status: HttpStatus.OK,
+      });
+    });
+
+    it.each([
+      ['getAttributes', 1],
+      ['createAttribute', 2],
+      ['updateAttribute', 2],
+      ['removeAttribute', 1],
+    ])('%s carries @ApiOperation and its @ApiParam/@ApiBody', (name, n) => {
+      const { operation, params } = swaggerOf(name);
+      expect(operation?.summary).toEqual(expect.any(String));
+      expect(params).toHaveLength(n);
+    });
+
+    // CL5: the value DTOs advertise `metadata`.
+    it('CreateControlListValueDto and UpdateControlListValueDto accept metadata', () => {
+      for (const dto of [
+        CreateControlListValueDto,
+        UpdateControlListValueDto,
+      ]) {
+        const props = Reflect.getMetadata(
+          DECORATORS.API_MODEL_PROPERTIES_ARRAY,
+          dto.prototype,
+        );
+        expect(props).toContain(':metadata');
+      }
     });
   });
 

@@ -1,0 +1,92 @@
+@use '../ods-field';
+
+// Tokens only (design §6.7). Layout: header, deadline row, cards, list card (find row + filters + table).
+// jsdom cannot judge any of it (KZ-017).
+:host {
+  display: block;
+  width: 100%;
+}
+
+// One row, no card: icon + bold label, the input, the helper inline (wraps on a narrow page).
+.kpi-setup__deadline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.kpi-setup__deadline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ac-grey-800);
+
+  i {
+    color: var(--ac-pfm-accent-navy);
+    font-size: 16px;
+  }
+}
+
+.kpi-setup__deadline-input {
+  flex: 0 1 315px;
+  min-width: 200px;
+}
+
+.kpi-setup__deadline-hint {
+  font-size: 13px;
+  color: var(--ac-grey-700);
+}
+
+.kpi-setup__deadline-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.kpi-setup__list-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.kpi-setup__list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kpi-setup__count {
+  font-weight: 400;
+  color: var(--ac-grey-700);
+}
+
+// Portfolio and Year sit right-aligned on the find row (child 3, B-10).
+.kpi-setup__selectors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.kpi-setup__body {
+  min-width: 0;
+}
+
+.kpi-setup__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 16px;
+  color: var(--ac-grey-700);
+  font-size: 14px;
+}

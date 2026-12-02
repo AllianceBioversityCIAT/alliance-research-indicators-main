@@ -30,6 +30,8 @@ import { CreateControlListDto } from './dto/create-control-list.dto';
 import { UpdateControlListDto } from './dto/update-control-list.dto';
 import { CreateControlListValueDto } from './dto/create-control-list-value.dto';
 import { UpdateControlListValueDto } from './dto/update-control-list-value.dto';
+import { CreateControlListAttributeDto } from './dto/create-control-list-attribute.dto';
+import { UpdateControlListAttributeDto } from './dto/update-control-list-attribute.dto';
 import { GetListValuesByKeyQueryDto } from './dto/get-list-values-by-key-query.dto';
 import { RolesGuard } from '../../shared/guards/roles.guard';
 import { SetUpInterceptor } from '../../shared/Interceptors/setup.interceptor';
@@ -334,6 +336,114 @@ export class ControlListsController {
     return this.controlListsService.removeValue(id).then((data) =>
       ResponseUtils.format({
         description: `Value ${data.id} was deleted successfully`,
+        data,
+        status: HttpStatus.OK,
+      }),
+    );
+  }
+
+  // CL1 (R-KPI-001): the attributes a list declares.
+  @Get('lists/:id/attributes')
+  @ApiOperation({ summary: 'List the attributes a list declares' })
+  @ApiParam({
+    name: 'id',
+    type: Number,
+    required: true,
+    description: 'List id',
+  })
+  @Roles(SecRolesEnum.SYSTEM_ADMIN, SecRolesEnum.TECHNICAL_SUPPORT)
+  async getAttributes(@Param('id', ParseIntPipe) id: number) {
+    return this.controlListsService.listAttributes(id).then((data) =>
+      ResponseUtils.format({
+        description: 'Attributes found',
+        data,
+        status: HttpStatus.OK,
+      }),
+    );
+  }
+
+  // CL2: `is_system` is not accepted (forbidNonWhitelisted -> 400).
+  @Post('lists/:id/attributes')
+  @ApiOperation({ summary: 'Declare an attribute on a list' })
+  @ApiParam({
+    name: 'id',
+    type: Number,
+    required: true,
+    description: 'List id',
+  })
+  @ApiBody({
+    type: CreateControlListAttributeDto,
+    description: 'Declare an attribute',
+  })
+  @Roles(SecRolesEnum.SYSTEM_ADMIN, SecRolesEnum.TECHNICAL_SUPPORT)
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  )
+  async createAttribute(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateControlListAttributeDto,
+  ) {
+    return this.controlListsService.createAttribute(id, dto).then((data) =>
+      ResponseUtils.format({
+        description: 'Attribute created successfully',
+        data,
+        status: HttpStatus.CREATED,
+      }),
+    );
+  }
+
+  // CL3: key/type immutable; a system attribute's min/max are also locked.
+  @Patch('attributes/:id')
+  @ApiOperation({ summary: 'Update an attribute' })
+  @ApiParam({
+    name: 'id',
+    type: Number,
+    required: true,
+    description: 'Attribute id',
+  })
+  @ApiBody({
+    type: UpdateControlListAttributeDto,
+    description: 'Update an attribute',
+  })
+  @Roles(SecRolesEnum.SYSTEM_ADMIN, SecRolesEnum.TECHNICAL_SUPPORT)
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  )
+  async updateAttribute(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateControlListAttributeDto,
+  ) {
+    return this.controlListsService.updateAttribute(id, dto).then((data) =>
+      ResponseUtils.format({
+        description: 'Attribute updated successfully',
+        data,
+        status: HttpStatus.OK,
+      }),
+    );
+  }
+
+  // CL4: 409 on a system attribute; its stored values go with a deleted one.
+  @Delete('attributes/:id')
+  @ApiOperation({ summary: 'Delete an attribute (409 on a system attribute)' })
+  @ApiParam({
+    name: 'id',
+    type: Number,
+    required: true,
+    description: 'Attribute id',
+  })
+  @Roles(SecRolesEnum.SYSTEM_ADMIN, SecRolesEnum.TECHNICAL_SUPPORT)
+  async removeAttribute(@Param('id', ParseIntPipe) id: number) {
+    return this.controlListsService.removeAttribute(id).then((data) =>
+      ResponseUtils.format({
+        description: `Attribute ${data.id} was deleted successfully`,
         data,
         status: HttpStatus.OK,
       }),

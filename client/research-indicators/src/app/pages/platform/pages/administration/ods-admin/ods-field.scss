@@ -1,8 +1,9 @@
 @use './ods-field-focus' as fieldFocus;
 
-// #4c5158 and #a2a9af are the STAR field colours in src/styles/custom-fields.scss
-// (.input-container input / .p-select-label, .p-placeholder). Inputs and placeholders
-// already take them from .app-page-wrapper and styles.scss. Select labels do not.
+// Select labels and readonly inputs use --ac-grey-800, the STAR field text
+// colour (custom-fields.scss .input-container input / .p-select-label). Inputs
+// and placeholders already take it from .app-page-wrapper and styles.scss.
+// Select labels do not.
 
 .ods-field {
   display: flex;
@@ -52,14 +53,14 @@
     font-family: Barlow, sans-serif;
     font-size: 14px;
     line-height: 1.5;
-    color: #4c5158;
+    color: var(--ac-grey-800);
   }
 
   // Readonly stays focusable. Fill is Aura disabled background (surface.200).
-  // Text stays #4c5158, the colour styles.scss forces on .app-page-wrapper input.
+  // Text stays --ac-grey-800, the colour styles.scss forces on .app-page-wrapper input.
   input.p-inputtext[readonly] {
     background: var(--p-inputtext-disabled-background);
-    color: #4c5158;
+    color: var(--ac-grey-800);
   }
 }
 

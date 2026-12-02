@@ -1110,12 +1110,14 @@ describe('framework view toggle rules', () => {
     const inactive = rule('button.p-button.view-toggle-btn.p-button-text {');
     const muted = rule('button.p-button.view-toggle-btn .p-button-icon {');
 
-    expect(active).toContain('background: #d9e1eb');
+    expect(active).toContain('background: var(--ac-light-blue-75)');
+    expect(active).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(active).toContain('border: 1px solid var(--p-content-border-color)');
     expect(active).toContain('border-radius: 4px');
     expect(active).toContain('color: var(--ac-light-blue-400)');
     expect(active.endsWith('}')).toBe(true);
-    expect(hover).toContain('background: #b8d4e8');
+    expect(hover).toContain('background: var(--ac-light-blue-95)');
+    expect(hover).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(hover.endsWith('}')).toBe(true);
     expect(icon).toContain('font-size: 16px');
     expect(icon).toContain('color: var(--ac-light-blue-400)');

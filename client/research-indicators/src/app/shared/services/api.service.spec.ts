@@ -1178,6 +1178,35 @@ describe('ApiService', () => {
       expect(mockToPromiseService.get).toHaveBeenCalledWith('results/evidences/principal/123', { loadingTrigger: true, useResultInterceptor: true });
     });
 
+    // @akili-spec institutional-performance/institutional-indicators T-03 (D-KPI-14) — optional portfolioId on the by-key read.
+    describe('GET_ControlListValuesByKey', () => {
+      const queryOf = () => ((mockToPromiseService.get as jest.Mock).mock.calls[0][1].params as HttpParams).toString();
+
+      beforeEach(() => {
+        (mockToPromiseService.get as jest.Mock).mockClear();
+        (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
+      });
+
+      it('sends only activeOnly when portfolioId is omitted (existing callers unchanged)', () => {
+        service.GET_ControlListValuesByKey('org.level', true);
+
+        expect((mockToPromiseService.get as jest.Mock).mock.calls[0][0]).toBe('control-lists/by-key/org.level/values');
+        expect(queryOf()).toBe('activeOnly=true');
+      });
+
+      it('appends portfolioId when given', () => {
+        service.GET_ControlListValuesByKey('kpi.unit_of_measure', false, 7);
+
+        expect(queryOf()).toBe('activeOnly=false&portfolioId=7');
+      });
+
+      it('appends portfolioId 0 too (only null/undefined are omitted)', () => {
+        service.GET_ControlListValuesByKey('kpi.direction', true, 0);
+
+        expect(queryOf()).toBe('activeOnly=true&portfolioId=0');
+      });
+    });
+
     it('should call GET_Years without parameters', () => {
       (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: [] });
 

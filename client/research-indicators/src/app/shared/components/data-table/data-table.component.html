@@ -78,7 +78,11 @@
           <span class="block text-right tabular-nums">{{ cellValue(row, column) }}</span>
           }
           @default {
+          @if (column.ellipsis) {
+          <span class="block max-w-[280px] truncate" [attr.title]="cellValue(row, column)" data-testid="cell-ellipsis">{{ cellValue(row, column) }}</span>
+          } @else {
           {{ cellValue(row, column) }}
+          }
           }
           }
         </td>

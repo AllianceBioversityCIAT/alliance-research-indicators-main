@@ -73,10 +73,10 @@
   color: var(--p-text-muted-color) !important;
 }
 
-// Active look measured from my-projects.component.scss (.view-toggle-btn.p-button-outlined).
-// #d9e1eb and #b8d4e8 have no token; the border is Aura content.borderColor (surface.200).
+// Active look from my-projects.component.scss, tokenized for ods-admin only.
+// Border is Aura content.borderColor (surface.200).
 :host ::ng-deep button.p-button.view-toggle-btn.p-button-outlined {
-  background: #d9e1eb !important;
+  background: var(--ac-light-blue-75) !important;
   border: 1px solid var(--p-content-border-color) !important;
   border-radius: 4px !important;
   color: var(--ac-light-blue-400) !important;
@@ -89,7 +89,7 @@
 }
 
 :host ::ng-deep button.p-button.view-toggle-btn.p-button-outlined:hover {
-  background: #b8d4e8 !important;
+  background: var(--ac-light-blue-95) !important;
 }
 
 :host ::ng-deep button.p-button.view-toggle-btn.p-button-text {
