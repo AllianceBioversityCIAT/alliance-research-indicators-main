@@ -81,9 +81,9 @@ describe('KPI list attributes seed data', () => {
       'false',
     ]);
     expect([15, 16, 17].map((id) => stored('hint', id))).toEqual([
-      'Institutional direction, followed by the SMT',
-      'Unit or programme level, medium term',
-      'Day-to-day processes',
+      'Institutional direction, followed by the SMT.',
+      'Unit or programme level, medium term.',
+      'Day-to-day processes.',
     ]);
   });
 

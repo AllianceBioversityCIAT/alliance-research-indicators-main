@@ -151,9 +151,9 @@ describe('KPI list attributes seed against real MySQL (T-04)', () => {
       expect(await storedFor(id, 'periods_per_year')).toBe(expected);
     }
     for (const [id, smt, hint] of [
-      [15, 'true', 'Institutional direction, followed by the SMT'],
-      [16, 'false', 'Unit or programme level, medium term'],
-      [17, 'false', 'Day-to-day processes'],
+      [15, 'true', 'Institutional direction, followed by the SMT.'],
+      [16, 'false', 'Unit or programme level, medium term.'],
+      [17, 'false', 'Day-to-day processes.'],
     ] as const) {
       expect(await storedFor(id, 'allows_smt')).toBe(smt);
       expect(await storedFor(id, 'hint')).toBe(hint);

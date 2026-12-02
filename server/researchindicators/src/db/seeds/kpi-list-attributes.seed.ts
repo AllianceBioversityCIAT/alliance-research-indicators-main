@@ -200,9 +200,9 @@ export const KPI_ATTRIBUTES: ReadonlyArray<KpiAttributeSeed> = [
     defaultValue: null,
     displayOrder: 2,
     values: {
-      15: 'Institutional direction, followed by the SMT',
-      16: 'Unit or programme level, medium term',
-      17: 'Day-to-day processes',
+      15: 'Institutional direction, followed by the SMT.',
+      16: 'Unit or programme level, medium term.',
+      17: 'Day-to-day processes.',
     },
   },
 ];
