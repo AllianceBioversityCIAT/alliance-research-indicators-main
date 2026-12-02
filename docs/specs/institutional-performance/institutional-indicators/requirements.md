@@ -420,7 +420,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As** ODS **we want** a reporting deadline text per year **so that** departments see it in *Report KPIs*.
 
 **Details**
-- One free-text field (≤ 200) per portfolio and year, shown on the page under the year selector as *"Reporting deadline <Y>"* with the helper *"Shown to departments in Report KPIs"*. Saved on blur or Enter; empty allowed. Default for 2026 from the seed: *"end of February 2027 (to be confirmed)"*.
+- One free-text field (≤ 200) per portfolio and year, shown on the page in the deadline row above the cards (for the selected portfolio and year; R-KPI-018, design §6.2 — amended 2026-12-01) as *"Reporting deadline <Y>"* with the helper *"Shown to departments in Report KPIs"*. Saved on blur or Enter; empty allowed. Default for 2026 from the seed: *"end of February 2027 (to be confirmed)"*.
 - Audited like a KPI field (KPI empty).
 
 **Acceptance criteria**
@@ -440,7 +440,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - Table (F-7): KPI (Id, level badge, *Joint*, *Target by unit* badges; statement below; *"Missing: …"* in amber when incomplete), Indicator (code + name), Objective, Departments and units, Target (value, or *"by unit"*), SMT, Data (✓ or *"<n> missing"*). A left colour bar per row: SMT, complete, missing (src L-2, discontinued state removed). Default sort indicator code, then KPI Id (natural); headers sort; 10/25/50/100 per page.
 - Clicking a row opens the editor; **+ Add KPI** opens a blank editor whose indicator is the indicator filter when one is set.
 - States: loading skeleton; error with retry; empty year (*"No KPIs for <Y> yet."* + **Add KPI**, and **Carry forward** from the previous year when allowed); no match (*"No KPIs match these filters."* + **Clear filters**).
-- Export: the filtered and sorted rows of the selected year, tracking-tool column order first, then KPI custodian, Target mode, Target by unit (`Africa=4; Americas=3; …`) (src EXP-1, F-7).
+- Export: the filtered and sorted rows of the selected year, tracking-tool column order first (source §4.2 Excel columns; the per-department "X" group is one column per org unit used in the selected year's KPIs, header = unit name, ordered by name — amended 2026-12-01, owner), then KPI custodian, Target mode, Target by unit (`Africa=4; Americas=3; …`) (src EXP-1, F-7).
 
 **Acceptance criteria**
 - [ ] AC.1 — Year and portfolio switching, default selection, cards' numbers on a fixture.

@@ -336,3 +336,204 @@
 - Leader re-run (non-author): **VERIFIED** — control-lists + data-table 2 / 119; `npm run lint -- --quiet` "All files pass linting."; `npx ng build` exit 0; second Chrome pass: value-modal fields match Code/Value, locked fields grey, lock glyphs render
 - No second Reviewer on the style rework: markup/styling only, behaviour and tests unchanged except selectors; owner-approved visually
 - **Status: done — committed after the owner's visual approval**
+
+### T-14 — Staff picker move, route, sidebar item, page shell — Reviewer PASS (attempt 1), awaiting owner visual check
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort medium; skills `angular-developer`, `ui-ux-pro-max`; exemplar `ods-admin/institutional-objectives/`
+- files changed: `staff-picker.component.{ts,html,scss,spec.ts}` moved (`git mv`) from `ods-admin/framework/components/staff-picker/` to `ods-admin/staff-picker/` (`inputId` input, default `staffPickerInput`; label/hint ids `<inputId>Label`/`<inputId>Hint`; `aria-describedby` via `afterRenderEffect`); `element-panel.component.ts` (import path); `ods-field-focus.spec.ts` (scss path); new `ods-admin/kpi-setup/kpi-setup.component.{ts,html,scss,spec.ts}`, `kpi-setup-state.service.{ts,spec.ts}`; new `shared/interfaces/institutional-kpis.interface.ts`; `api.service.ts` (`GET_InstitutionalKpiContext` K0, `GET_InstitutionalKpiYear` K1, `PUT_InstitutionalKpiDeadline` K9); `app.routes.ts` + `app.routes.spec.ts` (`administration/ods-admin/kpi-setup`, `canMatch: [odsAdminGuard]`); `alliance-sidebar.component.ts` + spec (third ODS Admin item `KPI setup`, `pi-sliders-h`)
+- Implementer verification: targeted (ods-admin, alliance-sidebar, app.routes.spec, shared/guards) 31 / 324; full `npm test` 416 / 9,502; lint "All files pass linting."; `ng build` deliberate red `ERROR Could not resolve "./kpi-setup-state.service-BROKEN"` exit 1 → restored (`diff` silent) → exit 0; tsc spec touched-file matches only `alliance-sidebar.component.spec.ts` 586–626 and `api.service.spec.ts` 70–71/2279/2294 (unchanged lines)
+- Red run (behavioral, observed): two-instance test on the hard-coded ids → `- Array [] + Array ["staffPickerLabel","staffPickerInput","staffPickerHint"]`; item before *Institutional Objectives* → 8 failed (href order diff); restored, `diff` silent. Side finding: `aria-describedby` was `null` on first render with plain `effect` (pre-existing) → `afterRenderEffect`
+- Not Done / Assumptions (verbatim gist, no owed item → no continuation): selectors + deadline in a bar under the header (list card is T-15); History button rendered disabled; Carry forward / Add KPI / Export not rendered (T-15–T-17); subtitle text authored by the Implementer; year label singular "1 KPI" (as child 3); default year from K0 `defaultYear`, default portfolio from child-3 context; deadline read from K1; guard redirects to `/home` (existing `odsAdminGuard`); default picker ids now `staffPickerInputLabel`/`staffPickerInputHint` (no other refs); both pickers still labelled "Responsibles" (label input → T-16); state service `providedIn: 'root'`; lock 409 shows the server text, no Reload; nothing checked in a browser
+- evidence re-run (Leader, inline): **VERIFIED** — targeted 31 / 324; full client `npm test` 416 / 9,502; `npm run lint -- --quiet` clean; `npx ng build` exit 0, 0 `ERROR` lines
+- Reviewer (`akili-reviewer`, opus, fresh): **PASS** — R-KPI-023 AC.2, R-KPI-024 AC.1 (expanded + collapsed, 4 roles arranged before `createComponent`), T-14 slice of R-KPI-018/017, D-KPI-12, §6.1 met; every assumption conforms (singular label as child 3 `objective-view.util.ts:23`; `/home` redirect per §6.1/P-16; root service fits §2.2 "kept for the session"); tsc claim structurally confirmed (lines outside the diff)
+- ADVISORY (non-gating): **spec tension → owner** — R-KPI-017 puts the deadline "under the year selector", R-KPI-018 / design §6.2 put it in a row above the cards with the selectors on the list card's find row below the cards; year switch while a deadline save is in flight keeps `deadlineSaving` true until the old request returns (benign, self-recovering; its error dropped silently); `selectPortfolio` nulls `year` before load → title briefly "… Institutional Objectives " with no year; jsdom checks no layout or mockup fidelity → owner visual check / T-18
+- **Forward pointer → T-15:** move the Portfolio · Year selectors onto the list card's find row (R-KPI-018 line 437, design §6.2, child-3 B-10) — T-14's header bar is interim, not the final layout
+- spawns: implementer 49 calls, 211,087 tokens, ended partial (assumptions only); reviewer 15 calls, 104,523 tokens, ended complete
+- Requirements covered: R-KPI-023 (client), R-KPI-024, R-KPI-018 (header, selectors, labels — interim placement), R-KPI-017 (client save), D-KPI-12
+- Running totals vs budget: tasks 13/18 (T-14 PASS awaiting owner visual) · client LOC ≈ 2,800 (T-03 client ≈ 420 + T-13 ≈ 1,100 + T-14 diff 1,314 lines incl. tests and moved files) vs ≈ 4,500 re-estimate — within budget · review rounds ≈ 23 vs ≈ 27
+- Constitution impact: `staff-picker` moved to `ods-admin/staff-picker/` (shared within ODS Admin); new page `ods-admin/kpi-setup/` and route — for `/akili-archive` (client child guide page list if it lists pages; CodeGraph re-index pending)
+- **Status: Reviewer PASS — NOT committed, NOT marked done** (owner rule: UI committed after the owner sees it)
+
+#### T-14 gate decisions (owner, 2026-12-01)
+- **Spec tension → amendment (owner chose "Row above cards"):** the reporting deadline sits in its own row above the cards, as R-KPI-018 / design §6.2 and the mockup say. Execute-time spec edit: `requirements.md` R-KPI-017 Details (line 423) "under the year selector" → "in the deadline row above the cards (for the selected portfolio and year …)". Correction closure: forward grep `year selector` over requirements/design/tasks → no stale placement claim (design.md:75, requirements.md:529, tasks.md:288 name the selector, not the deadline's position); backward: R-KPI-017 AC.1 and the tasks.md coverage row are placement-free. Carry R-KPI-017 line 423 (amended 2026-12-01) as a named conformance check into the T-15 Reviewer brief.
+- **Visual check:** the owner checks T-14 locally; T-15 starts on top of the uncommitted T-14 tree. If T-14 is approved before T-15 lands, T-14 is committed alone; otherwise the two are committed in task order after approval.
+
+### T-15 — List: cards, filters, table, export, year History entry — in progress
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort high; skills `angular-developer`, `ui-ux-pro-max`; built on the uncommitted T-14 tree
+- files changed: new `kpi-setup/kpi-list.util.ts` (+spec), `kpi-setup/kpi-setup-list.component.spec.ts`, `kpi-setup/components/{kpi-summary-cards,kpi-filters,kpi-table}/*`, `src/app/testing/kpi-list.fixtures.ts`; shared with T-14: `institutional-kpis.interface.ts` (row/cards types; `KpiYearView` + `rows`, `cards`, `indicatorSmt`), `kpi-setup-state.service.ts` (+spec; filters/sort/view/editor/history signals; `GET_StrategyFramework` load), `kpi-setup.component.{ts,html,scss,spec.ts}` (Portfolio · Year on the find row, deadline row above the cards, History hook enabled)
+- Implementer verification: kpi-setup 4 / 79; full 418 / 9,558; lint red mid-task then clean; `ng build` ok; spec tsc 0 lines for kpi files; benchmark (pure filter + 2 sorts, 300 rows) 3.87 / 3.89 / 3.85 ms and 4.24 / 4.22 / 4.10 ms
+- Falsifiers (observed, restored, diff identical): `localeCompare` → 3 red incl. `orders by indicator code then KPI Id naturally: 1.2 before 1.10, KPI-9 before KPI-10`; export `rows()` → 2 red; OR branch → 2 red incl. `combines filters with AND, not OR`
+- Bug found and fixed in-task: p-table `customSort` re-emit → NG0103 loop; `setSort` ignores an equal sort (state test)
+- Not Done / Assumptions (gist): Carry forward button + empty-year offer not built; editor stub; History sets `yearHistoryRequest` only; export order = list order + custodian / Target mode / Target by unit; Target-by-unit lists units with targets; SMT "No" = not true; bar priority missing > SMT > complete; filters reset on portfolio/year change; progress bar instead of skeleton
+- evidence re-run (Leader, inline): **VERIFIED** — kpi-setup 4 / 79; full suite first run `2 failed, 416 passed` suites, 0 failed tests (known runner flake) → re-run 418 / 9,558; lint clean; `ng build` exit 0
+- Reviewer (`akili-reviewer`, opus, fresh): **FAIL** — verbatim issues:
+  > 1. Discovered Issue: Export omits most tracking-tool columns and invents the order. `KPI_EXPORT_COLUMNS` (`kpi-list.util.ts`) writes the list's own fields + custodian / Target mode / Target by unit — no Calculation Method, Baseline, Direction, Measurement Frequency, Data Source, Evidence, Comments, KPI readiness or per-department columns. The code comment claims the tracking-tool order "is not written down in the spec"; it is: source spec §4.2 (`source/KPI-Setup-Specification.md:115-141`) gives the Excel column for every field, IMP-1 (line 322) says "the header row as in §4.2", EXP-1 (line 331) "same columns and order as the tracking tool". Violated Rule: `requirements.md:443` ("tracking-tool column order first, then KPI custodian, Target mode, Target by unit") and AC.3 `:448` ("Export columns, order and filtered rows"). Remediation: K1 rows don't carry these fields, but the server read already selects them (`kpi-read.service.ts:412-418`, used by K11 `GET /read?portfolioId&year`, authenticated-any). At export time read K11 via a new `ApiService` method and join by id onto `state.sortedRows()` (preserving its order); emit columns in §4.2 Excel order, then custodian, Target mode, Target by unit; pin the full header list in the test. If the Leader prefers to defer, R-KPI-018 line 443 needs a recorded amendment with owner sign-off — it cannot pass as written.
+  > 2. Discovered Issue: stray `client/research-indicators/src/app/pages/platform/pages/administration/ods-admin/kpi-setup/components/kpi-table/kpi-table.component.html-E` — a macOS `sed -i -E` backup, untracked, would be committed with the folder; stale (references an `ariaSort()` method that does not exist). Violated Rule: `.agents/reviewer.md` §2 Stability & Integrity. Remediation: delete it.
+- Reviewer judgments: 8 filters = search + 7 selects → conforms; Carry forward / empty-year offer → T-17 (R-KPI-016); SMT "No" includes unset → acceptable, record; NG0103 guard sound (one header click cannot return to the default natural order — not required)
+- ADVISORY (non-gating): `GET_StrategyFramework` failure fails the whole page though options fall back to rows; progress bar vs "loading skeleton" (line 442) → HITL; bar priority → HITL; `nextYear` comment cites R-KPI-020 (should be R-KPI-016); table resets to page 1 on sort change; benchmark excludes rendering; dark mode unchecked
+- **Forward pointer → T-17:** R-KPI-018 header **Carry forward** button (line 436) and the **empty-year offer** (line 442) have no owner in T-15/T-16 — T-17 builds them with R-KPI-016
+- spawns: implementer 49 calls, 252,369 tokens, ended partial (assumptions only); reviewer not reported by host
+
+**Attempt 2** — same Implementer (kept alive through the FAIL), effort xhigh (bumped)
+- files changed: deleted `kpi-table.component.html-E`; `api.service.ts` (`GET_InstitutionalKpiRead`, K11 `institutional-kpis/read`); `institutional-kpis.interface.ts` (`KpiYearDetail`); `kpi-list.util.ts` (`kpiExportColumns(year)`, `toKpiExportRow(row, detail)`); `kpi-setup.component.ts` (`exportRows()` reads K11 at click time, joins by id onto `sortedRows()`; failed read → "The file could not be created. Try again.", no file); `kpi-setup-state.service.ts` (advisories: `nextYear` comment → R-KPI-016; framework read failure degrades to row options); 3 specs
+- Implementer verification: full 418 / 9,563; lint clean; `ng build` exit 0; spec tsc 0 lines for kpi files. Falsifiers: drop Evidence → `pins the tracking-tool header list: source spec 4.2 Excel columns in order, then custodian, Target mode, Target by unit` red; swap Baseline / Unit of Measure → 2 red; restored
+- Not Done / Assumptions (gist): the 14 per-department "X" columns (§4.2 Contributing units) not written — no fixed department list; attempt-1 "Departments and units" column removed; EXP-1 "Year decision" / "Version" not written; Indicators = "<code> <name>", Objective = code
+- evidence re-run (Leader, inline): **VERIFIED** — kpi-setup 4 / 84; full suite runs 1–2 runner flake (failed suites, 0 failed tests), run 3 418 / 9,563; lint clean; `ng build` exit 0, 0 `ERROR` (the "Error occurs in the template of …" lines are context of pre-existing warnings in AssignPiDelegate / PoolFundingAlignment / CreateOicrForm)
+- Reviewer (same context): **FAIL** — attempt-1 issue 2 resolved, issue 1 mostly resolved (K11 shape, join order, §4.2 header order pinned, by-unit sum, "—" columns omitted). Verbatim new issue:
+  > 1. Discovered Issue: Export now carries NO contributing units at all. Attempt 1 had a "Departments and units" column; attempt 2 removed it and wrote nothing in its place, so a required field (§4.2 "Contributing units … **yes**") vanished from the file. The tracking-tool group for it is "ADG Research … Europe (one column per department, X)", positioned between "Joint reporting between units" and "Comments" in §4.2 order. The stated reason is half-true: K10 `GET institutional-kpis/units?year` does return the year's org units; what no spec defines is which units are the 14 tracking-tool columns. Violated Rule: `requirements.md` R-KPI-018 line 443 ("tracking-tool column order first") and AC.3 line 448; source `KPI-Setup-Specification.md` §4.2 "Contributing units" row and EXP-1. Remediation: restore the units at the department slot (between "Joint reporting between units" and "Comments"). Preferred: one column per unit that appears in the year's rows (from `row.units`, header = unit name), `X` for KPIs with that unit — keeps the "column per unit, X" shape with no server change. Minimum: a single "Contributing units" column (names joined `; `) in that position. Pin either form in the header test.
+- Reviewer judgments: the fixed 14 columns are a departure from line 443 the implementer cannot settle — their identity depends on the workbook headers (same file T-12 waits on) → owner open item; "Year decision" / "Version" omission conforms (line 443 rewrote EXP-1's trailing list; no year decisions, F-4); no regressions
+- ADVISORY (non-gating): `loadPortfolio` `Promise.all` still fails the page if `GET_StrategyFramework` *rejects* (vs `successfulRequest: false`) — `Promise.allSettled` would close it; K1/K11 size mismatch exports silently empty cells; carried HITL items (progress bar vs skeleton, bar priority, SMT "No" includes unset)
+- spawns: implementer 12 calls, 277,693 tokens (cumulative), ended partial; reviewer (cumulative) not reported by host
+
+**Attempt 3** — same Implementer (owner rule: keep the worker through rework), effort ceiling: held xhigh (T2 already at xhigh in attempt 2; no in-host Reviewer model stronger than and distinct from opus, so no escalation rung; the fresh-spawn half of the hold rule is overridden by the owner's keep-the-worker rule)
+- Leader decision: Reviewer's preferred form — one column per unit in use in the year's rows, header = unit name, `X` marks, at the §4.2 department slot. The fixed 14 workbook columns → **owner open item** (with T-12's workbook); amendment of R-KPI-018 line 443 to "units in use" form proposed to the owner at the gate
+- files changed: `kpi-list.util.ts` (`kpiExportUnits(yearRows)` — units of the year's K1 rows, deduped by `orgUnitId`, ordered by name (natural) then id; unit columns `unit:<id>`, header = unit name, between "Joint reporting between units" and "Comments"; `X` / empty cells); `kpi-setup.component.ts` (`exportRows()` builds units from `state.rows()` — filter-independent column set); `kpi-setup-state.service.ts` (`[advisory-grade]` `Promise.allSettled` in `loadPortfolio`); `kpi-list.util.spec.ts`, `kpi-setup-list.component.spec.ts`
+- Implementer verification: kpi-setup 87 / 87; full 418 / 9,566; lint clean; `ng build` exit 0; spec tsc 0 kpi lines; no stray backups
+- Falsifiers (observed, restored, diff identical): unit block removed → pinned-header test red; sort by id → 2 red (`orders the unit columns by unit name, not by id, and lists each unit of the year once` + pinned header)
+- evidence re-run (Leader, inline): **VERIFIED** — kpi-setup 4 / 87; full suite run 1 runner flake (2 failed suites, 0 failed tests), run 2 418 / 9,566; lint clean; `ng build` exit 0, 0 `ERROR`
+- Reviewer (same context): **PASS** — attempt-2 issue resolved (units back at the §4.2 slot, filter-independent column set, exported rows filtered + sorted per line 443 / AC.3); `unit:<id>` keys cannot collide; `allSettled` sound; no regression vs `t15b.diff`
+- ADVISORY (non-gating): `KpiExportRow` index signature widens `keyof` → a typo'd named `field` compiles (only the pinned-header test catches it); duplicate unit names → identical headers; K1/K11 mismatch → silent empty cells
+- spawns: implementer 4 calls, 286,849 tokens (cumulative), ended partial (assumptions only); reviewer (cumulative) not reported by host
+
+**T-15 closing record**
+- Final status: **Reviewer PASS (attempt 3)** · attempts 3 · review rounds 3 · effort ceiling: held xhigh (attempt 3)
+- Requirements covered: R-KPI-018 (cards, 8 filters AND, persistence, table, default natural sort, page sizes, row click → editor stub, Add KPI, states, export AC.3 with the open item below), R-KPI-014 (year History hook), R-KPI-010 (data), NFR-KPI-001 (pure filter + sort ≈ 4 ms / 300 rows, 3 runs, spread < 10 %), NFR-KPI-004 (Data column cue, `aria-sort`)
+- **Open items:** (owner) the workbook's 14 fixed department columns are not reproduced — the export carries one `X` column per unit in use that year; confirm or keep R-KPI-018 line 443 as is pending T-12's workbook headers · (T-17) header Carry forward + empty-year offer · (HITL T-18) progress bar vs "loading skeleton"; row-bar priority missing > SMT > complete; SMT "No" includes unset
+- Running totals vs budget: tasks 14/18 incl. T-14/T-15 awaiting owner visual · client LOC ≈ 4,900 (T-03 ≈ 420 + T-13 ≈ 1,100 + T-14/T-15 combined kpi-setup diff ≈ 3,350) vs ≈ 4,500 re-estimate → **over** · review rounds ≈ 26 vs ≈ 27 → T-16 (full review) will cross it → **budget tripwire: stop and escalate before T-16**
+- Constitution impact: new `kpi-setup/components/*`; `src/app/testing/kpi-list.fixtures.ts` — none beyond T-14's note
+- **Status: Reviewer PASS — NOT committed, NOT marked done** (owner visual check, together with T-14)
+
+#### T-15 gate decisions (owner, 2026-12-01)
+- **Budget tripwire (owner chose "Continue to T-16/T-17"):** client ≈ 4,900 LOC vs ≈ 4,500 and review rounds ≈ 26 vs ≈ 27 at T-15 close. Re-estimate for the rest: ≈ +3,000 client LOC, ≈ +6 review rounds; re-check after T-17.
+- **Export department columns → amendment (owner chose "Accept units-in-use"):** `requirements.md` R-KPI-018 line 443 now states the per-department "X" group is one column per org unit used in the selected year's KPIs, header = unit name, ordered by name. Correction closure: forward grep `per department` / `department column` over requirements/design/tasks → no other site; AC.3 (line 448) is placement-free. The open owner item from the T-15 closing record is closed. Carry R-KPI-018 line 443 (amended 2026-12-01) as a named conformance check into the T-16 Reviewer brief.
+
+### T-16 — Editor form, client rules mirror, target section — Reviewer PASS (attempt 1), awaiting owner visual check
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort high; skills `angular-developer`, `ui-ux-pro-max`, `tdd`; built on the uncommitted T-14/T-15 tree
+- files changed: new `kpi-setup/kpi-rules.ts` (`resolveKpiRules`, `validateKpiRules`, `isByUnitAvailable`, `kpiCompleteness`, `sumUnitTargets`), `kpi-rules.types.ts`, `kpi-rules.cases.ts` (server copy, import line → `./kpi-rules.types`), `kpi-rules.spec.ts` (233), `kpi-rules.cases.spec.ts` (checksum: pinned constant + server-file match), `kpi-editor.util.ts`, `components/kpi-editor/*` (37 tests), `components/kpi-target-section/*`, `src/app/testing/kpi-editor.fixtures.ts`; edited `kpi-setup.component.{ts,html}` (stub → `<app-kpi-editor />`), `kpi-setup-list.component.spec.ts`, `kpi-list.util.spec.ts` (fixture type), `institutional-kpis.interface.ts` (`KpiYearDetail` widened to K2; payload / conflict types), `api.service.ts` (K2, K3, K10, K4 POST, K5 PATCH), `staff-picker.component.{ts,html,spec.ts}` (`label` input, default "Responsibles")
+- Implementer verification: kpi-setup 7 / 360; full 421 / 9,840; lint clean; `ng build` green; tsc touched files clean after one fixed red
+- Red runs (observed): TDD stub → `147 of 233 failed` (`[bound] pct-105` expected `[{field:'target', rule:'above_max'}]`, received `[]`) → 233 / 233; falsifier 1 label-based `levelAllowsSmt` → 3 red (`[smt] smt-yes-strategic-create`, `[smt] smt-set-yes-inactive-strategic-is-still-strategic`, `[coercion] keep-smt-yes-when-level-still-allows`); falsifier 2 SMT reset removed → transition test red in both passes (`Expected "true"`, `Received "false"`); falsifier 3 `pct-105`→104 in the copy → pinned checksum red (`1885b3ac…d56` vs `8f950bbb…efb`) + server-match red; restored, `diff` proven
+- Not Done / Assumptions (gist, no owed item): no Delete / History in the footer (T-17); SMT "n available" = 2 − SMT KPIs of the indicator excluding this KPI's stored Yes; Save also disabled on mirror rule errors; indicator label `code name — parent`; objectives flat list (linked first) from `GET_StrategyFrameworkObjectives`; unit selection stand-in `p-multiselect` over K10 (+ stored units not in the structure, marked) until T-17; layout / focus / keyboard not verified (jsdom)
+- evidence re-run (Leader, inline): **VERIFIED** — ods-admin 28 / 523; full 421 / 9,840 (first run green); lint clean; `ng build` exit 0, 0 `ERROR`; Leader observations: build WARNING `kpi-editor.component.scss … 4.17 kB` (> 4 kB warning, < 8 kB error); `kpi-rules.cases.spec.ts` reads the server file via `process.cwd()` (client CI runs on a full checkout; the Docker `test` stage runs no tests)
+- Reviewer (`akili-reviewer`, opus, fresh): **PASS** — mirror ≡ server step for step; renamed pass discriminates (value 15 "Strategic" can only go red in the renamed pass); KZ-015 transitions after render; 409 two kinds + SMT cap per §4 / §6.4; R-KPI-008 options; payload = DTOs (BY_UNIT omits `targetValue`, Yes/No 1/0, ≤ 4 decimals pre-save); named checks R-KPI-017 line 423 and R-KPI-018 line 443 hold; scss budget and cross-package read acceptable
+- ADVISORY (non-gating): (1) Save does nothing with no indicator chosen (Add KPI without indicator filter) — silent early return; (2) header **Add KPI** while the editor is open does not re-init the editor and has no unsaved prompt; and the Portfolio · Year selectors are inside the list card, so they are hidden in editor view while design §6.2 says the editor keeps "header, selectors and deadline visible" → **owner, at the visual check**; (3) after "Keep my edits" the stale `rowVersion` 409s every save until Reload; (4) SMT remaining count ignores the current form choice — the cap shows only as a server 409; (5) stored BY_UNIT KPI whose unit no longer allows it is not adjusted on load (server corrects on save); (6) K10 / objectives load errors swallowed; (7) 400 messages joined at form level, not per field; (8) checksum path from `process.cwd()` (fails red elsewhere, not green) and whitespace stripped inside strings; (9) scss 171 B over the warning — trim before T-17 adds more
+- spawns: implementer 57 calls, 287,606 tokens, ended partial (assumptions only); reviewer not reported by host
+- Requirements covered: R-KPI-005 (client), R-KPI-006 (live), R-KPI-007 (AC.2 client), R-KPI-008 (client), R-KPI-009 (AC.1 client), R-KPI-010 (AC.1 client), R-KPI-011, R-KPI-015, R-KPI-019 (AC.1, AC.2), NFR-KPI-004 (pressed state, labels), D-KPI-3, D-KPI-8
+- Running totals vs re-estimate (owner, T-15 gate: ≈ +3,000 client LOC, ≈ +6 rounds after T-15): T-16 ≈ 2,700 client LOC (new files ≈ 2,500 + edits) · review rounds 27 → remaining for T-17 ≈ 300 LOC / 5 rounds — T-17 will likely pass the LOC re-estimate; re-check at T-17 close as agreed
+- Constitution impact: `staff-picker` gains a `label` input (ODS Admin shared component); new `kpi-rules.ts` client mirror coupled to the server case table by a checksum test — for `/akili-archive` (client child guide: mention the cross-package checksum)
+- **Status: Reviewer PASS — NOT committed, NOT marked done** (owner visual check with T-14 / T-15)
+
+### T-17 — Unit picker, Browse dialog, History dialog, delete and carry forward actions — Reviewer PASS (attempt 1), awaiting owner visual check
+
+**Attempt 1** (2026-12-01) — Implementer `akili-implementer` (sonnet), effort medium; skills `angular-developer`, `ui-ux-pro-max`; built on the uncommitted T-14–T-16 tree
+- files changed: new `kpi-setup/kpi-unit.util.ts` (+spec; type-ahead, three-level tree, `applyTreeSelection`), `kpi-setup/kpi-history.util.ts`, `components/{kpi-unit-picker,unit-browse-dialog,kpi-history-dialog}/*`, `src/app/testing/kpi-units.fixtures.ts`; edited `api.service.ts` (K6 `DELETE_InstitutionalKpi`, K7 `POST_InstitutionalKpiCarryForward`, K8 `GET_InstitutionalKpiHistory`), `institutional-kpis.interface.ts` (delete / carry-forward / change-entry types), `kpi-setup-state.service.ts` (+spec; `previousYear`, `closeYearHistory`), `kpi-setup.component.{ts,html}` (header Carry forward, empty-year offer, year History dialog), `kpi-editor.component.{ts,html,spec.ts}` (unit picker replaces the stand-in multiselect; footer History + Delete KPI; escaped confirm; `jointError`), `kpi-editor.util.ts` (`escapeHtml`), `kpi-setup-list.component.spec.ts`
+- Implementer verification: kpi-setup 428; full 425 / 9,908 (one own-spec red fixed first); lint clean; `ng build` green, no new budget warning (`kpi-editor.component.scss` unchanged 4.17 kB); tsc touched files clean
+- Red runs (observed, restored with `cmp`): `selectionMode="checkbox"` → 6 failed / 13 passed, first `selecting a parent leaves its children and grandchildren unselected (three levels)` (`Array [20, + 30, + 31]`); History filtered to `state.rows()` → `reads every KPI of the year, so a KPI deleted in it is listed…` red (`- "KPI-099"`)
+- Not Done / Assumptions (gist, no owed item): focus-trap geometry, strike look, layout unverified (jsdom); history shows raw ids (`unit 20: 4`, carnets, list-value ids); carry forward has no confirm dialog; page stays on Y after carry forward; chips below the input (mockup: inside the box)
+- evidence re-run (Leader, inline): **VERIFIED** — kpi-setup 11 / 428; full 425 / 9,908 (first run green); lint clean; `ng build` exit 0, 0 `ERROR`, only the known `kpi-editor.component.scss` warning among kpi files; no stray backups
+- Reviewer (`akili-reviewer`, opus, fresh): **PASS** — R-KPI-012 (parent ≠ children, three-level fixture, missing unit kept and struck with text reason, joint-reporting 409 by `field`), R-KPI-013 (seam-disabled delete, escaped confirm, reports 409 → form error, version 409 → Reload, K6 `?rowVersion=`), R-KPI-014 (per KPI + per year with `kpiId = null`, deleted KPIs from the server, newest first, delete snapshot), R-KPI-016 (availability, toast text line 400, server 409 texts), R-KPI-018 lines 436/442; line 443 unchanged
+- ADVISORY (non-gating): **owner call** — R-KPI-014 "readable before/after lists" vs raw ids in history (gap shared by spec and server — resolve client-side or store labels server-side); Carry forward stays enabled when Y+1 already has KPIs (server 409 keeps it safe); history dialog opener focus if re-requested while open (not reachable via current UI); toast "1 KPI copied" singular vs literal "<n> KPIs"; HITL: chips position, page stays on Y
+- spawns: implementer 89 calls (above the 60-call checkpoint bound; no checkpoint reported), 320,978 tokens, ended partial (assumptions only); reviewer not reported by host
+- Requirements covered: R-KPI-012, R-KPI-013 (client), R-KPI-014 (client), R-KPI-016 (client), R-KPI-018 (lines 436, 442), NFR-KPI-004 (dialogs)
+- Running totals vs re-estimate: client LOC ≈ 9,800 (T-03 ≈ 420 · T-13 ≈ 1,100 · T-14/T-15 ≈ 3,350 · T-16 ≈ 2,700 · T-17 ≈ 2,200) vs ≈ 7,500 (owner re-estimate at the T-15 gate) → **over by ≈ 2,300 — budget tripwire, escalated to the owner at this gate** · review rounds ≈ 28 vs ≈ 33 — within
+- **Status: Reviewer PASS — NOT committed, NOT marked done** (owner visual check of T-14…T-17)
+
+### 1.3 Resume point (2026-12-01, after T-17)
+- **State:** T-01…T-11, T-13 committed; **T-14, T-15, T-16, T-17 Reviewer PASS, uncommitted** in the working tree (one combined client change on `kpi-setup/`), waiting for the owner's visual check; then commit in task order (shared files make per-task commits impractical — one commit per task where files allow, otherwise one combined commit naming T-14…T-17) and flip `[x]`.
+- **Blocked:** T-12 (owner's `2026_Strategic-Objectives-Tracking-Tool.xlsx` + Dev read-only pre-check) → T-18 depends on T-12.
+- **Owner items for the visual check:** selectors hidden in editor view (design §6.2 "keeping header, selectors and deadline visible"); Save no-op with no indicator; header Add KPI while editing; history raw ids (R-KPI-014 "readable"); progress bar vs skeleton; row-bar priority; SMT "No" includes unset; chips below the input; Dev needs migration `1795100000001` applied.
+
+### 1.4 Resume point (2026-12-02, after the Leader's visual review)
+- **State unchanged:** T-14…T-17 Reviewer PASS, **uncommitted**, not `[x]`; T-12/T-18 blocked on the xlsx.
+- **New:** the owner asked the Leader to compare dev vs mock in Chrome. Candidate findings (19 + earlier owner items) are in [`visual-review-2026-12-02.md`](visual-review-2026-12-02.md) — **not yet validated**.
+- **Next session (owner's instruction, 2026-12-02):** (1) re-validate every item in that file against the **interactive mock** https://claude.ai/artifact/8tak5qfvNbBhfaH8DvWDpg (Institutional indicators → ODS Admin › KPI setup), including the table and the editor of an existing KPI; (2) classify each as real error / spec-decided drift / not an issue, and show the owner the list; (3) fix the confirmed ones via `akili-implementer` + `akili-reviewer` (rework on T-14…T-17); (4) owner visual approval → commit T-14…T-17, flip `[x]`.
+- Do not save test KPIs in the shared Dev DB without asking (a saved KPI consumes a `KPI-###` id before the T-12 seed).
+
+### Visual rework after the 2026-12-02 mock validation (T-14…T-17)
+Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](visual-review-2026-12-02.md) §F. Split into three batches: (1) editor, client; (2) list and table, client; (3) A10 level-hint seed and migration, server.
+
+#### Batch 3 — A10 seed + migration `1795100000003` — PASS (attempt 1, after evidence)
+- Implementer (`akili-implementer`, sonnet): `kpi-list-attributes.seed.ts` hints 15/16/17 end with a period; seed unit spec + `test/kpi-list-attributes-seed.integration-spec.ts` updated; new append-only migration `1795100000003-addPeriodToKpiLevelHints.ts` (UPDATE…JOIN by `list_key` + `attr_key` + explicit `value_id`, matching the current text, so it never overwrites an Admin-edited hint). Unit 17/17, integration 4/4, eslint clean.
+- Reviewer (`akili-reviewer`, opus): all 7 code checks conforming; **FAIL only for missing run evidence (K-006)** — the Leader's brief had not passed on the Implementer's run.
+- Evidence observed by the Leader on the local scratch DB `127.0.0.1:3307/ari_scratch_test` (never `ARI_MYSQL_*`), values read through mysql2:
+  - before: 3 hints with the period, last migration `AddPeriodToKpiLevelHints1795100000003`;
+  - `npm run migration:test:revert` → "reverted successfully"; hints without the period;
+  - `npm run migration:test:execute` → "executed successfully"; hints with the period;
+  - second `migration:test:execute` → "No migrations are pending".
+- Advisory accepted: on a DB where 0002 ran after this change, 0003 up is a no-op and its down removes the periods (harmless).
+- Owner applies on Dev: `npm run migration:dev:execute` from `server/researchindicators` (or the Jenkins Dev deploy on merge).
+
+#### Batch 1 — editor — implemented, in review
+- Implementer report: new `kpi-segmented` control (A1); amber on the control only (A2); staff-picker opt-in inputs for the KPI labels/hints/icon (A3), Framework defaults proven unchanged in the staff-picker spec; unit picker chips inside the box, type colours, count on the label row (A4); 2px navy card (A5); grey target panel (A6); `&ngsp;` after `*` (A7); placeholders (A8); `kpi-select-panel` overlay width (A9); SMT hint period (A10 client); Browse tree checkboxes/badges/counts (A11); Joint hint switch (N1). Jest ods-admin + sidebar + routes 35 suites / 712 tests green; eslint clean; `ng build` OK, no new budget warnings. Not seen in a browser yet.
+- Reviewer attempt 1: **FAIL**.
+  - Blocking issues:
+    - the no-indicator SMT hint branch has no final period (`kpi-editor.component.ts:317`);
+    - 3 texts drift from the mock: "Organization target", the "…" in the unit placeholder, "Select an objective…".
+  - Advisories the Leader accepted into the rework:
+    - dark-mode segmented labels are invisible (white-1 = grey-900 = #e5e5e5 in dark);
+    - an empty staff-picker loses its focus indication;
+    - KZ-015 transition tests (A2, A1 target mode, A11 aria-selected);
+    - the duplicated region label;
+    - cosmetic gaps (14px/600, pill chips, Baseline/Target placeholders, history icon, amber SMT hint, Direction spanning 2 columns);
+    - the unscoped `.staff-picker__box` wrapper.
+  - Rework sent to the same Implementer (attempt 2).
+- jsdom-unverifiable claims, to be checked in the owner's visual pass before commit (KZ-017):
+  - A1 look (44px, joined, navy);
+  - A2 amber colour;
+  - A4 chips inside the box and type colours;
+  - A5 2px border;
+  - A9 overlay width (on code reading: bounded between the field width and 40rem, anchored at the field);
+  - A11 visual state;
+  - dark mode.
+
+#### Batch 2 — list and table — implemented, in review
+- Implementer report:
+  - A12: list-card Add KPI removed; header Add KPI and Export disabled in the editor; Export disabled at 0 KPIs.
+  - A13: magnifier via a scoped `::ng-deep` in kpi-filters.
+  - A14: single-row deadline.
+  - E1: level tones (Tactical vs Operational by label: no metadata distinguishes them).
+  - E2: area dot (root order mod 4 → `--ac-framework-accent-*`).
+  - E3: "Obj. <n>" from the code's trailing digits; sorting by code (natural).
+  - E4: "Yes"/"—".
+  - E5: "%" from `metadata.value_type === 'percent'`.
+  - N2: 3 chips + "+N" / "None".
+  - N3: amber Joint badge.
+  - N4: 2-line clamp.
+- Export values unchanged ("No", plain number), pinned by tests.
+- Verification: ods-admin jest 33 suites / 636 tests green; eslint clean; `ng build` OK.
+- Flagged: `--ac-primary-blue-600` text is near-invisible in dark mode.
+- Reviewer attempt 1: **FAIL**, one blocking issue. In dark mode the SMT "Yes" text and the Tactical badge use `--ac-primary-blue-600`, which is #0e1620 in dark. That gives about 1.06:1 for "Yes" on the table surface, so a "Yes" row reads blank, and about 1.6:1 for the Tactical badge text. Fix: switch to `--ac-pfm-accent-navy` and the `--ac-pfm-info-bg/fg` pair.
+  - Advisories accepted:
+    - A-1: test the "other label → tactical" fallback.
+    - A-3: the list-card copy still points at the removed button.
+    - A-4: add an sr-only "No" for the SMT "—".
+    - A-5: strengthen the Add KPI removal test, the accent wrap/order test and the Objective sort test.
+    - A-2 inside kpi-setup only: `--ac-warning-fg` and `--ac-green-600` text on dark surfaces.
+  - Deferred as a follow-up (shared, outside scope): the dark-mode contrast of `ods-code-pill` and other ods-admin elements.
+  - The batch 2 rework is queued until the batch 1 rework finishes, because two tasks may not edit one package at the same time.
+- Batch 2 Reviewer attempt 2: **PASS**.
+  - Every new colour pair passes AA in light.
+  - The dark ratios were computed against an assumed `#191919` surface. See the finding below: that surface does not exist.
+- Batch 1 Reviewer attempt 2: **FAIL**.
+  - Blocking issue (a): the dark amber SMT hint is `#e69f00` on the dark card `#e5e5e5`, which gives 1.79:1. The rule was introduced by the attempt 2 rework.
+  - Blocking issue (b): the light-mode focus ring on a pressed segmented button is navy on navy, which gives 1.30:1 (WCAG 2.4.7).
+- **Leader finding (2026-12-02, measured in Chrome): STAR has no reachable dark mode.**
+  - `DarkModeService.loadThemePreference()` / `toggleDarkMode()` are never called from the app (grep: only the service file). The PrimeNG `darkModeSelector` is `.dark-mode`, and nothing applies it.
+  - When `data-theme="dark"` is forced by hand, the page breaks everywhere: the body stays `#f5f5f5`, the cards turn `#e5e5e5` with `#c2c2c2` headings, and the h1 keeps the light `#112f5c`.
+  - Consequence 1: the first batch 2 FAIL (dark navy text) was judged against an unreachable state.
+  - Consequence 2: the `:host-context([data-theme='dark'])` overrides added in both batches are dead code. They would also be wrong on the only surface dark mode produces today.
+  - Rework attempt 3 removes both overrides and fixes the focus ring. The `pfm-*` token swaps stay, because they are equivalent in light.
+  - Doc drift to reconcile: the root CLAUDE.md §4.2 says "Light + dark via PrimeNG Aura". Dark mode is not wired in the app.
+- Batch 1 rework attempt 3 removed the dead `:host-context([data-theme='dark'])` blocks from the editor and the table, and added a white inset focus ring on pressed segmented buttons (light mode, about 11:1).
+- Batch 1 Reviewer attempt 3: **PASS**.
+
+#### Leader re-measure after all three batches (2026-12-02, no worker active)
+- Client `npm test -- --silent`: Test Suites 2 failed / 424 passed; Tests **9915 passed, 0 failed**.
+  - The 2 failed suites (`xlsx-export.util.spec.ts`, `validate-cache.service.spec.ts`) were "Test suite failed to run" with zero failed tests. Re-run in isolation: 2 suites / 51 tests passed. This is the known runner flake, and neither file is touched by this spec.
+- Client `npx ng build`: bundle complete, `kpi-setup-component` chunk 190 kB. No budget warning for any kpi-setup, staff-picker or unit-browse file.
+  - The budget warnings listed (alliance-sidebar, framework, my-projects …) are pre-existing; neither scss is modified on this branch.
+  - The "Error occurs in the template of component AssignPiDelegate / PoolFundingAlignment / CreateOicrForm" lines are build diagnostics from other modules, not this spec.
+- Server `kpi-list-attributes.seed.spec.ts`: 17/17 passed.
+- **Next:** the owner's visual pass in light mode. Checks: A1, A2, A4, A5, A9, A11, the deadline row, the table badges and dot, the 2-line clamp, the magnifier, the pressed focus ring, and the footer banner margin. Then commit T-14…T-17, flip `[x]`, and the owner applies migration `1795100000003` on Dev.
+- **Owner approval (2026-12-02):** the owner looked at the reworked screens, judged them good, and asked for the commit. They will move it to test themselves and will keep reviewing details there. T-14…T-17 are committed and marked `done`. Remaining: T-12 (waits on the owner's xlsx) and T-18. The owner applies migration `1795100000003` on Dev.

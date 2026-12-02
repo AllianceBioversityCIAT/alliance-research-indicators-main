@@ -284,7 +284,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-14 — Staff picker move, route, sidebar item, page shell
-- **Status:** todo · **Size:** M · **Depends:** T-11
+- **Status:** done · **Size:** M · **Depends:** T-11
 - **Requirements:** R-KPI-023 (client guard; denied URL redirect; AC.2), R-KPI-024 (item after *Institutional Objectives*; AC.1 expanded and collapsed), R-KPI-018 (header incl. History button placement, portfolio + year selectors with defaults and `<Y> · <n> KPIs` labels, deadline row), R-KPI-017 (deadline field save on blur/Enter), D-KPI-12
 - **Design:** §2.2, §6.1, §6.2, §6.4 (two pickers); P-12, P-16, P-20, P-31
 - **Scope:**
@@ -302,7 +302,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-15 — List: cards, filters, table, export, year History entry
-- **Status:** todo · **Size:** L · **Depends:** T-14
+- **Status:** done · **Size:** L · **Depends:** T-14
 - **Requirements:** R-KPI-018 (cards; 8 filters AND; persistence across editor; table cells, badges, left bar, default natural sort, 10/25/50/100, resizable; row click → editor; Add KPI with indicator filter; states loading/error/empty/no-match; export columns and filtered rows; AC.1–AC.3), R-KPI-014 (year History button opens the dialog — dialog itself in T-17), R-KPI-010 (no-SMT warning data shown per indicator in the editor — data only), NFR-KPI-001 (client filter ≤ 200 ms), NFR-KPI-004 (Data column text cue; `aria-sort`)
 - **Design:** §6.2, §6.3; D-KPI-9; P-21, P-22
 - **Scope:** `kpi-summary-cards`, `kpi-filters`, `kpi-table` components; export via `exportRowsToXlsx`.
@@ -317,7 +317,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-16 — Editor form, client rules mirror, target section
-- **Status:** todo · **Size:** L · **Depends:** T-14
+- **Status:** done · **Size:** L · **Depends:** T-14
 - **Requirements:** R-KPI-019 (sections; banner; statement-first message; Save disabled text; stay after save with toast; Cancel; unsaved prompt; options with stored deactivated value; AC.1, AC.2), R-KPI-005 (Id preview + lock text), R-KPI-006 (live completeness), R-KPI-007 (move message; objective ordering and preselect; AC.2 client), R-KPI-008 (deactivated not offered; value lacking required metadata not offered), R-KPI-009 (mode availability live; unit rows; read-only sum; confirmation on BY_UNIT→ORG; AC.1 client), R-KPI-010 (SMT *Yes* disabled + text; level change resets SMT; remaining count; no-SMT warning; AC.1 client), R-KPI-011 (two pickers; legacy hint), R-KPI-015 (version `409` alert with Reload), NFR-KPI-004 (pressed state, labels)
 - **Design:** §6.4, §2.2 (`kpi-rules.ts`); D-KPI-3, D-KPI-8
 - **Scope:** `kpi-editor`, `kpi-target-section`, `kpi-rules.ts` (mirror consuming `kpi-rules.cases.ts` from T-06 as a copied fixture file with a checksum test).
@@ -332,7 +332,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`, `tdd`
 
 ### T-17 — Unit picker, Browse dialog, History dialog, delete and carry forward actions
-- **Status:** todo · **Size:** M · **Depends:** T-16
+- **Status:** done · **Size:** M · **Depends:** T-16
 - **Requirements:** R-KPI-012 (chips, type-ahead, Browse tree: Expand/Collapse all, Clear, Done; parent does not select children; struck missing unit; joint-reporting `409` message), R-KPI-013 (confirmation with Id + statement; disabled when reports exist), R-KPI-014 (History dialog per KPI and per year; newest first; KPI filter), R-KPI-016 (button availability; toasts; `409` messages), NFR-KPI-004 (dialog focus trap, Esc)
 - **Design:** §6.5, §4 K6–K8, K10
 - **Scope:** `kpi-unit-picker`, `unit-browse-dialog`, `kpi-history-dialog`; delete and carry-forward wiring.
