@@ -17,7 +17,7 @@ import { ApiService } from '@shared/services/api.service';
 import type { FrameworkTableCreate } from '../framework-tables/framework-tables.component';
 import { frameworkErrorOf } from '../../utils/framework-error.util';
 import { PanelHeadingComponent } from '../../../panel-heading/panel-heading.component';
-import { StaffPickerComponent, StaffPickerPerson } from '../staff-picker/staff-picker.component';
+import { StaffPickerComponent, StaffPickerPerson } from '../../../staff-picker/staff-picker.component';
 
 const CODE_MAX = 30;
 const NAME_MAX = 255;

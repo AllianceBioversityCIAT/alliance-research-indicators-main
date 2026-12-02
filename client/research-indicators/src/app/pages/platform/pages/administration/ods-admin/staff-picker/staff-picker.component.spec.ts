@@ -67,6 +67,88 @@ describe('StaffPickerComponent', () => {
     fixture.detectChanges();
   };
 
+  // Framework (element-panel) uses the picker with the defaults: its look must not move (blast-radius rule, owner-approved).
+  describe('default inputs (Framework): unchanged', () => {
+    it('renders the plain label, the generic hint and the original placeholder, with none of the KPI opt-ins', () => {
+      mount();
+      const label = fixture.nativeElement.querySelector('label') as HTMLElement;
+      expect(label.textContent?.trim()).toBe('Responsibles'); // a trailing collapsible space after the text renders nothing
+      expect(label.querySelector('span')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="staff-hint"]')?.textContent?.trim()).toBe(
+        'Search by name or email. At least 2 characters. Active staff only, up to 20.'
+      );
+      expect(input().getAttribute('placeholder')).toBe('Search staff by name or email');
+      expect(fixture.nativeElement.querySelector('[data-testid="staff-search-icon"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.staff-picker--kpi')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.staff-picker__box--empty')).toBeNull();
+    });
+
+    it('still renders the autocomplete and its input, whatever wraps them', () => {
+      mount();
+      expect(fixture.nativeElement.querySelector('p-autocomplete')).not.toBeNull();
+      expect(input()).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.pi-history')).toBeNull();
+    });
+  });
+
+  describe('KPI editor opt-ins (visual rework A3)', () => {
+    const mountKpi = (inputs: Record<string, unknown>) => {
+      fixture = TestBed.createComponent(StaffPickerComponent);
+      Object.entries({ inputId: 'kpiOwnerPicker', label: 'KPI owner', ...inputs }).forEach(([key, value]) =>
+        fixture.componentRef.setInput(key, value)
+      );
+      fixture.detectChanges();
+    };
+    const labelText = () => (fixture.nativeElement.querySelector('label') as HTMLElement).textContent?.replace(/\s+/g, ' ').trim();
+
+    it('adds the red * and the aside, with a space after the *', () => {
+      mountKpi({ required: true, labelAside: '· accountable for the result' });
+      expect(labelText()).toBe('KPI owner * · accountable for the result');
+      expect(fixture.nativeElement.querySelector('label .text-red-500')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('takes its own hint (and test id), or hides the hint with an empty string', () => {
+      mountKpi({ hint: 'Reports progress each year in Report KPIs.', hintTestId: 'custodian-hint' });
+      expect(fixture.nativeElement.querySelector('[data-testid="custodian-hint"]')?.textContent?.trim()).toBe(
+        'Reports progress each year in Report KPIs.'
+      );
+      expect(fixture.nativeElement.querySelector('[data-testid="staff-hint"]')).toBeNull();
+      fixture.componentRef.setInput('hint', '');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.ods-field__hint')).toBeNull();
+    });
+
+    it('puts a history icon before the hint when asked', () => {
+      mountKpi({ hint: 'In the tracking tool: x', hintIcon: 'pi pi-history' });
+      expect(fixture.nativeElement.querySelector('.ods-field__hint i.pi-history')).not.toBeNull();
+    });
+
+    it('shows the search icon inside the box and the given placeholder', () => {
+      mountKpi({ searchIcon: true, placeholder: 'Search Alliance staff by name or email' });
+      expect(fixture.nativeElement.querySelector('.staff-picker__box [data-testid="staff-search-icon"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.staff-picker--kpi')).not.toBeNull();
+      expect((fixture.nativeElement.querySelector('#kpiOwnerPicker') as HTMLInputElement).getAttribute('placeholder')).toBe(
+        'Search Alliance staff by name or email'
+      );
+    });
+
+    it('marks only the box amber when empty, not the label or the hint', () => {
+      mountKpi({ empty: true, required: true });
+      expect(fixture.nativeElement.querySelector('.staff-picker__box--empty')).not.toBeNull();
+      expect((fixture.nativeElement.querySelector('label') as HTMLElement).className).toBe('label');
+      expect((fixture.nativeElement.querySelector('.ods-field__hint') as HTMLElement).closest('.staff-picker__box--empty')).toBeNull();
+    });
+  });
+
+  it('takes its label from the `label` input and names the chip list after it (T-16, R-KPI-011)', () => {
+    fixture = TestBed.createComponent(StaffPickerComponent);
+    fixture.componentRef.setInput('inputId', 'kpiOwnerPicker');
+    fixture.componentRef.setInput('label', 'Owner(s)');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('label[for="kpiOwnerPicker"]')?.textContent?.trim()).toBe('Owner(s)');
+    expect(fixture.nativeElement.querySelector('ul.staff-picker__chips')?.getAttribute('aria-label')).toBe('Selected owner(s)');
+  });
+
   it('labels the combobox, waits 300ms, and does not search under 2 characters', fakeAsync(() => {
     mount();
     const field = input();
@@ -89,6 +171,43 @@ describe('StaffPickerComponent', () => {
     expect(api.GET_StrategyFrameworkStaff).toHaveBeenCalledTimes(1);
     expect(api.GET_StrategyFrameworkStaff).toHaveBeenCalledWith('Id');
   }));
+
+  // @akili-spec institutional-performance/institutional-indicators T-14 — D-KPI-12, P-12, P-31.
+  it('defaults the input, label and hint ids so the element panel keeps its ids', () => {
+    mount();
+    expect(input().getAttribute('aria-describedby')).toBe('staffPickerInputHint');
+    expect(fixture.nativeElement.querySelector('label')?.id).toBe('staffPickerInputLabel');
+    expect(fixture.nativeElement.querySelector('[data-testid="staff-hint"]')?.id).toBe('staffPickerInputHint');
+  });
+
+  it('two instances on one page get distinct input, label and hint ids, each wired to its own hint', () => {
+    const owner = TestBed.createComponent(StaffPickerComponent);
+    owner.componentRef.setInput('inputId', 'kpiOwnerPicker');
+    owner.detectChanges();
+    const custodian = TestBed.createComponent(StaffPickerComponent);
+    custodian.componentRef.setInput('inputId', 'kpiCustodianPicker');
+    custodian.detectChanges();
+    document.body.append(owner.nativeElement, custodian.nativeElement);
+    try {
+      const ids = Array.from(document.querySelectorAll('[id]')).map(node => node.id);
+      const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+      expect(duplicates).toEqual([]);
+      for (const [fixtureOf, base] of [
+        [owner, 'kpiOwnerPicker'],
+        [custodian, 'kpiCustodianPicker']
+      ] as const) {
+        const root = fixtureOf.nativeElement as HTMLElement;
+        const field = root.querySelector(`#${base}`) as HTMLInputElement;
+        expect(field).not.toBeNull();
+        expect(field.getAttribute('aria-describedby')).toBe(`${base}Hint`);
+        expect(root.querySelector(`#${base}Hint`)).not.toBeNull();
+        expect(root.querySelector(`label[for="${base}"]`)?.id).toBe(`${base}Label`);
+      }
+    } finally {
+      owner.destroy();
+      custodian.destroy();
+    }
+  });
 
   it('adds only a server hit, with name and email, and never a typed string', fakeAsync(() => {
     api.GET_StrategyFrameworkStaff.mockResolvedValue(

@@ -1,4 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild
+} from '@angular/core';
 import { AutoComplete, AutoCompleteModule } from 'primeng/autocomplete';
 import { FrameworkStaffOption } from '@shared/interfaces/strategy-framework.interface';
 import { ApiService } from '@shared/services/api.service';
@@ -11,6 +24,7 @@ export interface StaffPickerPerson extends FrameworkStaffOption {
 const MIN_QUERY = 2;
 const MAX_HITS = 20;
 
+// @akili-spec institutional-performance/institutional-indicators T-14 — moved here, `inputId` added (D-KPI-12, P-31).
 // @akili-spec institutional-performance/strategy-framework T-15 — design §6.5, R-STF-004, NFR-STF-004.
 // p-autoComplete multiple (parity org-unit-form delegates): the combobox searches, the list below holds the chips.
 // PrimeNG 19 leaves modelValue null for an initial array, so selectedItem never paints those chips.
@@ -29,6 +43,27 @@ export class StaffPickerComponent {
   private readonly host = inject(ElementRef<HTMLElement>);
 
   readonly people = input<StaffPickerPerson[]>([]);
+  /** DOM id of the search input. Two pickers on one form need two ids (D-KPI-12). The label and hint ids derive from it. */
+  readonly inputId = input('staffPickerInput');
+  /** The field label and the noun of the chip list's aria-label. Element panel keeps the default (R-KPI-011 names the KPI pickers). */
+  readonly label = input('Responsibles');
+  // Opt-in look of the KPI editor (visual rework A2/A3). Every default below renders exactly what Framework always had.
+  /** Muted text after the label, e.g. `· accountable for the result`. */
+  readonly labelAside = input('');
+  /** Red * after the label. */
+  readonly required = input(false);
+  /** Hint under the box. `null` = the generic search help; `''` = no hint. */
+  readonly hint = input<string | null>(null);
+  readonly hintTestId = input('staff-hint');
+  /** PrimeIcons class shown before the hint text. */
+  readonly hintIcon = input('');
+  /** Person-search icon inside the box, at the left of the input. */
+  readonly searchIcon = input(false);
+  /** A required field left empty: the box outline is amber (the control only, never the label or the hint). */
+  readonly empty = input(false);
+  readonly placeholder = input('Search staff by name or email');
+  readonly labelId = computed(() => `${this.inputId()}Label`);
+  readonly hintId = computed(() => `${this.inputId()}Hint`);
   readonly peopleChange = output<StaffPickerPerson[]>();
 
   /** Null until the user edits. Until then the chips are the input, on the first render. */
@@ -49,10 +84,14 @@ export class StaffPickerComponent {
         if (edited !== null && !samePeople(incoming, edited)) this.edited.set(null);
       });
     });
-    effect(() => {
+    // afterRenderEffect, not effect: a plain effect runs before the autocomplete has rendered its input,
+    // so aria-describedby was never set on the first render (observed in T-14).
+    afterRenderEffect(() => {
       this.shown();
-      const input = this.host.nativeElement.querySelector('#staffPickerInput');
-      input?.setAttribute('aria-describedby', 'staffPickerHint');
+      const inputId = this.inputId();
+      const hintId = this.hintId();
+      const input = this.host.nativeElement.querySelector(`[id="${inputId}"]`);
+      input?.setAttribute('aria-describedby', hintId);
     });
   }
 
@@ -111,7 +150,9 @@ export class StaffPickerComponent {
     const text = input.value.trim();
     input.value = '';
     if (text.length < MIN_QUERY) return;
-    const match = this.suggestions().find(person => person.name.toLowerCase() === text.toLowerCase() || (person.email ?? '').toLowerCase() === text.toLowerCase());
+    const match = this.suggestions().find(
+      person => person.name.toLowerCase() === text.toLowerCase() || (person.email ?? '').toLowerCase() === text.toLowerCase()
+    );
     this.pick(match ?? text);
   }
 

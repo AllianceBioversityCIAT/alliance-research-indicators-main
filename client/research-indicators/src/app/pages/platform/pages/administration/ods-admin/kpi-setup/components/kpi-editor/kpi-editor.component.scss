@@ -1,0 +1,148 @@
+@use '../../../ods-field';
+
+// Tokens only (design §6.7). Layout follows mockup kpi-setup-editor.png. jsdom cannot judge layout or colour (KZ-017).
+:host {
+  display: block;
+}
+
+.kpi-editor {
+  min-width: 0;
+  padding: 16px 20px;
+  border: 2px solid var(--ac-pfm-accent-navy);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.kpi-editor__form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.kpi-editor__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.kpi-editor__code {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 700;
+  color: var(--ac-pfm-accent-navy);
+  background: var(--ac-grey-100);
+}
+
+.kpi-editor__lock,
+.kpi-editor__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ac-grey-600);
+}
+
+.kpi-editor__legend {
+  margin-left: auto;
+}
+
+.kpi-editor__swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ac-warning-1);
+  background: var(--ac-warning-surface);
+}
+
+.kpi-editor__section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.kpi-editor__section-title {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ac-grey-300);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ac-grey-800);
+}
+
+.kpi-editor__aside {
+  font-weight: 400;
+  color: var(--ac-grey-600);
+}
+
+.kpi-editor__grid {
+  display: grid;
+  gap: 14px 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 900px) {
+  .kpi-editor__grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-editor__grid--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .kpi-editor__grid--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  // Direction takes two of the four columns (mock). Single column below 900px, so no implicit columns appear.
+  .kpi-editor__span-2 {
+    grid-column: span 2;
+  }
+}
+
+:host ::ng-deep input.p-inputtext.ods-field--empty,
+:host ::ng-deep .ods-field--empty {
+  border-color: var(--ac-warning-1);
+  background: var(--ac-warning-surface);
+}
+
+.kpi-editor__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ac-grey-300);
+}
+
+.kpi-editor__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-editor__banner {
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}
+
+.kpi-editor__banner--ok {
+  color: var(--ac-green-400);
+  font-weight: 600;
+}
+
+.kpi-editor__commit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+// The SMT hint explains why Yes is off: amber text.
+.kpi-editor__hint--warn {
+  color: var(--ac-warning-fg);
+}

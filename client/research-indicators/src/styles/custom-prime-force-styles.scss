@@ -53,10 +53,12 @@
 // trigger width and scrolls vertically — never expand to the longest label.
 // Policy Change innovation link pickers share this panel: their rows (code,
 // title, status tag) must wrap inside the field width instead of stretching
-// the overlay to the screen.
+// the overlay to the screen. So do the KPI editor's Indicator and Objective
+// selects (kpi-select-panel).
 .p-select-overlay.sp-toc-select-panel,
 .p-select-overlay.bil-mapping-picker-panel,
-.p-select-overlay.policy-change-link-panel {
+.p-select-overlay.policy-change-link-panel,
+.p-select-overlay.kpi-select-panel {
   max-width: min(40rem, calc(100vw - 2rem)) !important;
   overflow-x: hidden;
 

@@ -1,0 +1,51 @@
+@use '../../../ods-field';
+
+// Tokens only (design §6.7). jsdom cannot judge layout or colour (KZ-017).
+:host {
+  display: block;
+}
+
+.kpi-target {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.kpi-target__heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ac-grey-800);
+}
+
+// A6: the block sits in a light panel when the mode toggle is offered, as in the mock.
+.kpi-target--panel {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--ac-grey-100);
+}
+
+.kpi-target__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ac-warning-1);
+  border-radius: 10px;
+  background: var(--ac-white-1);
+}
+
+.kpi-target__rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.kpi-target__sum {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}

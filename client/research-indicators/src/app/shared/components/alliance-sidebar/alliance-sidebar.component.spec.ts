@@ -649,7 +649,11 @@ describe('AllianceSidebarComponent', () => {
   });
 
   describe('ODS Admin group (R-STF-015)', () => {
-    const ODS_HREFS = ['/administration/ods-admin/framework', '/administration/ods-admin/institutional-objectives'];
+    const ODS_HREFS = [
+      '/administration/ods-admin/framework',
+      '/administration/ods-admin/institutional-objectives',
+      '/administration/ods-admin/kpi-setup'
+    ];
 
     const rolesMock = () =>
       TestBed.inject(RolesService) as unknown as {
@@ -690,6 +694,7 @@ describe('AllianceSidebarComponent', () => {
       expect(odsHrefs()).toEqual(ODS_HREFS);
       expect(root.textContent).toContain('Framework');
       expect(root.textContent).toContain('Institutional Objectives');
+      expect(root.textContent).toContain('KPI setup');
       expect(root.textContent).not.toContain('Center admin');
       expect(root.textContent).not.toContain('System admin');
     });
@@ -712,6 +717,7 @@ describe('AllianceSidebarComponent', () => {
       expect(hrefs).toEqual(ODS_HREFS);
       expect(flyout?.textContent).toContain('Framework');
       expect(flyout?.textContent).toContain('Institutional Objectives');
+      expect(flyout?.textContent).toContain('KPI setup');
     });
 
     it('System Admin sees Center admin, then ODS Admin, then System admin in the expanded DOM', () => {
@@ -746,6 +752,7 @@ describe('AllianceSidebarComponent', () => {
       expect(expandedLabels()).toEqual(['Center admin']);
       expect(odsHrefs()).toEqual([]);
       expect(root.textContent).not.toContain('ODS Admin');
+      expect(root.textContent).not.toContain('KPI setup');
       expect(root.textContent).not.toContain('System admin');
     });
 
@@ -769,6 +776,7 @@ describe('AllianceSidebarComponent', () => {
       expect(root.querySelector('.administration-block')).toBeNull();
       expect(expandedLabels()).toEqual([]);
       expect(root.textContent).not.toContain('ODS Admin');
+      expect(root.textContent).not.toContain('KPI setup');
     });
 
     it('a user with no admin role sees no ODS Admin group in the collapsed DOM', () => {
@@ -974,5 +982,107 @@ describe('AllianceSidebarComponent coverage (document listener + destroy)', () =
     fixture.destroy();
     expect(mockUnlisten).toHaveBeenCalled();
     expect(unsubSpy).toHaveBeenCalled();
+  });
+});
+
+// @akili-spec institutional-performance/institutional-indicators T-14 — R-KPI-024 AC.1.
+// KZ-015: the role mocks and the collapsed state are set BEFORE the component is created, the order the
+// product reaches (the roles are loaded before the sidebar first renders). The order is asserted on the
+// rendered hrefs, so an item placed before Institutional Objectives fails here.
+// KZ-017: jsdom cannot judge the flyout position or the icon glyph; only the DOM is asserted.
+describe('AllianceSidebarComponent KPI setup item (R-KPI-024)', () => {
+  const ODS_HREFS = [
+    '/administration/ods-admin/framework',
+    '/administration/ods-admin/institutional-objectives',
+    '/administration/ods-admin/kpi-setup'
+  ];
+
+  interface Access {
+    center: boolean;
+    configuration: boolean;
+    ods: boolean;
+  }
+
+  const ODS_ADMIN: Access = { center: false, configuration: false, ods: true };
+  const SYSTEM_ADMIN: Access = { center: true, configuration: true, ods: true };
+  const CENTER_ADMIN: Access = { center: true, configuration: false, ods: false };
+  const NONE: Access = { center: false, configuration: false, ods: false };
+
+  const render = async (access: Access, collapsed: boolean) => {
+    await TestBed.configureTestingModule({
+      imports: [AllianceSidebarComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: new Map() }, params: of({}) } },
+        {
+          provide: CacheService,
+          useValue: {
+            hasSmallScreen: jest.fn().mockReturnValue(false),
+            isSidebarCollapsed: jest.fn().mockReturnValue(collapsed),
+            navbarHeight: jest.fn().mockReturnValue(70),
+            toggleSidebar: jest.fn(),
+            dataCache: jest.fn().mockReturnValue({ user: { sec_user_id: 99 } })
+          }
+        },
+        { provide: AllModalsService, useValue: { openModal: jest.fn() } },
+        {
+          provide: RolesService,
+          useValue: {
+            canAccessCenterAdmin: jest.fn().mockReturnValue(access.center),
+            canAccessAppConfiguration: jest.fn().mockReturnValue(access.configuration),
+            canAccessOdsAdmin: jest.fn().mockReturnValue(access.ods),
+            isAdmin: jest.fn().mockReturnValue(false),
+            canAccessPooledFundingMonitor: jest.fn().mockReturnValue(false)
+          }
+        },
+        { provide: ActionsService, useValue: { logOut: jest.fn() } },
+        { provide: ApiService, useClass: MockApiService }
+      ]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AllianceSidebarComponent);
+    fixture.detectChanges();
+    return fixture;
+  };
+
+  const kpiHrefs = (root: ParentNode) =>
+    Array.from(root.querySelectorAll('a'))
+      .map(anchor => anchor.getAttribute('href'))
+      .filter(href => href?.includes('/ods-admin'));
+
+  it.each([
+    ['ODS Admin', ODS_ADMIN],
+    ['System Admin', SYSTEM_ADMIN]
+  ])('%s sees KPI setup third, after Institutional Objectives, in the expanded sidebar', async (_name, access) => {
+    const fixture = await render(access, false);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(kpiHrefs(root)).toEqual(ODS_HREFS);
+    const link = root.querySelector('a[href="/administration/ods-admin/kpi-setup"]');
+    expect(link?.textContent).toContain('KPI setup');
+    expect(link?.querySelector('i')?.className).toContain('pi-sliders-h');
+  });
+
+  it.each([
+    ['ODS Admin', ODS_ADMIN],
+    ['System Admin', SYSTEM_ADMIN]
+  ])('%s sees KPI setup third in the collapsed flyout', async (_name, access) => {
+    const fixture = await render(access, true);
+    fixture.componentInstance.toggleAdministrationFlyout('ods-admin', { stopPropagation: jest.fn() } as unknown as Event);
+    fixture.detectChanges();
+    const flyout = (fixture.nativeElement as HTMLElement).querySelector('.admin-center-admin-flyout') as HTMLElement;
+    expect(kpiHrefs(flyout)).toEqual(ODS_HREFS);
+  });
+
+  it.each([
+    ['Center Admin', CENTER_ADMIN],
+    ['a user with no admin role', NONE]
+  ])('%s does not see KPI setup, expanded or collapsed', async (_name, access) => {
+    const expanded = await render(access, false);
+    expect((expanded.nativeElement as HTMLElement).textContent).not.toContain('KPI setup');
+    expect(kpiHrefs(expanded.nativeElement)).toEqual([]);
+    expanded.destroy();
+    TestBed.resetTestingModule();
+    const collapsed = await render(access, true);
+    expect((collapsed.nativeElement as HTMLElement).textContent).not.toContain('KPI setup');
+    expect(kpiHrefs(collapsed.nativeElement)).toEqual([]);
   });
 });

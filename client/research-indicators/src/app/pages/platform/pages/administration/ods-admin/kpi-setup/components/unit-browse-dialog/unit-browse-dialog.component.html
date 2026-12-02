@@ -1,0 +1,83 @@
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [closable]="true"
+  [closeOnEscape]="true"
+  [focusTrap]="true"
+  [style]="{ width: '34rem', maxWidth: '94vw' }"
+  styleClass="unit-browse-dialog"
+  appendTo="body"
+  header="Alliance structure"
+  closeAriaLabel="Close"
+  data-testid="unit-browse-dialog">
+  <p class="unit-browse__sub" data-testid="browse-sub">{{ year() }} structure · {{ selectedCount() }} selected</p>
+  <div class="unit-browse__toolbar" data-testid="browse-toolbar">
+    <p-button
+      type="button"
+      label="Expand all"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      (onClick)="expandAll()"
+      data-testid="browse-expand">
+    </p-button>
+    <p-button
+      type="button"
+      label="Collapse all"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      (onClick)="collapseAll()"
+      data-testid="browse-collapse">
+    </p-button>
+    <p-button
+      type="button"
+      label="Clear selection"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      (onClick)="clear()"
+      data-testid="browse-clear">
+    </p-button>
+  </div>
+
+  <p class="unit-browse__hint">Picking a unit does not pick the units under it.</p>
+  <p-tree
+    [value]="nodes()"
+    selectionMode="multiple"
+    [selection]="selectedNodes()"
+    (selectionChange)="onSelection($event)"
+    [metaKeySelection]="false"
+    ariaLabel="Alliance structure"
+    emptyMessage="This year has no units."
+    styleClass="unit-browse__tree"
+    data-testid="browse-tree">
+    <ng-template let-node pTemplate="default">
+      <span class="unit-row" [class.unit-row--selected]="checkState(node) === 'checked'" data-testid="browse-row">
+        <span class="unit-row__box" [attr.data-state]="checkState(node)" aria-hidden="true" data-testid="browse-check">
+          @if (checkState(node) === 'checked') {
+            <i class="pi pi-check"></i>
+          } @else if (checkState(node) === 'indeterminate') {
+            <i class="pi pi-minus"></i>
+          }
+        </span>
+        <span class="unit-row__name" data-testid="browse-name">{{ rowView(node).title }}</span>
+        @if (fullName(node)) {
+          <span class="unit-row__full">{{ fullName(node) }}</span>
+        }
+        @if (node.data?.level) {
+          <span class="unit-row__badge kpi-type" [class]="'unit-row__badge kpi-type kpi-type--' + rowView(node).type" data-testid="browse-type">{{
+            node.data.level
+          }}</span>
+        }
+        <span class="unit-row__count" data-testid="browse-count">{{ countText(node) }}</span>
+      </span>
+    </ng-template>
+  </p-tree>
+
+  <ng-template #footer>
+    <p-button type="button" label="Done" severity="info" size="small" (onClick)="done()" data-testid="browse-done"> </p-button>
+  </ng-template>
+</p-dialog>

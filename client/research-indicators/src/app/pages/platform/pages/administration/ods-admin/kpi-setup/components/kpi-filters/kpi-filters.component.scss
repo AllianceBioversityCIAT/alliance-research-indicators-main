@@ -1,0 +1,37 @@
+@use '../../../ods-field';
+
+// Tokens only (design §6.7). The find line comes from app-ods-find-field.
+:host {
+  display: block;
+}
+
+.kpi-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kpi-filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+// Magnifier inside the search box, at the left. app-ods-find-field is shared (Framework, Institutional Objectives) and
+// stays as it is; the icon is drawn here, scoped to this component.
+:host ::ng-deep .ods-find__field::before {
+  content: '\e908';
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  font-family: 'primeicons';
+  font-size: 14px;
+  color: var(--ac-grey-700);
+  pointer-events: none;
+}
+
+:host ::ng-deep .ods-find__field .ods-find__input {
+  padding-inline-start: 2.25rem;
+}

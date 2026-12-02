@@ -14,7 +14,7 @@ const fieldHosts = [
   'ods-field.scss',
   'ods-find-field/ods-find-field.component.scss',
   'framework/components/element-panel/element-panel.component.scss',
-  'framework/components/staff-picker/staff-picker.component.scss',
+  'staff-picker/staff-picker.component.scss',
   'framework/framework.component.scss',
   'institutional-objectives/components/objective-panel/objective-panel.component.scss',
   'institutional-objectives/institutional-objectives.component.scss'

@@ -1,0 +1,54 @@
+// Tokens only (design §6.7). Accent per card: primary, green, amber (D-KPI-10).
+.kpi-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-top: 3px solid var(--ac-light-blue-400);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.kpi-card--smt {
+  border-top-color: var(--ac-green-400);
+}
+
+.kpi-card--missing {
+  border-top-color: var(--ac-warning-1);
+}
+
+.kpi-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ac-grey-800);
+}
+
+.kpi-card__value {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ac-primary-blue-600);
+}
+
+.kpi-card__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ac-grey-700);
+}
+
+@media (max-width: 1023px) {
+  .kpi-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

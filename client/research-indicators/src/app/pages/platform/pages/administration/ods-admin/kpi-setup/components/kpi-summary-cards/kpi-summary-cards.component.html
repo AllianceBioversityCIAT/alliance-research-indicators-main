@@ -1,0 +1,17 @@
+<div class="kpi-cards" data-testid="kpi-cards">
+  <section class="kpi-card kpi-card--defined" aria-labelledby="kpiCardDefined" data-testid="card-defined">
+    <h2 id="kpiCardDefined" class="kpi-card__title">KPIs defined</h2>
+    <p class="kpi-card__value" data-testid="card-defined-count">{{ defined().count }}</p>
+    <p class="kpi-card__text" data-testid="card-defined-text">{{ defined().text }}</p>
+  </section>
+  <section class="kpi-card kpi-card--smt" aria-labelledby="kpiCardSmt" data-testid="card-smt">
+    <h2 id="kpiCardSmt" class="kpi-card__title">KPIs to present to the SMT</h2>
+    <p class="kpi-card__value" data-testid="card-smt-count">{{ smt().count }}</p>
+    <p class="kpi-card__text" data-testid="card-smt-text">{{ smt().text }}</p>
+  </section>
+  <section class="kpi-card kpi-card--missing" aria-labelledby="kpiCardMissing" data-testid="card-missing">
+    <h2 id="kpiCardMissing" class="kpi-card__title">Required data missing</h2>
+    <p class="kpi-card__value" data-testid="card-missing-count">{{ missing().count }}</p>
+    <p class="kpi-card__text" data-testid="card-missing-text">{{ missing().text }}</p>
+  </section>
+</div>

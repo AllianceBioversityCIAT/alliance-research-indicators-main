@@ -388,6 +388,16 @@ export const routes: Routes = [
           isLoggedIn: true
         }
       },
+      // @akili-spec institutional-performance/institutional-indicators T-14 — R-KPI-023. Same guard as the other ODS Admin pages.
+      {
+        path: 'administration/ods-admin/kpi-setup',
+        loadComponent: () => import('@platform/pages/administration/ods-admin/kpi-setup/kpi-setup.component').then(m => m.default),
+        canMatch: [odsAdminGuard],
+        data: {
+          title: 'KPI setup',
+          isLoggedIn: true
+        }
+      },
       {
         path: 'administration/configuration/prompt-manager',
         loadComponent: () =>

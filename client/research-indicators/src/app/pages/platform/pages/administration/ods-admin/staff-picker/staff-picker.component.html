@@ -1,0 +1,98 @@
+<div class="staff-picker ods-field" [class.staff-picker--kpi]="searchIcon() || empty()" data-testid="staff-picker">
+  <label [id]="labelId()" [for]="inputId()" class="label"
+    >{{ label() }}
+    @if (required()) {
+      &ngsp;<span class="text-red-500" aria-hidden="true">*</span>
+    }
+    @if (labelAside()) {
+      &ngsp;<span class="staff-picker__aside">{{ labelAside() }}</span>
+    }
+  </label>
+  <div class="staff-picker__box" [class.staff-picker__box--empty]="empty()" [class.staff-picker__box--icon]="searchIcon()">
+    @if (searchIcon()) {
+      <i class="pi pi-search staff-picker__search-icon" aria-hidden="true" data-testid="staff-search-icon"></i>
+    }
+    <p-autoComplete
+      [inputId]="inputId()"
+      [suggestions]="suggestions()"
+      (completeMethod)="search($event.query)"
+      (onSelect)="pick($event.value)"
+      (onKeyUp)="onSearchKey($event)"
+      [multiple]="true"
+      [forceSelection]="true"
+      [unique]="true"
+      dataKey="carnet"
+      optionLabel="name"
+      [minLength]="2"
+      [delay]="300"
+      [typeahead]="true"
+      appendTo="body"
+      styleClass="w-full"
+      [ariaLabelledBy]="labelId()"
+      [placeholder]="placeholder()"
+      data-testid="staff-search">
+      <ng-template let-person pTemplate="item">
+        <span class="flex flex-col text-[13px]">
+          <span class="atc-grey-800">{{ person.name }}</span>
+          <span class="atc-grey-700">{{ person.email }}</span>
+        </span>
+      </ng-template>
+    </p-autoComplete>
+  </div>
+  @if (hint() === null) {
+    <p [id]="hintId()" class="ods-field__hint" data-testid="staff-hint">
+      Search by name or email. At least 2 characters. Active staff only, up to 20.
+    </p>
+  } @else if (hint() !== '') {
+    <p [id]="hintId()" class="ods-field__hint" [attr.data-testid]="hintTestId()">
+      @if (hintIcon()) {
+        <i [class]="hintIcon() + ' !text-[12px]'" aria-hidden="true"></i>
+        &ngsp;
+      }
+      {{ hint() }}
+    </p>
+  }
+  <ul class="staff-picker__chips m-0 flex list-none flex-col gap-1 p-0" role="list" [attr.aria-label]="'Selected ' + label().toLowerCase()">
+    @for (person of shown(); track person.carnet) {
+      <li class="staff-picker__chip" role="listitem" data-testid="staff-chip">
+        <span class="staff-picker__identity" [attr.title]="chipTitle(person)">
+          <span class="atc-grey-800">{{ person.name }}</span>
+          @if (person.email) {
+            <span class="atc-grey-700"> {{ person.email }}</span>
+          }
+        </span>
+        @if (person.isActiveStaff === false) {
+          <span class="staff-picker__inactive" data-testid="staff-inactive">inactive</span>
+        }
+        <span class="staff-picker__actions">
+          <button
+            type="button"
+            class="staff-picker__icon cursor-pointer"
+            [attr.aria-label]="'Move ' + person.name + ' up'"
+            [disabled]="isFirst(person)"
+            (click)="move(person, -1, $event)"
+            data-testid="staff-up">
+            <i class="pi pi-arrow-up" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            class="staff-picker__icon cursor-pointer"
+            [attr.aria-label]="'Move ' + person.name + ' down'"
+            [disabled]="isLast(person)"
+            (click)="move(person, 1, $event)"
+            data-testid="staff-down">
+            <i class="pi pi-arrow-down" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            class="staff-picker__icon cursor-pointer"
+            [attr.aria-label]="'Remove ' + person.name"
+            (click)="remove(person, $event)"
+            data-testid="staff-remove">
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </span>
+      </li>
+    }
+  </ul>
+</div>

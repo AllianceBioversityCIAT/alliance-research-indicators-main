@@ -180,6 +180,21 @@ import { GetOICRDetails } from '@shared/interfaces/gets/get-oicr-details.interfa
 import { ExistingOicrSource, LeverStrategicOutcome, Oicr, OicrCreation, PatchOicr } from '@shared/interfaces/oicr-creation.interface';
 import { LeverSdgTargetApi, PatchLeverSdgTargetsRequest } from '@shared/interfaces/lever-sdg-target.interface';
 import { MaturityLevel } from '@shared/interfaces/maturity-level.interface';
+import {
+  CreateKpiPayload,
+  KpiCarryForwardPayload,
+  KpiCarryForwardResult,
+  KpiChangeEntry,
+  KpiContext,
+  KpiDeadlinePayload,
+  KpiDeadlineResult,
+  KpiDeletedResult,
+  KpiNextCode,
+  KpiUnitOption,
+  KpiYearDetail,
+  KpiYearView,
+  UpdateKpiPayload
+} from '@shared/interfaces/institutional-kpis.interface';
 import { InteractionFeedbackPayload } from '@shared/interfaces/feedback-interaction.interface';
 import { ImpactArea } from '@shared/interfaces/impact-area.interface';
 import { LinkResultsResponse } from '@shared/interfaces/link-results.interface';
@@ -1795,5 +1810,75 @@ export class ApiService {
   /** A10 delete. */
   DELETE_StrategyFrameworkObjective = (id: number): Promise<MainResponse<{ id: number }>> => {
     return this.TP.delete(`strategy-framework/objectives/${id}`, {});
+  };
+
+  // @akili-spec institutional-performance/institutional-indicators T-14 — design §4.
+  // Unversioned `/api/institutional-kpis/...` (no `/v1`). Literal paths match the controller.
+
+  /** K0. One row per portfolio year with its KPI count. */
+  GET_InstitutionalKpiContext = (portfolioId: number): Promise<MainResponse<KpiContext>> => {
+    const params = new HttpParams().set('portfolioId', String(portfolioId));
+    return this.TP.get('institutional-kpis/context', { params });
+  };
+
+  /** K1. T-14 reads only the deadline from it; the list view (T-15) reads the rest. */
+  GET_InstitutionalKpiYear = (portfolioId: number, year: number): Promise<MainResponse<KpiYearView>> => {
+    const params = new HttpParams().set('portfolioId', String(portfolioId)).set('year', String(year));
+    return this.TP.get('institutional-kpis', { params });
+  };
+
+  /** K11. The consumer read of the year: every KPI year in full (T-15 export joins it onto the list rows by id). */
+  GET_InstitutionalKpiRead = (portfolioId: number, year: number): Promise<MainResponse<KpiYearDetail[]>> => {
+    const params = new HttpParams().set('portfolioId', String(portfolioId)).set('year', String(year));
+    return this.TP.get('institutional-kpis/read', { params });
+  };
+
+  /** K2. One KPI year in full, with its row version. */
+  GET_InstitutionalKpiDetail = (kpiYearId: number): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.get(`institutional-kpis/${kpiYearId}`);
+  };
+
+  /** K3. The Id the next KPI will get (the editor shows it as a preview). */
+  GET_InstitutionalKpiNextCode = (portfolioId: number): Promise<MainResponse<KpiNextCode>> => {
+    const params = new HttpParams().set('portfolioId', String(portfolioId));
+    return this.TP.get('institutional-kpis/next-code', { params });
+  };
+
+  /** K10. The org units of the year's structure. */
+  GET_InstitutionalKpiUnits = (year: number): Promise<MainResponse<KpiUnitOption[]>> => {
+    const params = new HttpParams().set('year', String(year));
+    return this.TP.get('institutional-kpis/units', { params });
+  };
+
+  /** K4. */
+  POST_InstitutionalKpi = (body: CreateKpiPayload): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.post('institutional-kpis', body, {});
+  };
+
+  /** K5. Omitted fields are unchanged; `rowVersion` is the version read. */
+  PATCH_InstitutionalKpi = (kpiYearId: number, body: UpdateKpiPayload): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.patch(`institutional-kpis/${kpiYearId}`, body, {});
+  };
+
+  /** K6. Physical delete of one KPI year; the row version read guards it (a stale one is a 409). `ToPromiseService.delete` takes no params. */
+  DELETE_InstitutionalKpi = (kpiYearId: number, rowVersion: number): Promise<MainResponse<KpiDeletedResult>> => {
+    return this.TP.delete(`institutional-kpis/${kpiYearId}?rowVersion=${rowVersion}`, {});
+  };
+
+  /** K7. Copies a year's KPIs into the next year. */
+  POST_InstitutionalKpiCarryForward = (body: KpiCarryForwardPayload): Promise<MainResponse<KpiCarryForwardResult>> => {
+    return this.TP.post('institutional-kpis/carry-forward', body, {});
+  };
+
+  /** K8. Newest first. Without `kpiId` it is the whole year, deleted KPIs included. */
+  GET_InstitutionalKpiHistory = (portfolioId: number, year: number, kpiId?: number | null): Promise<MainResponse<KpiChangeEntry[]>> => {
+    let params = new HttpParams().set('portfolioId', String(portfolioId)).set('year', String(year));
+    if (kpiId !== undefined && kpiId !== null) params = params.set('kpiId', String(kpiId));
+    return this.TP.get('institutional-kpis/history', { params });
+  };
+
+  /** K9. An empty `text` clears the deadline; the response `text` is then null. */
+  PUT_InstitutionalKpiDeadline = (body: KpiDeadlinePayload): Promise<MainResponse<KpiDeadlineResult>> => {
+    return this.TP.put('institutional-kpis/deadline', body, {});
   };
 }

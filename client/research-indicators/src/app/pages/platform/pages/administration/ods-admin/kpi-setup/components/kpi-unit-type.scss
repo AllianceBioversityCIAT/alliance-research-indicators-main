@@ -1,0 +1,29 @@
+// Org-unit type colours (mock TY map), as tokens: Department navy/white, Region green/white, Office blue/white,
+// Unit light-blue/navy, Division grey. Shared by the unit chips and the Browse tree badges.
+// Light / dark pairs (bg on text): unit --ac-pfm-info-bg #e7eefa / #1b2b46 on --ac-pfm-info-fg #0f4c9a / #9dc2f2;
+// division --ac-grey-200 #e8ebed / #3e3e3e on --ac-grey-800 #4c5158 / #c2c2c2; department --ac-primary-blue-400 #153c71 / #1c2938
+// on --ac-white-1 #fff / #e5e5e5; region --ac-green-600 #235b2d / #101c16 on white-1; office --ac-light-blue-400 #035ba9 / #23466b on white-1.
+.kpi-type {
+  background: var(--ac-pfm-info-bg);
+  color: var(--ac-pfm-info-fg);
+}
+
+.kpi-type--division {
+  background: var(--ac-grey-200);
+  color: var(--ac-grey-800);
+}
+
+.kpi-type--department {
+  background: var(--ac-primary-blue-400);
+  color: var(--ac-white-1);
+}
+
+.kpi-type--region {
+  background: var(--ac-green-600);
+  color: var(--ac-white-1);
+}
+
+.kpi-type--office {
+  background: var(--ac-light-blue-400);
+  color: var(--ac-white-1);
+}
