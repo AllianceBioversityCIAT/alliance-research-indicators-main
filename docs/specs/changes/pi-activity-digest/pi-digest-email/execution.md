@@ -391,7 +391,7 @@
 - **OQ-E2 copy list handed to the owner, 2026-12-02**, for the reporting team (release blocker RB-3, not an execution blocker):
   1. Counts-only line: "There were no changes or pending tasks in your projects during this period."
   2. "Project <code> | No Reporting Delegate Assigned | Manage Delegates".
-  3. "Project <code> | New Project Assigned — <title>".
+  3. "Project <code> | New Project Assigned: <title>". *(Corrected 2026-12-02 at validation, X-1: the list first handed to the owner said "— <title>"; the code, R-PDE-005 and design §5.2 use ": <title>".)*
   4. The project title on "Projects with No Results Reported" lines.
   5. Period formats beyond the draft: cross-month ("25 November - 8 December 2026"), cross-year, and single-day ("1 November 2026").
   6. Closing sentence: ", and relevant announcements" removed; "and " added before "synchronization status".
