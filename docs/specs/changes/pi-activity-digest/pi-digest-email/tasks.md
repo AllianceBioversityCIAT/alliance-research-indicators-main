@@ -249,7 +249,7 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 
 ### T-05 — Dev HITL, timing, full gates
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-04
+- **Status:** [x] done · **Size:** M · **Dependencies:** T-04
 - **Requirements covered:**
   - R-PDE-008: the AND IT MUST (a TIP link opens on Dev; OQ-E3, P-16, I-2)
   - DC-4: human click-through
@@ -285,11 +285,11 @@ T-01 and T-02 do not depend on each other, but both live in the server package, 
 - **Consumers:** none.
 - **Review:** `checklist` (evidence task; numbers re-run by the Leader).
 - **Done when:**
-  - [ ] P-15 and P-16 are settled (rows quoted) and the design §15 rows are updated.
-  - [ ] The owner's click-through is quoted. I-1 is accepted or raised by the owner.
-  - [ ] Three timings and the spread are quoted, each ≤ 2 s, or the tripwire is escalated.
-  - [ ] All full gates are green, with the summaries quoted.
-  - [ ] OQ-E2's copy list has been handed to the owner for the reporting team.
+  - [x] P-15 and P-16 are settled (rows quoted) and the design §15 rows are updated.
+  - [x] The owner's click-through is quoted. I-1 is accepted or raised by the owner.
+  - [x] Three timings and the spread are quoted, each ≤ 2 s, or the tripwire is escalated.
+  - [x] All full gates are green, with the summaries quoted.
+  - [x] OQ-E2's copy list has been handed to the owner for the reporting team.
 - **Skills:** `systematic-debugging`
 
 ---

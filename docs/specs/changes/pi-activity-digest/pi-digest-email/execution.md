@@ -382,3 +382,31 @@
   - **KZ-017 scope:** these runs cannot reach production load, real SMTP, or the real reporting-year resolver.
   - **Observation:** one of six render legs spiked to about 420 ms. Render-only is not immune to the network, because each run reads the template once.
 - **Pending owner action:** the HITL click-through (preview HTML, then STAR / TIP / OICR links as a non-admin), and OQ-E2's copy hand-off.
+- **Owner HITL click-through, 2026-12-02 (verbatim):** *"ya hice el click-through, todo funciona bien"* ("I did the click-through, everything works").
+  - **What was asked of the owner** (the Leader's request, so the quote can be read against it): open the `format=html` preview for `13238` and `BIO101871` with a **non-admin** user; click the TIP link (`TIP-28727`), one *View OICR* link and one STAR result link; compare the lines with My PI Delegates and the Results Center.
+  - **KZ-002 coverage:** the quote affirms the whole click-through but does not itemize it. It is recorded as covering the four steps above because that is what "the click-through" named in this conversation. It does **not** name which PI was used.
+  - **OQ-E3 / P-16:** settled — the TIP link opens the result page (a landing on home or results-center would have been reported as not working).
+  - **I-1:** the owner accepts the *View OICR* behaviour for a non-admin as is ("todo funciona bien"); the existing OICR email shares it. No follow-up raised.
+  - **DC-9:** browser rendering accepted by the owner; Outlook remains an accepted risk (not checked).
+- **OQ-E2 copy list handed to the owner, 2026-12-02**, for the reporting team (release blocker RB-3, not an execution blocker):
+  1. Counts-only line: "There were no changes or pending tasks in your projects during this period."
+  2. "Project <code> | No Reporting Delegate Assigned | Manage Delegates".
+  3. "Project <code> | New Project Assigned — <title>".
+  4. The project title on "Projects with No Results Reported" lines.
+  5. Period formats beyond the draft: cross-month ("25 November - 8 December 2026"), cross-year, and single-day ("1 November 2026").
+  6. Closing sentence: ", and relevant announcements" removed; "and " added before "synchronization status".
+  7. OICR lines that carry other labels ("OICR Approved and Synchronized to PRMS").
+  8. R-2: "Awaiting PRMS Synchronization" also covers results PRMS rejected.
+  9. R-3: "Awaiting Delegate Approval" kept although the PI can also approve.
+
+## REVIEW: T-05 — checklist
+
+- **Mode:** `checklist` (tasks.md T-05 *Review*): evidence task, no code; every number re-run by the Leader.
+- [x] P-15 and P-16 settled, rows quoted; design §15 rows updated (count 16/16 verified).
+- [x] Owner click-through quoted verbatim with coverage; I-1 accepted by the owner.
+- [x] Three timings and spread quoted (Leader re-run 2: 48.33 / 53.01 / 44.81 ms, spread 16.97%), each ≤ 2 s; matches the Implementer run.
+- [x] Full gates green, summaries quoted (470 suites / 4978 tests; e2e 8/8; build exit 0; eslint exit 0).
+- [x] OQ-E2 copy list handed to the owner.
+- [x] No agent write to the shared Dev DB (migration applied by the owner; all queries read-only).
+- **Verdict:** PASS (checklist). T-05 closed.
+

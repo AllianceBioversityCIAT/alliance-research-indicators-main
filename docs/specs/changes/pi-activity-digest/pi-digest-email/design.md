@@ -245,7 +245,7 @@ See [requirements §11](./requirements.md#11-open-questions): OQ-E1 (AC-1186 lay
 
 ## 15. Premise Ledger
 
-**Count:** 16 premises · 14 verified · 2 `UNVERIFIED` (both Low; 0 High among `UNVERIFIED` rows).
+**Count:** 16 premises · 16 verified · 0 `UNVERIFIED` (P-15 and P-16 settled at T-05).
 **Blast-radius triggers:**
 - `live-path` fires: the design names a user action, `GET /api/pi-digest/preview?format=html`.
 - `consumer` fires: the design changes the preview's query contract and adds a `TemplateEnum` member.
@@ -267,6 +267,6 @@ See [requirements §11](./requirements.md#11-open-questions): OQ-E1 (AC-1186 lay
 | P-12 | `sec_template.name` has no unique key; `template` is `text` on `utf8mb3` | data-env | `src/db/baseline/baseline.sql:4365-4380` (primary key and parent FK only; `text NOT NULL`; `DEFAULT CHARSET=utf8mb3`) | c26481d61 | D-PDE-12 and the size/BMP guards are unnecessary (**Low**) | — |
 | P-13 | `ARI_CLIENT_HOST` is read raw from `process.env`; `AppConfig` is global | location | `app-config.util.ts:291-293` (getter) and `:295-297` (`COMPLETE_CLIENT_HOST` concatenates); `global-utils.module.ts:11-25` (`@Global`, exports `AppConfig`) | c26481d61 | Host normalization is unnecessary (**Low**) | — |
 | P-14 | The e2e boots on the scratch schema, mocks the digest repository but not template reads, and does not set `ARI_CLIENT_HOST` | other | `test/pi-digest.e2e-spec.ts:27-53` (scratch guard, SINK list without `ARI_CLIENT_HOST`) and the repository spy at `:101-126` (both judges) | c26481d61 | The e2e needs a seeded row instead of a stub (**Low**) | — |
-| P-15 | Live Dev indicator names match the migrations | data-env | `UNVERIFIED — confirm at source before relying on it` (the shared DB timed out on 2026-11-30) | — | D-PDE-8 gives a different label on Dev (**Low**; the HITL shows it) | T-05 HITL: read-only `SELECT indicator_id, name FROM indicators` on Dev |
-| P-16 | The STAR client opens a TIP result at `/result/TIP-<code>/general-information` | live-path | `UNVERIFIED — confirm at source before relying on it`. The route `result/:id` with `resultExistsResolver` is at `client/research-indicators/src/app/app.routes.ts:94-97`; whether the resolver accepts the `TIP-` prefix was not read | — | TIP lines need another target or no link (**Low**; OQ-E3) | T-05 HITL: click one TIP link on Dev |
+| P-15 | Live Dev indicator names match the migrations | data-env | **Verified 2026-11-30** (read-only `SELECT indicator_id, name FROM indicators` on Dev): 1 Capacity Sharing for Development · 2 Innovation Development · 3 Knowledge Product · 4 Policy Change · 5 Outcome Impact Case Report (OICR) · 6 Innovation Use. Only id 5 ends in `(X)` → short label `OICR` | cba9fcb31 | D-PDE-8 gives a different label on Dev (**Low**; the HITL shows it) | T-05 (`execution.md`) |
+| P-16 | The STAR client opens a TIP result at `/result/TIP-<code>/general-information` | live-path | **Verified 2026-12-02** by the owner's Dev click-through (*"ya hice el click-through, todo funciona bien"*), covering the STAR, TIP and OICR links as a non-admin | 2026-12-02 (owner HITL) | TIP lines need another target or no link (**Low**; OQ-E3) | T-05 (`execution.md`); OQ-E3 closed |
 
