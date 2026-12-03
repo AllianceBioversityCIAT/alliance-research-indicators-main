@@ -571,6 +571,7 @@ describe('ResultPrmsSyncController', () => {
     let loadGateSnapshot: jest.Mock;
     let claimAttempt: jest.Mock;
     let ingest: jest.Mock;
+    let insertRefusedByStarGate: jest.Mock;
     let gateController: ResultPrmsSyncController;
 
     beforeEach(async () => {
@@ -581,6 +582,7 @@ describe('ResultPrmsSyncController', () => {
         .spyOn(LoggerUtil.prototype, '_warn')
         .mockImplementation(() => undefined);
       loadGateSnapshot = jest.fn().mockResolvedValue(eligibleSnapshot);
+      insertRefusedByStarGate = jest.fn();
       claimAttempt = jest.fn().mockResolvedValue({
         kind: 'claimed',
         attemptId: 9,
@@ -606,7 +608,7 @@ describe('ResultPrmsSyncController', () => {
           loadGateSnapshot,
           claimAttempt,
           settleIfInFlight: jest.fn().mockResolvedValue('settled'),
-          insertRefusedByStar: jest.fn(),
+          insertRefusedByStar: insertRefusedByStarGate,
         } as unknown as ResultPrmsSyncLogRepository,
         {
           loadByResultId: jest.fn().mockResolvedValue({ result_id: 42 }),
@@ -691,6 +693,27 @@ describe('ResultPrmsSyncController', () => {
 
       expect(response.status).toBe(HttpStatus.CONFLICT);
       expect(data.gate_entry_id).toBe('not_already_synced');
+    });
+
+    // @akili-spec changes/prms-auto-sync
+    it('refuses a live row with 409 must_be_version, attempt_number null, no Normalizer call and no log row', async () => {
+      loadGateSnapshot.mockResolvedValue({
+        ...eligibleSnapshot,
+        is_snapshot: false,
+      });
+
+      const response = await gateController.sync();
+      const data = response.data as {
+        gate_entry_id?: string | null;
+        attempt_number: number | null;
+      };
+
+      expect(response.status).toBe(HttpStatus.CONFLICT);
+      expect(data.gate_entry_id).toBe('must_be_version');
+      expect(data.attempt_number).toBeNull();
+      expect(ingest).not.toHaveBeenCalled();
+      expect(claimAttempt).not.toHaveBeenCalled();
+      expect(insertRefusedByStarGate).not.toHaveBeenCalled();
     });
 
     it('returns gate_entry_id null when the 409 is a claim collision', async () => {

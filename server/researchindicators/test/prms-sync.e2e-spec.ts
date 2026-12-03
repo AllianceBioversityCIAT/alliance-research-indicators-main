@@ -18,6 +18,7 @@ import { JwtMiddleware } from '../src/domain/shared/middlewares/jwr.middleware';
 import { ClarisaGeoScopeEnum } from '../src/domain/tools/clarisa/entities/clarisa-geo-scope/enum/clarisa-geo-scope.enum';
 import { PrmsSyncOutcome } from '../src/domain/tools/prms-normalizer/enum/prms-sync-outcome.enum';
 import { PrmsNormalizerService } from '../src/domain/tools/prms-normalizer/prms-normalizer.service';
+import { ReportingYearResolver } from '../src/domain/shared/utils/reporting-year.resolver';
 
 /**
  * T-14 — E2E: malformed-row proof (DC-3) + guard matrix.
@@ -167,8 +168,9 @@ const CODE = {
   guard: OFFICIAL_BAND_START + 1,
   kp: OFFICIAL_BAND_START + 2,
   oicr: OFFICIAL_BAND_START + 3,
-  innovationUse: OFFICIAL_BAND_START + 4,
   policyType1: OFFICIAL_BAND_START + 5,
+  // @akili-spec changes/prms-auto-sync
+  liveRow: OFFICIAL_BAND_START + 6,
 } as const;
 
 const BAD_EVIDENCE_LINK =
@@ -203,6 +205,10 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
   let currentActor: Actor;
 
   const ids: Record<string, number> = {};
+  // @akili-spec changes/prms-auto-sync
+  // The configured reporting year. Versions are seeded with it, or the
+  // reporting_year gate refuses them before the entry under test is reached.
+  let reportingYear: number;
 
   const q = async <T = unknown>(
     sql: string,
@@ -216,8 +222,13 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     return Number((result as { insertId?: number } | undefined)?.insertId);
   };
 
-  const syncPath = (officialCode: number): string =>
-    `/api/results/${officialCode}/prms-sync`;
+  // @akili-spec changes/prms-auto-sync
+  // `reportYear` is REPORT_YEAR_PARAM: ResultsUtil resolves the VERSION row
+  // (is_snapshot = TRUE) when it is present and the LIVE row when it is absent.
+  const syncPath = (officialCode: number, reportYear?: number): string =>
+    `/api/results/${officialCode}/prms-sync${
+      reportYear === undefined ? '' : `?reportYear=${reportYear}`
+    }`;
 
   const alignmentPath = (officialCode: number): string =>
     `/api/v1/results/${officialCode}/pool-funding-alignment`;
@@ -246,6 +257,9 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     await app.init();
 
     dataSource = moduleFixture.get(DataSource);
+    reportingYear = await moduleFixture
+      .get(ReportingYearResolver, { strict: false })
+      .resolve();
     ingestSpy = jest.spyOn(moduleFixture.get(PrmsNormalizerService), 'ingest');
 
     await seedCatalogs();
@@ -316,29 +330,28 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     }).toEqual({ unversioned: 200, versioned: 404 });
   });
 
-  it('indicator_id 3, 5, 6 and PRMS policy type 1 are each refused with their own reason', async () => {
+  // @akili-spec changes/prms-auto-sync
+  // Pushes target the VERSION (reportYear present): the live row is refused
+  // earlier by must_be_version. Innovation Use is not here: its gate entry was
+  // lifted 2026-09-18 (see sync-gate.ts), so it is no longer refused by STAR.
+  it('indicator_id 3, 5 and PRMS policy type 1 are each refused with their own reason', async () => {
     asActor(owner);
     const kp = await request(app.getHttpServer())
-      .post(syncPath(CODE.kp))
+      .post(syncPath(CODE.kp, reportingYear))
       .send();
     const oicr = await request(app.getHttpServer())
-      .post(syncPath(CODE.oicr))
-      .send();
-    const innovationUse = await request(app.getHttpServer())
-      .post(syncPath(CODE.innovationUse))
+      .post(syncPath(CODE.oicr, reportingYear))
       .send();
     const policyType1 = await request(app.getHttpServer())
-      .post(syncPath(CODE.policyType1))
+      .post(syncPath(CODE.policyType1, reportingYear))
       .send();
 
     expect(kp.status).toBe(422);
     expect(oicr.status).toBe(422);
-    expect(innovationUse.status).toBe(422);
     expect(policyType1.status).toBe(422);
 
     const kpReason = String(kp.body.description);
     const oicrReason = String(oicr.body.description);
-    const useReason = String(innovationUse.body.description);
     const policyReason = String(policyType1.body.description);
 
     expect(kpReason).toBe(
@@ -347,21 +360,49 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     expect(oicrReason).toBe(
       'Indicator is unmappable to a PRMS type; Knowledge Product and OICR cannot be sent',
     );
-    expect(useReason).toBe(
-      'Innovation Use is gated: STAR holds no investment declarations (usd_budget / is_determined)',
-    );
     expect(policyReason).toBe(
       'Policy type Program, Budget, or Investment is gated: STAR holds no status_amount or amount fields',
     );
 
-    expect(new Set([kpReason, useReason, policyReason]).size).toBe(3);
+    expect(new Set([kpReason, policyReason]).size).toBe(2);
+    expect(ingestSpy).not.toHaveBeenCalled();
+  });
+
+  // @akili-spec changes/prms-auto-sync
+  // R-PAS-001 "Manual sync on the live row is refused", end to end: an Approved
+  // result that DOES have its version, POSTed without reportYear (the live row).
+  it('R-PAS-001: a manual push without reportYear resolves the live row and is refused 409 must_be_version, with no log row', async () => {
+    asActor(owner);
+    const res = await request(app.getHttpServer())
+      .post(syncPath(CODE.liveRow))
+      .send();
+
+    const logRows = await q<Array<{ id: number }>>(
+      `SELECT id FROM result_prms_sync_log WHERE external_reference = ?`,
+      [String(CODE.liveRow)],
+    );
+    const versionRows = await q<Array<{ result_id: number }>>(
+      `SELECT result_id FROM results
+       WHERE result_official_code = ? AND is_snapshot = 1 AND is_active = 1`,
+      [CODE.liveRow],
+    );
+
+    expect(versionRows).toHaveLength(1);
+    expect(res.status).toBe(409);
+    expect(res.body.description).toBe(
+      'Only the result version can be sent to PRMS. Open the approved version of this result and try again.',
+    );
+    expect(res.body.data.gate_entry_id).toBe('must_be_version');
+    expect(res.body.data.attempt_number).toBeNull();
+    expect(logRows).toHaveLength(0);
     expect(ingestSpy).not.toHaveBeenCalled();
   });
 
   it('DC-3: a live 207 failed row (bad evidence link) leaves is_synced_to_prms false, records REJECTED_BY_PRMS, and keeps alignment PATCH writable', async () => {
     asActor(owner);
+    // @akili-spec changes/prms-auto-sync: the push goes out from the version.
     const res = await request(app.getHttpServer())
-      .post(syncPath(CODE.dc3))
+      .post(syncPath(CODE.dc3, reportingYear))
       .send();
 
     const data = res.body?.data as
@@ -383,10 +424,10 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     >(
       `SELECT outcome, http_status, request_id, response_body
        FROM result_prms_sync_log
-       WHERE result_id = ?
+       WHERE external_reference = ? AND result_year = ?
        ORDER BY id DESC
        LIMIT 1`,
-      [ids.dc3],
+      [String(CODE.dc3), reportingYear],
     );
     // Evidence for the Leader report: requestId + failure cause. Never
     // contains <ARI_CLARISA_API_KEY> (NFR-PRMS-002).
@@ -405,7 +446,7 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
 
     const flagRows = await q<Array<{ is_synced_to_prms: number | boolean }>>(
       `SELECT is_synced_to_prms FROM results WHERE result_id = ?`,
-      [ids.dc3],
+      [ids.dc3Version],
     );
     const synced = Boolean(flagRows[0]?.is_synced_to_prms);
 
@@ -640,6 +681,9 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
   async function seedResults(): Promise<void> {
     await cleanupBand();
 
+    // @akili-spec changes/prms-auto-sync
+    // DC-3 is a live + version pair: the push goes from the version, and the
+    // alignment PATCH below resolves the live row (no reportYear).
     ids.dc3 = await insertResult({
       officialCode: CODE.dc3,
       indicatorId: IndicatorsEnum.CAPACITY_SHARING_FOR_DEVELOPMENT,
@@ -652,10 +696,22 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
       geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
       alignmentYes: true,
     });
-    await insertCapacitySharing(ids.dc3);
-    await insertEvidence(ids.dc3, EVIDENCE_LINK);
-    await insertLeadContact(ids.dc3);
-    await insertApprovedHistory(ids.dc3);
+    ids.dc3Version = await insertVersion({
+      officialCode: CODE.dc3,
+      indicatorId: IndicatorsEnum.CAPACITY_SHARING_FOR_DEVELOPMENT,
+      title: K004_VALID
+        ? `ARI E2E T-14 DC-3 K004 ${CODE.dc3} synthetic capacity sharing (do not process)`
+        : 'ARI E2E T-14 DC-3 synthetic capacity sharing (do not process)',
+      description: K004_VALID
+        ? `Synthetic T-14 K-004 valid-link probe ${CODE.dc3}. Not a real result.`
+        : 'Synthetic T-14 malformed-row proof. Not a real result. Bad evidence link on purpose.',
+      geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
+      alignmentYes: true,
+    });
+    await insertCapacitySharing(ids.dc3Version);
+    await insertEvidence(ids.dc3Version, EVIDENCE_LINK);
+    await insertLeadContact(ids.dc3Version);
+    await insertApprovedHistory(ids.dc3Version);
 
     ids.guard = await insertResult({
       officialCode: CODE.guard,
@@ -666,38 +722,54 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
       alignmentYes: false,
     });
 
-    ids.kp = await insertResult({
+    // Refusal cases push from the version, with alignment green so the gate
+    // reaches indicator_mappable / policy_type_not_gated.
+    ids.kp = await insertVersion({
       officialCode: CODE.kp,
       indicatorId: IndicatorsEnum.KNOWLEDGE_PRODUCT,
       title: 'ARI E2E T-14 KP refusal',
       description: 'Synthetic T-14 KP refusal. Not a real result.',
       geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
-      alignmentYes: false,
+      alignmentYes: true,
     });
-    ids.oicr = await insertResult({
+    ids.oicr = await insertVersion({
       officialCode: CODE.oicr,
       indicatorId: IndicatorsEnum.OICR,
       title: 'ARI E2E T-14 OICR refusal',
       description: 'Synthetic T-14 OICR refusal. Not a real result.',
       geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
-      alignmentYes: false,
+      alignmentYes: true,
     });
-    ids.innovationUse = await insertResult({
-      officialCode: CODE.innovationUse,
-      indicatorId: IndicatorsEnum.INNOVATION_USE,
-      title: 'ARI E2E T-14 Innovation Use refusal',
-      description: 'Synthetic T-14 Innovation Use refusal. Not a real result.',
-      geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
-      alignmentYes: false,
-    });
-    ids.policyType1 = await insertResult({
+    ids.policyType1 = await insertVersion({
       officialCode: CODE.policyType1,
       indicatorId: IndicatorsEnum.POLICY_CHANGE,
       title: 'ARI E2E T-14 policy type 1 refusal',
       description: 'Synthetic T-14 policy-type-1 refusal. Not a real result.',
       geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
-      alignmentYes: false,
+      alignmentYes: true,
     });
+    for (const versionId of [ids.kp, ids.oicr, ids.policyType1]) {
+      await insertLeadContact(versionId);
+    }
+
+    // R-PAS-001: an Approved result that has BOTH rows; the live one is refused.
+    ids.liveRow = await insertResult({
+      officialCode: CODE.liveRow,
+      indicatorId: IndicatorsEnum.CAPACITY_SHARING_FOR_DEVELOPMENT,
+      title: 'ARI E2E R-PAS-001 live row',
+      description: 'Synthetic R-PAS-001 live row. Not a real result.',
+      geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
+      alignmentYes: true,
+    });
+    ids.liveRowVersion = await insertVersion({
+      officialCode: CODE.liveRow,
+      indicatorId: IndicatorsEnum.CAPACITY_SHARING_FOR_DEVELOPMENT,
+      title: 'ARI E2E R-PAS-001 live row',
+      description: 'Synthetic R-PAS-001 live row. Not a real result.',
+      geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
+      alignmentYes: true,
+    });
+    await insertLeadContact(ids.liveRow);
     await q(
       `INSERT INTO result_policy_change (result_id, policy_type_id, is_active, created_at, created_by)
        VALUES (?, ?, 1, NOW(), ?)`,
@@ -716,14 +788,15 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     description: string;
     geoScopeId: number;
     alignmentYes: boolean;
+    isSnapshot?: boolean;
   }): Promise<number> {
     const resultId = insertIdOf(
       await q(
         `INSERT INTO results
          (result_official_code, title, description, indicator_id, result_status_id,
-          platform_code, geo_scope_id, is_snapshot, is_synced_to_prms,
+          platform_code, geo_scope_id, is_snapshot, report_year_id, is_synced_to_prms,
           is_partner_not_applicable, is_active, created_at, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1, 1, NOW(), ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, NOW(), ?)`,
         [
           input.officialCode,
           input.title,
@@ -732,6 +805,8 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
           ResultStatusEnum.APPROVED,
           ReportingPlatformEnum.STAR,
           input.geoScopeId,
+          input.isSnapshot ? 1 : 0,
+          reportingYear,
           ids.ownerUser,
         ],
       ),
@@ -770,6 +845,11 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
 
     return resultId;
   }
+
+  // @akili-spec changes/prms-auto-sync
+  const insertVersion = (
+    input: Parameters<typeof insertResult>[0],
+  ): Promise<number> => insertResult({ ...input, isSnapshot: true });
 
   async function insertCapacitySharing(resultId: number): Promise<void> {
     await q(
@@ -838,8 +918,10 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
   }
 
   async function cleanupBand(): Promise<void> {
-    const rows = await q<Array<{ result_id: number }>>(
-      `SELECT result_id FROM results
+    const rows = await q<
+      Array<{ result_id: number; result_official_code: number | string }>
+    >(
+      `SELECT result_id, result_official_code FROM results
        WHERE result_official_code BETWEEN ? AND ?
           OR result_official_code BETWEEN ? AND ?`,
       [
@@ -853,11 +935,23 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     if (resultIds.length === 0) {
       return;
     }
+    // @akili-spec changes/prms-auto-sync
+    // The sync log has no result_id since migration 1790023167000 (it keys on
+    // external_reference + result_year, no FK), so the childTables DELETE below
+    // is a silent no-op for it. Delete by the band's official codes instead.
+    const bandCodes = [
+      ...new Set(rows.map((row) => String(row.result_official_code))),
+    ];
+    await q(
+      `DELETE FROM result_prms_sync_log WHERE external_reference IN (${bandCodes
+        .map(() => '?')
+        .join(',')})`,
+      bandCodes,
+    );
     const list = resultIds;
     const placeholders = list.map(() => '?').join(',');
     const childTables = [
       'result_review_history',
-      'result_prms_sync_log',
       'result_evidences',
       'result_users',
       'result_user_ai',

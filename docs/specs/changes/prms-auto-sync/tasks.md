@@ -52,7 +52,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** all cases green; falsifiers executed and observed red; `npx eslint` on touched files clean; `npm test -- --silent` green; `npm run build` green.
 - **Review:** `full` — shared gate read by manual, TIP and auto paths.
 - **Skills:** `nestjs-expert`, `tdd`
-- **Size:** S · **Status:** todo
+- **Size:** S · **Status:** [x] done (PASS attempt 2, 2026-12-03)
 
 ### T-02 — Admin-only manual `POST prms-sync`
 

@@ -176,6 +176,7 @@ export class ResultPrmsSyncLogRepository {
         r.indicator_id,
         r.report_year_id,
         r.platform_code,
+        r.is_snapshot,
         pool_funding_alignment_validation(r.result_id) AS alignment_green,
         ac.agreement_id,
         ${effectivePoolFundingContributorSql('ac')} AS is_pool_funding_contributor,
@@ -244,6 +245,7 @@ export class ResultPrmsSyncLogRepository {
       reporting_year: reportingYear,
       platform_code: platformCode,
       prms_push_status: prmsPushStatus,
+      is_snapshot: asBoolean(row.is_snapshot),
     };
   }
 

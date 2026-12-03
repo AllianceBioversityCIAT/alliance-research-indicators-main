@@ -51,11 +51,18 @@ export interface SyncGateSnapshot {
    * so snapshot literals written before this field still compile (JD-12).
    */
   prms_push_status?: PrmsPushStatus;
+  /**
+   * `results.is_snapshot`. Absent passes (JD-12 convention), so literals written
+   * before this field still compile. `loadGateSnapshot` always sets it.
+   */
+  // @akili-spec changes/prms-auto-sync
+  is_snapshot?: boolean;
 }
 
 export type SyncGateEntryId =
   | 'feature_enabled'
   | 'result_exists'
+  | 'must_be_version'
   | 'not_already_synced'
   | 'prms_resubmittable'
   | 'reporting_year'
@@ -148,6 +155,16 @@ export const SYNC_GATE_ENTRIES: readonly SyncGateEntry[] = [
     httpStatus: HttpStatus.NOT_FOUND,
     description: 'Result not found',
     fails: (snapshot) => !snapshot.exists,
+    persistsRow: false,
+  },
+  // @akili-spec changes/prms-auto-sync
+  {
+    id: 'must_be_version',
+    httpStatus: HttpStatus.CONFLICT,
+    description:
+      'Only the result version can be sent to PRMS. Open the approved version of this result and try again.',
+    fails: (snapshot) =>
+      snapshot.is_snapshot === false && !isTipSyncPush(snapshot),
     persistsRow: false,
   },
   {
