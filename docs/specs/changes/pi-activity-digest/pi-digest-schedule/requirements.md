@@ -7,7 +7,7 @@
 - **Type:** Change · **Deliverable:** software · **Depth:** Full (new table, a scheduled job, and real email to real people)
 - **Approval Mode:** gated
 - **Proposal decisions:** OQ-1 … OQ-6 taken with the defaults the proposal recommended. The owner approved the proposal with *"sigamos"* (2026-12-03), and §11 restates each one so it can be overruled at this gate.
-- **Status:** draft
+- **Status:** specified (ready for `/akili-execute`)
 - **Owner:** David Casañas / ARI
 - **Linked PRD section:** [`docs/prd.md`](../../../../prd.md) (notifications, PI Delegates)
 - **Linked tickets:** AC-1828 (epic AC-1825, idea PARI-261). Related: AC-1612, AC-1186, AC-1526, AC-1396
@@ -484,3 +484,5 @@ None. The parameters are edited with the existing `PATCH /api/configuration/:key
 | Gate | Status |
 |---|---|
 | Phase 1 (requirements) | approved by the owner, 2026-12-03 ("Continue"; OQ-7 same-day late window accepted with it) |
+| Phase 2 (design) | Judgment Day APPROVED (round 2), plus the owner's post-judgment adjustment F-1…F-6, 2026-12-03 |
+| Phase 3 (tasks) | 6 tasks; final verification checklist passed, 2026-12-03 |
