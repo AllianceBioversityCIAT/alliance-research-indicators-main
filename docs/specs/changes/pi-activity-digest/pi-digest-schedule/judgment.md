@@ -102,3 +102,15 @@ The re-judgment failed before round two, so the parent launched the final round.
 - Artifacts: commits `570833488` (target), `68ab6edc7` (round 1), `bd45eb81d` (round 2); this file.
 
 **JUDGMENT: APPROVED ✅**
+
+## Post-judgment adjustment (owner, 2026-12-03)
+
+The owner chose "Adjust first". Applied F-1 … F-6 to `design.md` and `requirements.md`:
+- F-1: `now + 1 s ≥ slot`.
+- F-2: 4 h sweep threshold.
+- F-3: RMQ record `timeout` option, new premise P-20, the residual folded into C-4 / R-5.
+- F-4: every close is conditional.
+- F-5: calendar-day arithmetic in the zone.
+- F-6: scenario boundary wording.
+
+**Annotation: fixed, not re-judged (F-1, F-2, F-3, F-4, F-5, F-6).** The terminal verdict above stands for the target as re-judged at `bd45eb81d`.

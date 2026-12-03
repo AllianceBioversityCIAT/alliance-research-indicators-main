@@ -165,7 +165,7 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 - GIVEN weekly, a run started on Monday 7 December 2026 at 08:00
 - WHEN the admin changes Send time to 10:00 the same day, or Send day to WEDNESDAY
 - THEN no run starts on Monday 10:00 or on Wednesday 9 December
-- AND the next run is the first slot at least 6 days after 7 December 08:00 that matches the new settings
+- AND the next run is the first slot that matches the new settings and whose date is at least 6 calendar days after the run's start time, compared at that slot's local time (so Sunday 13 December 08:00 would be blocked by the run that started at 08:00:05 on 7 December; Monday 14 December 08:00 runs)
 
 #### Scenario: Send time moved earlier on a day that already ran
 - GIVEN weekly, MONDAY, the Monday 7 December 2026 run started at 10:00
@@ -442,7 +442,7 @@ None. The parameters are edited with the existing `PATCH /api/configuration/:key
 | R-3 | "Sent" is not delivered (§2) |
 | R-4 | Anyone can read `GET /api/configuration/:key` without logging in, so the test address is readable. That is acceptable for a QA mailbox |
 | A-1 | The platform timezone is the `date-format` row (§1, UNVERIFIED; owned by the design's Premise Ledger) |
-| R-5 | **Emit is now awaited** (design DD-14), so a broker that rejects the message gives a Failed row. A broker that accepts and then drops the message is still invisible (R-3) |
+| R-5 | **Emit is now awaited with a 30 s timeout** (design DD-14). A broker that rejects or does not answer gives a Failed row, and the message is dropped, not sent later. Residual, joining the C-4 limit: a message already written to the broker when the timeout fires can still arrive under a Failed row. A broker that accepts and then drops a message is still invisible (R-3) |
 | A-2 | Child 1's batch takes **one** period for all PIs (`pi-digest.service.ts:46`). Per-PI periods (R-PDS-005) therefore need either one aggregation call per PI or grouping PIs by start. The design chooses one and measures it (NFR-PDS-002) |
 
 ## 11. Open questions — resolved at proposal approval (2026-12-03)
