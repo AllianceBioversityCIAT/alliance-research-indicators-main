@@ -247,5 +247,56 @@ describe('PI digest preview mounted by the real AppModule (P-14)', () => {
 
     expect(res.status).toBe(503);
     expect(res.body.errors).toContain('pi-activity-digest');
+    expect(res.body.description).toBe('PiDigestTemplateMissingException');
+  });
+
+  it('an unset ARI_CLIENT_HOST is 503 in the envelope and errors names ARI_CLIENT_HOST', async () => {
+    const saved = process.env.ARI_CLIENT_HOST;
+    delete process.env.ARI_CLIENT_HOST;
+    try {
+      const res = await request(app.getHttpServer()).get(
+        '/api/pi-digest/preview?carnet=C12345&format=html',
+      );
+
+      expect(res.status).toBe(503);
+      expect(res.body.status).toBe(503);
+      expect(res.body.description).toBe('PiDigestEmailConfigException');
+      expect(res.body.errors).toContain('ARI_CLIENT_HOST');
+      expect(res.body.timestamp).toEqual(expect.any(String));
+      expect(res.body.path).toBe(
+        '/api/pi-digest/preview?carnet=C12345&format=html',
+      );
+    } finally {
+      process.env.ARI_CLIENT_HOST = saved;
+    }
+  });
+
+  it('a strict-mode render failure is 500 in the envelope and errors carries the message', async () => {
+    digestTemplate = 'Hello {{unknownField}}';
+
+    const res = await request(app.getHttpServer()).get(
+      '/api/pi-digest/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(500);
+    expect(res.body.status).toBe(500);
+    expect(res.body.description).toBe('PiDigestRenderException');
+    expect(res.body.errors).toContain('unknownField');
+    expect(res.body.timestamp).toEqual(expect.any(String));
+    expect(res.body.path).toBe(
+      '/api/pi-digest/preview?carnet=C12345&format=html',
+    );
+  });
+
+  it('an unparsable template is 500 in the envelope', async () => {
+    digestTemplate = '<p>{{#if countsOnly}}open</p>';
+
+    const res = await request(app.getHttpServer()).get(
+      '/api/pi-digest/preview?carnet=C12345&format=html',
+    );
+
+    expect(res.status).toBe(500);
+    expect(res.body.description).toBe('PiDigestRenderException');
+    expect(res.body.errors).toContain('Parse error');
   });
 });

@@ -93,6 +93,8 @@ export class PiDigestEmailRenderer {
       );
     }
     try {
+      // compile() is lazy; parse() surfaces a malformed template at load.
+      Handlebars.parse(row.template);
       return Handlebars.compile<PiDigestEmailView>(row.template, {
         strict: true,
       });

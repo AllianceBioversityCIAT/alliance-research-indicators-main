@@ -8,7 +8,7 @@
 | Date | 2026-12-02 |
 | Code under audit | `1e409459a` (no code change since; later commits are docs only) |
 | Auditor | Independent `akili-reviewer` (Opus, read-only) for clause coverage; Leader (Opus) for gates and claim checks. Implementer was Grok 4.7 (author ≠ auditor) |
-| Verdict | **PASS with WARN** — 0 FAIL, 2 drift WARNs worth fixing, the rest are test-depth WARNs |
+| Verdict | **PASS with WARN** — 0 FAIL. D-2 and the R-PDE-011 envelope gap were fixed in V-01 (2026-12-03); the remaining WARNs are optional test depth and docs |
 
 ## Summary
 
@@ -124,9 +124,9 @@ The gaps are the KZ-017 items above: properties asserted on the call sequence ra
 
 | # | Item | Kind | Suggested |
 |---|---|---|---|
-| 1 | D-2 force template parse at load + test | Code (small) | Fix before archive |
+| 1 | D-2 force template parse at load + test | Code (small) | **Done 2026-12-03** (V-01, `execution.md`) |
 | 2 | X-1 re-send corrected copy item 3 | Owner action | Now |
-| 3 | R-PDE-011 envelope tests for 503 host / 500 render (app with `GlobalExceptions`) | Test | Fix before archive |
+| 3 | R-PDE-011 envelope tests for 503 host / 500 render (app with `GlobalExceptions`) | Test | **Done 2026-12-03** (V-01; e2e 11/11) |
 | 4 | R-PDE-010 highest-id / inactive-row against scratch DB | Test | Optional |
 | 5 | Sort tests: `project_code` numeric, 2+ OICR lines, unparsable `at`, unparsable `end` | Test | Optional |
 | 6 | TZ gate as a committed command (e.g. a jest run under `TZ=Pacific/Kiritimati`) | Test infra | Optional |

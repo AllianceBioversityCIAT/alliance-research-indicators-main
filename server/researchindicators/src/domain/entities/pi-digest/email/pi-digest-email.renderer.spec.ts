@@ -256,6 +256,38 @@ describe('PiDigestEmailRenderer', () => {
     expect(findOne).toHaveBeenCalledTimes(1);
   });
 
+  it('renderMany rejects once with PiDigestRenderException for an unparsable template', async () => {
+    findOne.mockResolvedValue({
+      template: '<p>{{#if countsOnly}}open</p>',
+    });
+    const errors: unknown[] = [];
+    let resolved: unknown;
+
+    try {
+      resolved = await renderer.renderMany([
+        basePayload('PI-A'),
+        basePayload('PI-B'),
+        basePayload('PI-C'),
+      ]);
+    } catch (err) {
+      errors.push(err);
+    }
+
+    expect(resolved).toBeUndefined();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(PiDigestRenderException);
+  });
+
+  it('render rejects with PiDigestRenderException for an unparsable template', async () => {
+    findOne.mockResolvedValue({
+      template: '<p>{{#if countsOnly}}open</p>',
+    });
+
+    await expect(renderer.render(basePayload())).rejects.toBeInstanceOf(
+      PiDigestRenderException,
+    );
+  });
+
   it('throws the configuration error once when the host is unset for a batch', async () => {
     config.ARI_CLIENT_HOST = undefined;
     const errors: unknown[] = [];

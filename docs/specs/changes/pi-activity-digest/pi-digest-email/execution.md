@@ -410,3 +410,26 @@
 - [x] No agent write to the shared Dev DB (migration applied by the owner; all queries read-only).
 - **Verdict:** PASS (checklist). T-05 closed.
 
+
+## Validation remediation V-01 — 2026-12-03
+
+- **Owner choice (validation):** fix remediation items 1 (D-2) and 3 (R-PDE-011 envelope), then archive.
+- **Grok worker `ctx_107e7c6959c5`:** provider-limit death (`You're out of usage`) before any edit; tree clean, terminal closed, dispatch stopped. Not an attempt. The owner chose a Claude Sonnet subagent (`akili-implementer` wrapper) with the same brief.
+- **Change:**
+  - `pi-digest-email.renderer.ts` +2: `Handlebars.parse(row.template)` inside the existing load `try`, so a malformed template becomes one `PiDigestRenderException` at load.
+  - `pi-digest-email.renderer.spec.ts` +32: `renderMany` rejects once; `render` rejects.
+  - `test/pi-digest.e2e-spec.ts` +51:
+    - The template-missing case now also asserts `description`.
+    - New envelope cases: 503 unset host, 500 strict-mode miss, 500 unparsable template.
+- **Falsifier reds (Implementer, quoted):**
+  - Parse line removed → `renderMany rejects once…` red: `expect(received).toBeUndefined()`, received per-PI `PiDigestRenderException: Parse error`; 1 failed, 12 passed.
+  - Expected description set to `WrongClass` → e2e red: `Expected: "WrongClass" Received: "PiDigestEmailConfigException"`; 1 failed, 10 passed.
+- **Evidence re-run (Leader, non-author): VERIFIED.**
+  - `npx jest src/domain/entities/pi-digest`: 6 suites / 83 tests passed.
+  - e2e `pi-digest`: 11/11 passed.
+  - eslint: exit 0.
+  - build: exit 0.
+  - Full `npm test`: 470 suites / 4980 tests passed.
+- **Review (Leader, Opus ≠ Sonnet author): PASS.**
+  - The diff is in scope, and the e2e asserts properties on the rendered envelope (KZ-017).
+  - Advisory: the 500 cases leave `digestTemplate` mutated. They are last in the file, so nothing breaks today, but a later case added below them would inherit the bad template.
