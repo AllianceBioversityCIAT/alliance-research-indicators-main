@@ -1,8 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { FormHeaderComponent } from './form-header.component';
 import { CacheService } from '@shared/services/cache/cache.service';
+import { PLATFORM_CODES } from '@shared/constants/platform-codes';
 import { DateFormatConfigService } from '@shared/services/date-format-config.service';
+import { VersionSelectorComponent } from '@pages/platform/pages/result/components/version-selector/version-selector.component';
+
+@Component({ selector: 'app-version-selector', template: '' })
+class VersionSelectorStubComponent {}
 
 describe('FormHeaderComponent', () => {
   let component: FormHeaderComponent;
@@ -32,7 +37,11 @@ describe('FormHeaderComponent', () => {
         { provide: DateFormatConfigService, useValue: dateFormatConfigMock }
       ]
     })
-    .compileComponents();
+      .overrideComponent(FormHeaderComponent, {
+        remove: { imports: [VersionSelectorComponent] },
+        add: { imports: [VersionSelectorStubComponent] }
+      })
+      .compileComponents();
 
     fixture = TestBed.createComponent(FormHeaderComponent);
     component = fixture.componentInstance;
@@ -94,6 +103,40 @@ describe('FormHeaderComponent', () => {
       const buttons = Array.from(compiled.querySelectorAll('button'));
       expect(buttons.some(b => b.textContent?.includes('Open public link'))).toBe(true);
       expect(buttons.some(b => b.textContent?.includes('Open link to result'))).toBe(true);
+    });
+
+    it('opens with a read-only note that names the platform the result is managed in', () => {
+      isExternalResultSignal.set(true);
+      currentMetadataSignal.set(externalMetadata);
+      fixture.detectChanges();
+
+      const compiled: HTMLElement = fixture.nativeElement;
+      const note = compiled.querySelector('[data-testid="external-readonly-note"]');
+      expect(note?.getAttribute('role')).toBe('note');
+      expect(note?.textContent).toContain('Managed in TIP');
+      expect(note?.textContent).toContain('read-only in STAR');
+      // Above the synced date and the links, so it is the first thing read.
+      expect(compiled.querySelector('[data-testid]')).toBe(note);
+    });
+
+    it('puts the read-only note above the section title', () => {
+      TestBed.inject(CacheService).showSectionHeaderActions.set(true);
+      isExternalResultSignal.set(true);
+      currentMetadataSignal.set(externalMetadata);
+      fixture.detectChanges();
+
+      const compiled: HTMLElement = fixture.nativeElement;
+      const note = compiled.querySelector('[data-testid="external-readonly-note"]')!;
+      const title = compiled.querySelector('h3')!;
+      expect(note.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('shows no read-only note for a STAR result', () => {
+      isExternalResultSignal.set(false);
+      currentMetadataSignal.set({ ...externalMetadata, platform_code: 'STAR' });
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="external-readonly-note"]')).toBeNull();
     });
 
     it('renders none of the 3 elements for a STAR (non-external) result', () => {
@@ -208,6 +251,30 @@ describe('FormHeaderComponent', () => {
 
       const openSpy = jest.spyOn(globalThis, 'open').mockImplementation(() => null);
       component.openPublicLink();
+
+      expect(openSpy).not.toHaveBeenCalled();
+      openSpy.mockRestore();
+    });
+
+    it.each(['AICCRA', 'PRMS'] as const)('openExternalLink() opens the external link for the %s platform', code => {
+      isExternalResultSignal.set(true);
+      currentMetadataSignal.set({ ...externalMetadata, platform_code: PLATFORM_CODES[code] });
+      fixture.detectChanges();
+
+      const openSpy = jest.spyOn(globalThis, 'open').mockImplementation(() => null);
+      component.openExternalLink();
+
+      expect(openSpy).toHaveBeenCalledWith(externalMetadata.external_link, '_blank', 'noopener');
+      openSpy.mockRestore();
+    });
+
+    it('openExternalLink() does nothing for an unsupported platform', () => {
+      isExternalResultSignal.set(true);
+      currentMetadataSignal.set({ ...externalMetadata, platform_code: 'UNKNOWN' });
+      fixture.detectChanges();
+
+      const openSpy = jest.spyOn(globalThis, 'open').mockImplementation(() => null);
+      component.openExternalLink();
 
       expect(openSpy).not.toHaveBeenCalled();
       openSpy.mockRestore();

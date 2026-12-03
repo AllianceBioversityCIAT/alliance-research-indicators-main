@@ -201,7 +201,7 @@ Organized by **page domain** under `src/app/pages/`, cross-cutting code under `s
 | **What's New** | `pages/platform/pages/whats-new/` | Release notes — list (`whats-new-home`) + detail (`details/:id`) |
 | **Auth / Landing** | `pages/login/`, `pages/auth/`, `pages/landing/` | Cognito entry & callback; public surface |
 | **Report viewer** | `pages/star-report-viewer/` | Standalone result report at `/reports/result/:id`; top-level route (outside the platform shell), guarded by `rolesGuard` |
-| **Real-time / OICR / Dynamic Fields** | `pages/room/`, `pages/oicr-download/`, `pages/dynamic-fields/` | WebSocket collaboration; public template download; form-field config utility |
+| **Real-time / OICR / Dynamic Fields** | `pages/room/`, `pages/oicr-download/`, `pages/dynamic-fields/` | WebSocket collaboration; login-required OICR Word download (2026: `GET /api/results/oicr/word-template/:resultCode`, server-side; 2025: legacy client WASM); form-field config utility |
 | **Dev scaffold** ⚠️ | `pages/cache-test/` | Cache-inspection harness routed at `/cache-test` with **no guard and no `isLoggedIn` data** — publicly reachable and shipped in the production bundle. Flagged in `docs/specs/drift-report.md`; decide whether it should ship at all |
 | **Shared / Theme / Testing** | `src/app/shared/`, `theme/`, `testing/` | Components, services, pipes, interfaces; PrimeNG Aura preset (`roartheme.ts`); test harness/mocks |
 
@@ -418,7 +418,7 @@ The server package also ships an SSR frontend under `src/admin/` (React 19 + rea
 | **ROAR Management** | HTTP (axios) | ARI → ROAR | Validates JWT, returns user with roles. |
 | **CLARISA** | HTTP (`ClarisaConnection`) | ARI ↔ CLARISA | Master data; routes via `clarisa.routes.ts`. |
 | **AGRESSO** | MSSQL (`mssql`) + SOAP (`soap`) | ARI → AGRESSO | Contracts, staff, contract countries; cron-driven. |
-| **TIP** | HTTP | ARI ↔ TIP | Pull + reconcile. |
+| **TIP** | HTTP | ARI ↔ TIP | Pull + reconcile. **One TIP result per handle** (`public_link` = the `Handled` evidence): one live row (stable `result_id` and official code, holding the highest saved year) plus one `is_snapshot = 1` version row per year, created or updated in place by the sync — never `SP_versioning`. A run is refused (409) while another TIP run is `IN_PROGRESS` < 6 h. Spec: `docs/specs/changes/tip-prms-phase-2/tip-versioning` (2026-10). |
 | **OpenSearch** | HTTP | ARI → OpenSearch | Results, PRMS, Alliance Staff indexes; mapping via `@OpenSearchProperty`. |
 | **DynamoDB feedback** | AWS SDK v3 | ARI ↔ DynamoDB | Feedback store. |
 | **RabbitMQ broker** | AMQPS | ARI ↔ broker | Queue `ARI_QUEUE` + outbound message apps. |

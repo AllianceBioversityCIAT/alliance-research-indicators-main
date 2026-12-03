@@ -565,9 +565,21 @@ describe('MultiselectComponent', () => {
     const result = component.listWithDisabled();
 
     expect(result).toEqual([
-      { id: 1, name: 'Option 1', disabled: { id: 1 } },
-      { id: 2, name: 'Option 2', disabled: undefined }
+      { id: 1, name: 'Option 1', disabled: true },
+      { id: 2, name: 'Option 2', disabled: false }
     ]);
+  });
+
+  it('H40: disables an option whose id arrives as a string (saved primary lever vs numeric control list)', () => {
+    component.optionsDisabled.set([{ id: '1' }]);
+    mockService.list.mockReturnValue([
+      { id: 1, name: 'Option 1' },
+      { id: 2, name: 'Option 2' }
+    ]);
+    component.ngOnInit();
+    TestBed.flushEffects();
+
+    expect(component.listWithDisabled().map((o: { disabled: boolean }) => o.disabled)).toEqual([true, false]);
   });
 
   it('should handle listWithDisabled when service.list() returns undefined (optional chain map)', () => {
@@ -1160,6 +1172,19 @@ describe('MultiselectComponent', () => {
       component.onMultiselectPanelShow();
 
       expect(applySpy).toHaveBeenCalled();
+      jest.restoreAllMocks();
+    });
+
+    it('onMultiselectPanelShow focuses the OpenSearch search box so one click is enough', () => {
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      (component as any).openSearchFilterInput = { nativeElement: input };
+      jest.spyOn(component as any, 'applyMultiselectPanelMaxWidth').mockImplementation(() => {});
+
+      component.onMultiselectPanelShow();
+
+      expect(document.activeElement).toBe(input);
+      input.remove();
       jest.restoreAllMocks();
     });
 
@@ -1759,4 +1784,264 @@ describe('MultiselectComponent', () => {
     });
   });
 
+  describe('coverage completion: sizing, tracking and filter reset', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('listWithDisabled tolerates a null options signal value', () => {
+      component.optionsSig.set(null as unknown as any[]);
+      expect(component.listWithDisabled()).toEqual([]);
+    });
+
+    it('effectiveScrollHeight omits the inline filter height when the service uses OpenSearch', () => {
+      component.enableVirtualScroll = true;
+      component.scrollHeight = '268px';
+      component.itemHeight = 41;
+      (component as any).service = { isOpenSearch: () => true };
+      component.optionsSig.set([
+        { id: 1, name: 'A' },
+        { id: 2, name: 'B' }
+      ]);
+      // no filter (0) + 2 rows (82) + padding (4) = 86
+      expect(component.effectiveScrollHeight()).toBe('86px');
+    });
+
+    it('effectiveScrollHeight falls back to 268px as the cap when scrollHeight is not parseable or not positive', () => {
+      component.enableVirtualScroll = false;
+      component.itemHeight = 41;
+      (component as any).service = { isOpenSearch: () => false };
+      component.optionsSig.set(Array.from({ length: 20 }, (_, i) => ({ id: i, name: `Item ${i}` })));
+      component.scrollHeight = 'auto';
+      expect(component.effectiveScrollHeight()).toBe('268px');
+      component.scrollHeight = '0px';
+      expect(component.effectiveScrollHeight()).toBe('268px');
+    });
+
+    it('watchOptionList stores an empty list when the source is not an array', () => {
+      (component as any).watchOptionList(() => null);
+      TestBed.flushEffects();
+      expect(component.optionsSig()).toEqual([]);
+      (component as any).watchOptionList(() => [{ id: 1 }]);
+      TestBed.flushEffects();
+      expect(component.optionsSig()).toEqual([{ id: 1 }]);
+    });
+
+    it('singleSelection treats a non-array event as empty', () => {
+      component.singleSelection = true;
+      component.setValue(null as unknown as number[]);
+      expect(component.body().value).toEqual([]);
+    });
+
+    it('singleSelection keeps the last id when the incoming ids were all already selected', () => {
+      component.singleSelection = true;
+      component.body.set({ value: [1, 2] });
+      component.setValue([1, 2]);
+      expect(component.body().value).toEqual([2]);
+    });
+
+    describe('trigger tracking', () => {
+      const setupTrigger = (rects: Array<Partial<DOMRect>>) => {
+        const host = document.createElement('div');
+        const trigger = document.createElement('div');
+        trigger.className = 'p-multiselect';
+        const spy = jest.spyOn(trigger, 'getBoundingClientRect');
+        rects.forEach(r => spy.mockReturnValueOnce({ top: 0, left: 0, width: 100, height: 40, ...r } as DOMRect));
+        spy.mockReturnValue({ top: 0, left: 0, width: 100, height: 40, ...rects[rects.length - 1] } as DOMRect);
+        host.appendChild(trigger);
+        (component as any).hostEl = { nativeElement: host };
+        return trigger;
+      };
+
+      const captureFrames = () => {
+        const frames: FrameRequestCallback[] = [];
+        jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+          frames.push(cb);
+          return frames.length;
+        });
+        return frames;
+      };
+
+      it('does nothing when the trigger element is missing', () => {
+        (component as any).hostEl = { nativeElement: document.createElement('div') };
+        const frames = captureFrames();
+        (component as any).startTriggerTracking();
+        expect(frames).toHaveLength(0);
+      });
+
+      it.each([
+        ['top', { top: 5 }],
+        ['left', { left: 5 }],
+        ['width', { width: 120 }],
+        ['height', { height: 60 }]
+      ])('realigns the overlay when the trigger %s changes and keeps tracking', (_name, change) => {
+        setupTrigger([{}, change]);
+        const alignOverlay = jest.fn();
+        (component as any).primeMultiSelect = { overlayViewChild: { alignOverlay } };
+        const frames = captureFrames();
+
+        (component as any).startTriggerTracking();
+        expect(frames).toHaveLength(1);
+
+        frames[0](0); // trigger moved
+        expect(alignOverlay).toHaveBeenCalledTimes(1);
+        expect(frames).toHaveLength(2);
+
+        frames[1](0); // stable now
+        expect(alignOverlay).toHaveBeenCalledTimes(1);
+        expect(frames).toHaveLength(3);
+      });
+
+      it('does not realign when the trigger rect is unchanged and tolerates a missing overlay', () => {
+        setupTrigger([{}]);
+        (component as any).primeMultiSelect = undefined;
+        const frames = captureFrames();
+        (component as any).startTriggerTracking();
+        expect(() => frames[0](0)).not.toThrow();
+        expect(frames).toHaveLength(2);
+      });
+
+      it('realigns safely when the overlay view child is not available', () => {
+        setupTrigger([{}, { top: 9 }]);
+        (component as any).primeMultiSelect = {};
+        const frames = captureFrames();
+        (component as any).startTriggerTracking();
+        expect(() => frames[0](0)).not.toThrow();
+      });
+
+      it('stopTriggerTracking cancels the pending frame once and is a no-op afterwards', () => {
+        setupTrigger([{}]);
+        captureFrames();
+        const cancel = jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+        (component as any).startTriggerTracking();
+        expect((component as any).trackingFrame).toBe(1);
+
+        (component as any).stopTriggerTracking();
+        expect(cancel).toHaveBeenCalledWith(1);
+        expect((component as any).trackingFrame).toBeNull();
+
+        (component as any).stopTriggerTracking();
+        expect(cancel).toHaveBeenCalledTimes(1);
+      });
+
+      it('onMultiselectPanelShow starts tracking the trigger', () => {
+        setupTrigger([{}]);
+        const frames = captureFrames();
+        jest.spyOn(component as any, 'applyMultiselectPanelMaxWidth').mockImplementation(() => undefined);
+        component.onMultiselectPanelShow();
+        // one frame for the width apply + one for the tracking loop
+        expect(frames).toHaveLength(2);
+        expect((component as any).trackingFrame).not.toBeNull();
+      });
+
+      it('onMultiselectPanelHide stops tracking', () => {
+        setupTrigger([{}]);
+        captureFrames();
+        jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+        (component as any).startTriggerTracking();
+        component.onMultiselectPanelHide();
+        expect((component as any).trackingFrame).toBeNull();
+      });
+    });
+
+    describe('search filter reset', () => {
+      it('onMultiselectPanelHide clears the search filter when clearFilterOnClose is set', () => {
+        const clearSpy = jest.spyOn(component, 'clearSearchFilter').mockImplementation(() => undefined);
+        component.clearFilterOnClose = true;
+        component.onMultiselectPanelHide();
+        expect(clearSpy).toHaveBeenCalled();
+      });
+
+      it('onMultiselectPanelHide leaves the search filter when clearFilterOnClose is off', () => {
+        const clearSpy = jest.spyOn(component, 'clearSearchFilter').mockImplementation(() => undefined);
+        component.clearFilterOnClose = false;
+        component.onMultiselectPanelHide();
+        expect(clearSpy).not.toHaveBeenCalled();
+      });
+
+      it('clearSearchFilter resets PrimeNG filter and, with OpenSearch, requests an empty filter', () => {
+        const resetFilter = jest.fn();
+        (component as any).primeMultiSelect = { resetFilter };
+        (component as any).service = { isOpenSearch: () => true };
+        const onFilterSpy = jest.spyOn(component, 'onFilter').mockImplementation(() => undefined as any);
+
+        component.clearSearchFilter();
+
+        expect(resetFilter).toHaveBeenCalled();
+        expect(onFilterSpy).toHaveBeenCalledWith({ filter: '' });
+      });
+
+      it('clearSearchFilter does not call onFilter without OpenSearch and tolerates a missing PrimeNG ref', () => {
+        (component as any).primeMultiSelect = undefined;
+        (component as any).service = { isOpenSearch: () => false };
+        const onFilterSpy = jest.spyOn(component, 'onFilter').mockImplementation(() => undefined as any);
+
+        component.clearSearchFilter();
+
+        expect(onFilterSpy).not.toHaveBeenCalled();
+      });
+    });
+  });
+  describe('a selected item whose control-list entry is inactive', () => {
+    const active = { id: 1, name: 'Active option' };
+    const inactive = { id: 9, name: 'Retired option', is_catalog_inactive: true };
+
+    const render = (selected: unknown[]) => {
+      const fixture = TestBed.createComponent(MultiselectComponent);
+      const comp = fixture.componentInstance;
+      comp.optionValue = 'id';
+      comp.optionLabel = 'name';
+      comp.signalOptionValue = 'testField';
+      mockService.list.mockReturnValue([active]);
+      mockCacheService.currentResultIsLoading.set(false);
+      mockUtilsService.getNestedProperty.mockReturnValue(selected);
+      comp.ngOnInit();
+      (comp as any).optionsSig = signal([active]);
+      comp.signal = signal({ testField: selected });
+      fixture.detectChanges();
+      return { fixture, comp };
+    };
+
+    it('is offered as an option only while it is selected', () => {
+      const { comp } = render([active, inactive]);
+      expect(comp.availableOptions().map((o: any) => o.id)).toEqual([1, 9]);
+
+      mockUtilsService.getNestedProperty.mockReturnValue([active]);
+      comp.signal.set({ testField: [active] });
+      expect(comp.availableOptions().map((o: any) => o.id)).toEqual([1]);
+    });
+
+    it('still shows the selected rows when the whole catalog is inactive and the list comes back empty', () => {
+      const fixture = TestBed.createComponent(MultiselectComponent);
+      const comp = fixture.componentInstance;
+      comp.optionValue = 'id';
+      comp.optionLabel = 'name';
+      comp.signalOptionValue = 'testField';
+      mockService.list.mockReturnValue([]);
+      mockCacheService.currentResultIsLoading.set(false);
+      mockUtilsService.getNestedProperty.mockReturnValue([inactive]);
+      comp.ngOnInit();
+      (comp as any).optionsSig = signal([]);
+      comp.signal = signal({ testField: [inactive] });
+      fixture.detectChanges();
+
+      const rows = fixture.nativeElement.querySelectorAll('.selected-items .item');
+      expect(rows).toHaveLength(1);
+      expect(rows[0].textContent).toContain('Retired option');
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeNull();
+    });
+
+    it('marks only the inactive selected row with a small warning icon that explains it', () => {
+      const { fixture } = render([active, inactive]);
+      const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.selected-items .item'));
+
+      expect(rows).toHaveLength(2);
+      expect(rows[0].querySelector('[data-testid="multiselect-inactive-icon"]')).toBeNull();
+      expect(rows[1].textContent).toContain('Retired option');
+      const icon = rows[1].querySelector('[data-testid="multiselect-inactive-icon"]') as HTMLElement;
+      expect(icon).not.toBeNull();
+      expect(icon.classList).toContain('pi-exclamation-triangle');
+      expect(icon.getAttribute('aria-label')).toContain('Inactive');
+    });
+  });
 });

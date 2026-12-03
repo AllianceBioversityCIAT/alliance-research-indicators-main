@@ -1526,12 +1526,12 @@ describe('ResultsService', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('should throw ConflictException when result status is not DRAFT', async () => {
+    it('should throw ConflictException when result status is PUBLISHED', async () => {
       // Arrange
       const resultId = 1;
       const foundResult = {
         result_id: resultId,
-        result_status_id: ResultStatusEnum.SUBMITTED, // Not DRAFT
+        result_status_id: ResultStatusEnum.PUBLISHED,
         created_by: 123,
       } as any;
 
@@ -1542,7 +1542,7 @@ describe('ResultsService', () => {
         ConflictException,
       );
       await expect(service.deleteResult(resultId)).rejects.toThrow(
-        'Only results in editing status can be deleted',
+        'Published results cannot be deleted',
       );
 
       expect(mockMainRepo.findOne).toHaveBeenCalledWith({
@@ -1557,6 +1557,27 @@ describe('ResultsService', () => {
       expect(
         mockOpenSearchResultApi.uploadSingleToOpenSearch,
       ).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ResultStatusEnum.DRAFT,
+      ResultStatusEnum.SUBMITTED,
+      ResultStatusEnum.REVISED,
+      ResultStatusEnum.APPROVED,
+      ResultStatusEnum.REJECTED,
+      ResultStatusEnum.SCIENCE_EDITION,
+      ResultStatusEnum.KM_CURATION,
+    ])('deletes a result in any non-published status (%p)', async (status) => {
+      const foundResult = {
+        result_id: 7,
+        result_status_id: status,
+        created_by: 123,
+      } as any;
+      mockMainRepo.findOne.mockResolvedValue(foundResult);
+      mockMainRepo.deleteResult.mockResolvedValue(undefined);
+
+      await expect(service.deleteResult(7)).resolves.toBe(foundResult);
+      expect(mockMainRepo.deleteResult).toHaveBeenCalledWith(7);
     });
 
     it('should successfully delete result when status is DRAFT', async () => {
@@ -1658,36 +1679,6 @@ describe('ResultsService', () => {
         ElasticOperationEnum.DELETE,
       );
     });
-
-    it('should test different non-DRAFT status values', async () => {
-      // Arrange
-      const resultId = 1;
-      const testCases = [
-        ResultStatusEnum.SUBMITTED,
-        ResultStatusEnum.APPROVED,
-        ResultStatusEnum.REJECTED,
-        ResultStatusEnum.REVISED,
-        // Add other status values if they exist
-      ];
-
-      for (const status of testCases) {
-        const foundResult = {
-          result_id: resultId,
-          result_status_id: status,
-          created_by: 123,
-        } as any;
-
-        mockMainRepo.findOne.mockResolvedValue(foundResult);
-
-        // Act & Assert
-        await expect(service.deleteResult(resultId)).rejects.toThrow(
-          ConflictException,
-        );
-
-        // Clear mocks for next iteration
-        jest.clearAllMocks();
-      }
-    });
   });
 
   describe('deleteResultsByParameters', () => {
@@ -1713,6 +1704,35 @@ describe('ResultsService', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockQueryService.deleteFullResultById.mockResolvedValue(undefined);
+    });
+
+    it('H13: removes every deleted result from the OpenSearch index', async () => {
+      mockMainRepo.find.mockResolvedValue(mockResults);
+
+      await service.deleteResultsByParameters({
+        resultIds: [10, 20],
+        testing: false,
+      } as any);
+
+      expect(
+        mockOpenSearchResultApi.uploadSingleToOpenSearch,
+      ).toHaveBeenCalledWith({ result_id: 10 }, ElasticOperationEnum.DELETE);
+      expect(
+        mockOpenSearchResultApi.uploadSingleToOpenSearch,
+      ).toHaveBeenCalledWith({ result_id: 20 }, ElasticOperationEnum.DELETE);
+    });
+
+    it('H13: leaves the index alone in testing mode', async () => {
+      mockMainRepo.find.mockResolvedValue(mockResults);
+
+      await service.deleteResultsByParameters({
+        resultIds: [10],
+        testing: true,
+      } as any);
+
+      expect(
+        mockOpenSearchResultApi.uploadSingleToOpenSearch,
+      ).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when no results match the filters', async () => {

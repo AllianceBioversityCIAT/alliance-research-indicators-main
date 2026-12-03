@@ -24,13 +24,20 @@ import { PLATFORM_CODES } from '../../../../../../shared/constants/platform-code
 import { AllModalsService } from '@shared/services/cache/all-modals.service';
 import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
 import { TooltipModule } from 'primeng/tooltip';
+import { TruncatedTextTooltipDirective } from '@shared/directives/truncated-text-tooltip.directive';
+import { TableColumn } from '../../result-center.interface';
 import { openPublicLink } from '@shared/utils/public-link.util';
+import { buildResultLink, ResultLink } from '@shared/utils/result-link.util';
 import {
   getStarReportViewerUrl,
   isStarInnDevPdfTemporarilyDisabled,
   isStarPdfReportEligible,
   openStarPdfReportInNewTab
 } from '@shared/utils/star-pdf-report.util';
+/** OICR indicator and its Published status (same id the OICR header uses). */
+const OICR_INDICATOR_ID = 5;
+const PUBLISHED_STATUS_ID = 14;
+
 @Component({
   selector: 'app-results-center-table',
   imports: [
@@ -43,6 +50,7 @@ import {
     MenuModule,
     RouterLink,
     TooltipModule,
+    TruncatedTextTooltipDirective,
     CustomTagComponent,
     FiltersActionButtonsComponent,
     SearchExportControlsComponent,
@@ -151,6 +159,13 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
     return columns;
   }
 
+  // Full title for the tooltip of a clamped title cell; other columns get none.
+  getCellTooltip(column: TableColumn, result: Result): string {
+    if (column.field !== 'title' || !column.getValue) return '';
+    const value = column.getValue(result);
+    return Array.isArray(value) ? value.join(', ') : (value ?? '');
+  }
+
   shouldShowPaginator(): boolean {
     return !(this.hideFiltersToolbar && this.resultsCenterService.resultsTableTotalRecords() === 0);
   }
@@ -175,10 +190,15 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
     return `STAR_results_metadata_${yyyymmdd}_${hhmm}_${initials}.xlsx`;
   }
 
+  // H42 — one export at a time across every table instance, so a single click can never
+  // produce two workbooks even if the action reaches more than one handler.
+  private static exportInFlight = false;
+
   async exportTable() {
-    if (this.isExporting()) {
+    if (this.isExporting() || ResultsCenterTableComponent.exportInFlight) {
       return;
     }
+    ResultsCenterTableComponent.exportInFlight = true;
     this.isExporting.set(true);
     try {
       const blob = await this.apiService.GET_ResultCenterXlsx(
@@ -208,6 +228,7 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
         console.error('Error details:', error.message, error.stack);
       }
     } finally {
+      ResultsCenterTableComponent.exportInFlight = false;
       this.isExporting.set(false);
     }
   }
@@ -215,6 +236,18 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
   openStarPdfReport(result: Result): void {
     if (this.isStarPdfReportDisabled(result)) return;
     openStarPdfReportInNewTab(this.getStarReportViewerUrl(result));
+  }
+
+  /**
+   * A published STAR OICR links to its CGSpace publication (the same link as the OICR
+   * header's "CGSpace link" button) instead of a PDF. Null for anything else, or when
+   * the OICR has no link.
+   */
+  publishedOicrCgspaceLink(result: Result): string | null {
+    const isStarOicr = result.platform_code === PLATFORM_CODES.STAR && Number(result.indicator_id) === OICR_INDICATOR_ID;
+    const isPublished = Number(result.result_status?.result_status_id) === PUBLISHED_STATUS_ID;
+    const link = result.cgspace_link?.trim();
+    return isStarOicr && isPublished && link ? link : null;
   }
 
   showStarPdfReport(result: Result): boolean {
@@ -280,15 +313,8 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
 
   openResult(result: Result) {
     this.closeResultInformationModal();
-    const resultCode = `${result.platform_code}-${result.result_official_code}`;
-    if (result.result_status?.result_status_id === 6 && Array.isArray(result.snapshot_years) && result.snapshot_years.length > 0) {
-      const latestYear = Math.max(...result.snapshot_years);
-      this.router.navigate(['/result', resultCode, 'general-information'], {
-        queryParams: this.resultEntryQueryParamsForNavigation({ version: latestYear })
-      });
-    } else {
-      this.router.navigate(['/result', resultCode], { queryParams: this.resultEntryQueryParamsForNavigation() });
-    }
+    const link = this.resultLink(result);
+    this.router.navigate(link.commands, { queryParams: this.resultEntryQueryParamsForNavigation(link.queryParams) });
   }
 
   openResultByYear(result: number, year: string | number, platformCode: string) {
@@ -300,24 +326,21 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
   }
 
   getResultHref(result: Result): string {
-    const resultCode = `${result.platform_code}-${result.result_official_code}`;
-    if (result.result_status?.result_status_id === 6 && Array.isArray(result.snapshot_years) && result.snapshot_years.length > 0) {
-      const latestYear = Math.max(...result.snapshot_years);
-      return this.router
-        .createUrlTree(['/result', resultCode, 'general-information'], {
-          queryParams: this.resultEntryQueryParamsForNavigation({ version: latestYear })
-        })
-        .toString();
-    }
-    return this.router.createUrlTree(['/result', resultCode], { queryParams: this.resultEntryQueryParamsForNavigation() }).toString();
+    const link = this.resultLink(result);
+    return this.router.createUrlTree(link.commands, { queryParams: this.resultEntryQueryParamsForNavigation(link.queryParams) }).toString();
   }
 
   getResultRouteArray(result: Result): string | string[] {
-    const resultCode = `${result.platform_code}-${result.result_official_code}`;
-    if (result.result_status?.result_status_id === 6 && Array.isArray(result.snapshot_years) && result.snapshot_years.length > 0) {
-      return ['/result', resultCode, 'general-information'];
-    }
-    return ['/result', resultCode];
+    return this.resultLink(result).commands;
+  }
+
+  private resultLink(result: Result): ResultLink {
+    return buildResultLink({
+      platform_code: result.platform_code,
+      result_official_code: result.result_official_code,
+      result_status_id: result.result_status?.result_status_id,
+      snapshot_years: result.snapshot_years
+    });
   }
 
   @HostListener('click', ['$event'])
@@ -327,11 +350,7 @@ export class ResultsCenterTableComponent implements AfterViewInit, OnDestroy {
   }
 
   getResultQueryParams(result: Result): Record<string, string | number> {
-    if (result.result_status?.result_status_id === 6 && Array.isArray(result.snapshot_years) && result.snapshot_years.length > 0) {
-      const latestYear = Math.max(...result.snapshot_years);
-      return this.resultEntryQueryParamsForNavigation({ version: latestYear });
-    }
-    return this.resultEntryQueryParamsForNavigation();
+    return this.resultEntryQueryParamsForNavigation(this.resultLink(result).queryParams);
   }
 
   onResultLinkClick(result: Result): void {
