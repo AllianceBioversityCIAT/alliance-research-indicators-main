@@ -42,7 +42,7 @@ Parallel-safe: T-03 (server) with T-04 (client), editing only. T-05 waits for bo
 ### Phase A — Server
 
 ### T-01 — Config key, seed migration, KPI resolver, phase util
-- **Status:** pending · **Size:** M · **Depends:** none
+- **Status:** [x] done (2026-12-03, PASS — see execution.md) · **Size:** M · **Depends:** none
 - **Requirements:** R-KRY-001, all three scenarios. *Seeded value*, including "AND IT MUST NOT overwrite a value an admin already changed". *Change takes effect on the next request*, at the resolver level (no cache). *Unset RY*: missing, inactive, `abc`, `26`, `2026.5`, plus a warning naming the key and the raw value. Also R-KRY-002, the pure phase rule: *Phases relative to RY*, *RY outside the portfolio range* (2031 → all past, 2025 → all planning), and *Unset RY* (null phase, "MUST NOT guess"). NFR-KRY-002.
 - **Design:** §2 (config, enum, resolver, util rows), §3, §4, §6.3, D-KRY-1, D-KRY-6, D-KRY-8; P-4, P-5, P-6
 - **Scope:**
