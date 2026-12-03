@@ -20,6 +20,8 @@ import {
   KpiYearList,
 } from './kpi-read.types';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
+import { yearPhase } from './kpi-year-phase.util';
 import {
   KpiCompletenessItem,
   KpiCompletenessState,
@@ -184,6 +186,7 @@ export class KpiReadService {
     private readonly controlLists: ControlListMetadataService,
     private readonly orgStructure: OrgStructureReadService,
     private readonly reportCounts: KpiReportCountRegistry,
+    private readonly reportingYear: KpiReportingYearResolver,
   ) {}
 
   /** K0: the year selector with a KPI count per portfolio year (JD-3). */
@@ -192,6 +195,9 @@ export class KpiReadService {
     asOf: Date = new Date(),
   ): Promise<KpiContext> {
     const portfolio = await this.requirePortfolio(portfolioId);
+    // @akili-spec changes/kpi-reporting-year
+    // Resolved once per request, never cached (D-KRY-1); a failure is a 500.
+    const reportingYear = await this.reportingYear.resolve();
     const counts = (await this.dataSource.query(
       `SELECT year, COUNT(*) AS n FROM institutional_kpi_years
         WHERE portfolio_id = ? GROUP BY year`,
@@ -200,7 +206,11 @@ export class KpiReadService {
     const byYear = new Map(counts.map((r) => [num(r.year), num(r.n)]));
     const years: KpiContext['years'] = [];
     for (let year = portfolio.start_year; year <= portfolio.end_year; year++) {
-      years.push({ year, count: byYear.get(year) ?? 0 });
+      years.push({
+        year,
+        count: byYear.get(year) ?? 0,
+        phase: yearPhase(year, reportingYear),
+      });
     }
     const currentYear = asOf.getUTCFullYear();
     return {
@@ -208,10 +218,16 @@ export class KpiReadService {
       startYear: portfolio.start_year,
       endYear: portfolio.end_year,
       years,
+      reportingYear,
       defaultYear:
-        currentYear >= portfolio.start_year && currentYear <= portfolio.end_year
-          ? currentYear
-          : portfolio.start_year,
+        reportingYear !== null &&
+        reportingYear >= portfolio.start_year &&
+        reportingYear <= portfolio.end_year
+          ? reportingYear
+          : currentYear >= portfolio.start_year &&
+              currentYear <= portfolio.end_year
+            ? currentYear
+            : portfolio.start_year,
     };
   }
 

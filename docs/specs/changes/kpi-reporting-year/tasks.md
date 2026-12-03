@@ -79,7 +79,7 @@ Parallel-safe: T-03 (server) with T-04 (client), editing only. T-05 waits for bo
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-02 — Context read: `reportingYear`, per-year `phase`, default year
-- **Status:** pending · **Size:** M · **Depends:** T-01
+- **Status:** [x] done (2026-12-03, PASS — see execution.md) · **Size:** M · **Depends:** T-01
 - **Requirements:**
   - R-KRY-002: *Phases relative to RY*, *RY outside the portfolio range*, *Unset RY* ("RY is null and no year carries a phase").
   - R-KRY-003: *Opens on RY* (server `defaultYear`); *RY out of range or unset* → today's rule.

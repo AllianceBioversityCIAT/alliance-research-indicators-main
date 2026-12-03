@@ -154,6 +154,7 @@ ODS Admin and System Admin (role from child 3); server-side check on every write
     - the *Import from Excel* button;
     - the *Indicators ready for review* card;
     - the *Open · reporting* badge and the open-year banner, because there are no statuses.
+      *(Amended 2026-12-03, `changes/kpi-reporting-year`: the banner returns as a reporting-year banner, driven by the `KPI.REPORTING_YEAR` config key rather than by statuses.)*
   - **Changed:** *Prepare 2027 KPIs* becomes *Carry forward to 2027*.
   - **Kept:** the *Reporting deadline* field of the year (Q-14).
   - **Added:** child 3's portfolio selector next to the year selector (Q-13).

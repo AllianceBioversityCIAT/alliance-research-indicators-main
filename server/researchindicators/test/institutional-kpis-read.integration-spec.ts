@@ -49,6 +49,20 @@ describe('KPI read service on the scratch schema (T-09)', () => {
   let reader: KpiReadService;
   let registry: KpiReportCountRegistry;
   let staff: string[] = [];
+  // changes/kpi-reporting-year: the scratch KPI.REPORTING_YEAR row as found,
+  // restored in afterAll (value AND is_active; re-inserted if it was absent).
+  const RY_KEY = 'KPI.REPORTING_YEAR';
+  let ryOriginal: { simple_value: string | null; is_active: number } | null =
+    null;
+  const setReportingYear = async (
+    value: string | null,
+    active = true,
+  ): Promise<void> => {
+    await dataSource.query(
+      'UPDATE app_config SET simple_value = ?, is_active = ? WHERE `key` = ?',
+      [value, active ? 1 : 0, RY_KEY],
+    );
+  };
   let seam: Record<number, { reports: number; sharedContributions: number }> =
     {};
 
@@ -56,6 +70,11 @@ describe('KPI read service on the scratch schema (T-09)', () => {
     dataSource = await createStfDataSource('institutional-kpis-read');
     fixtures = new StrategyFrameworkFixtures(dataSource);
     orgFixtures = new OrgFixtures(dataSource, '__T09_');
+    const [ryRow] = (await dataSource.query(
+      'SELECT simple_value, is_active FROM app_config WHERE `key` = ?',
+      [RY_KEY],
+    )) as Array<{ simple_value: string | null; is_active: number }>;
+    ryOriginal = ryRow ?? null;
     moduleRef = await bootKpiModule(dataSource);
     writer = moduleRef.get(KpiWriteService, { strict: false });
     reader = moduleRef.get(KpiReadService, { strict: false });
@@ -82,6 +101,12 @@ describe('KPI read service on the scratch schema (T-09)', () => {
 
   afterAll(async () => {
     try {
+      if (ryOriginal) {
+        await setReportingYear(
+          ryOriginal.simple_value,
+          ryOriginal.is_active === 1,
+        );
+      }
       await deleteKpiRows(dataSource, fixtures?.portfolioIds ?? []);
       await orgFixtures?.cleanup();
       await fixtures?.cleanup();
@@ -147,6 +172,7 @@ describe('KPI read service on the scratch schema (T-09)', () => {
     await create(w);
     await create(w, { statement: 'Second' });
     await create(w, { year: 2027, statement: 'In 2027' });
+    await setReportingYear('2026');
 
     const context = await reader.getContext(
       w.portfolioId,
@@ -158,13 +184,14 @@ describe('KPI read service on the scratch schema (T-09)', () => {
       startYear: 2026,
       endYear: 2030,
       years: [
-        { year: 2026, count: 2 },
-        { year: 2027, count: 1 },
-        { year: 2028, count: 0 },
-        { year: 2029, count: 0 },
-        { year: 2030, count: 0 },
+        { year: 2026, count: 2, phase: 'reporting' },
+        { year: 2027, count: 1, phase: 'planning' },
+        { year: 2028, count: 0, phase: 'planning' },
+        { year: 2029, count: 0, phase: 'planning' },
+        { year: 2030, count: 0, phase: 'planning' },
       ],
-      defaultYear: 2027,
+      defaultYear: 2026,
+      reportingYear: 2026,
     });
     expect(
       (await reader.getContext(w.portfolioId, new Date('2040-01-01T00:00:00Z')))
@@ -173,6 +200,72 @@ describe('KPI read service on the scratch schema (T-09)', () => {
     await expect(reader.getContext(999999999)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('K0: the reporting year is read from app_config on every request, no cache (R-KRY-001, R-KRY-002, R-KRY-003)', async () => {
+    const w = await createKpiWorld(dataSource, fixtures, 'K0RY');
+    const asOf = new Date('2026-06-01T00:00:00Z');
+    const phases = (c: { years: Array<{ phase: string | null }> }) =>
+      c.years.map((y) => y.phase);
+
+    await setReportingYear('2027');
+    const first = await reader.getContext(w.portfolioId, asOf);
+    expect(first.reportingYear).toBe(2027);
+    expect(first.defaultYear).toBe(2027);
+    expect(phases(first)).toEqual([
+      'past',
+      'reporting',
+      'planning',
+      'planning',
+      'planning',
+    ]);
+
+    await setReportingYear('2028');
+    const second = await reader.getContext(w.portfolioId, asOf);
+    expect(second.reportingYear).toBe(2028);
+    expect(second.defaultYear).toBe(2028);
+    expect(second.years[1].phase).toBe('past');
+    expect(phases(second)).toEqual([
+      'past',
+      'past',
+      'reporting',
+      'planning',
+      'planning',
+    ]);
+
+    // Out of range: every year past, default back to today's rule.
+    await setReportingYear('2031');
+    const outside = await reader.getContext(w.portfolioId, asOf);
+    expect(phases(outside)).toEqual(Array(5).fill('past'));
+    expect(outside.defaultYear).toBe(2026);
+
+    // Deactivated row: unset, today's default, null phases.
+    await setReportingYear('2027', false);
+    const inactive = await reader.getContext(w.portfolioId, asOf);
+    expect(inactive.reportingYear).toBeNull();
+    expect(phases(inactive)).toEqual(Array(5).fill(null));
+    expect(inactive.defaultYear).toBe(2026);
+
+    // Row deleted: same; re-inserted identically afterwards.
+    const [saved] = (await dataSource.query(
+      'SELECT * FROM app_config WHERE `key` = ?',
+      [RY_KEY],
+    )) as Array<Record<string, unknown>>;
+    await dataSource.query('DELETE FROM app_config WHERE `key` = ?', [RY_KEY]);
+    try {
+      const gone = await reader.getContext(w.portfolioId, asOf);
+      expect(gone.reportingYear).toBeNull();
+      expect(phases(gone)).toEqual(Array(5).fill(null));
+      expect(gone.defaultYear).toBe(2026);
+    } finally {
+      const cols = Object.keys(saved);
+      await dataSource.query(
+        `INSERT INTO app_config (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES (${cols
+          .map(() => '?')
+          .join(', ')})`,
+        cols.map((c) => saved[c]),
+      );
+    }
   });
 
   // --------------------------------------------------------------------- K1

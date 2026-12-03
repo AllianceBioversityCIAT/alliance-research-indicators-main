@@ -37,6 +37,10 @@ interface Fx {
   inStructure?: number[];
   counts?: Array<{ year: number; n: number }>;
   nextNumber?: number;
+  /** Value the reporting-year resolver yields; default null (unset). */
+  reportingYear?: number | null;
+  /** Makes the resolver reject (D-KRY-8). */
+  resolverError?: Error;
 }
 
 const ELEMENTS = [
@@ -230,6 +234,12 @@ const build = (fx: Fx = {}) => {
       })),
     ),
   };
+  const resolver = {
+    resolve: jest.fn(async () => {
+      if (fx.resolverError) throw fx.resolverError;
+      return fx.reportingYear ?? null;
+    }),
+  };
   const registry = new KpiReportCountRegistry();
   const service = new KpiReadService(
     dataSource as never,
@@ -237,8 +247,9 @@ const build = (fx: Fx = {}) => {
     controlLists as never,
     orgStructure as never,
     registry,
+    resolver as never,
   );
-  return { service, dataSource, queries, orgStructure, registry };
+  return { service, dataSource, queries, orgStructure, registry, resolver };
 };
 
 describe('KpiReadService K1 (list, cards, completeness)', () => {
@@ -581,11 +592,81 @@ describe('KpiReadService K0, K3, K8, K10', () => {
       startYear: 2026,
       endYear: 2028,
       years: [
-        { year: 2026, count: 4 },
-        { year: 2027, count: 0 },
-        { year: 2028, count: 1 },
+        { year: 2026, count: 4, phase: null },
+        { year: 2027, count: 0, phase: null },
+        { year: 2028, count: 1, phase: null },
       ],
       defaultYear: 2027,
+      reportingYear: null,
+    });
+  });
+
+  describe('reporting year (R-KRY-002, R-KRY-003)', () => {
+    const portfolio = { id: 2, start_year: 2026, end_year: 2030 };
+    // Calendar year pinned to 2026 so the RY 2027 row differs from today's rule.
+    const asOf = new Date('2026-06-01T00:00:00Z');
+
+    it('RY 2027: phases are relative to it and it is the default year', async () => {
+      const { service } = build({ portfolio, reportingYear: 2027 });
+
+      const context = await service.getContext(2, asOf);
+
+      expect(context.reportingYear).toBe(2027);
+      expect(context.years.map((y) => y.phase)).toEqual([
+        'past',
+        'reporting',
+        'planning',
+        'planning',
+        'planning',
+      ]);
+      expect(context.defaultYear).toBe(2027);
+      expect(context.currentYear).toBe(2026);
+    });
+
+    it("RY after the range: every year is past, default follows today's rule", async () => {
+      const { service } = build({ portfolio, reportingYear: 2031 });
+
+      const context = await service.getContext(2, asOf);
+
+      expect(context.reportingYear).toBe(2031);
+      expect(context.years.map((y) => y.phase)).toEqual(Array(5).fill('past'));
+      expect(context.defaultYear).toBe(2026);
+    });
+
+    it("RY before the range: every year is planning, default follows today's rule", async () => {
+      const { service } = build({ portfolio, reportingYear: 2025 });
+
+      const context = await service.getContext(
+        2,
+        new Date('2028-02-01T00:00:00Z'),
+      );
+
+      expect(context.years.map((y) => y.phase)).toEqual(
+        Array(5).fill('planning'),
+      );
+      expect(context.defaultYear).toBe(2028);
+    });
+
+    it('unset RY: null phases and reportingYear, never guessed from the calendar', async () => {
+      const { service } = build({ portfolio, reportingYear: null });
+
+      const context = await service.getContext(
+        2,
+        new Date('2028-02-01T00:00:00Z'),
+      );
+
+      expect(context.reportingYear).toBeNull();
+      expect(context.years.map((y) => y.phase)).toEqual(Array(5).fill(null));
+      expect(context.defaultYear).toBe(2028);
+    });
+
+    it('a resolver failure rejects the read (D-KRY-8)', async () => {
+      const { service } = build({
+        portfolio,
+        resolverError: new Error('db down'),
+      });
+
+      await expect(service.getContext(2, asOf)).rejects.toThrow('db down');
     });
   });
 
