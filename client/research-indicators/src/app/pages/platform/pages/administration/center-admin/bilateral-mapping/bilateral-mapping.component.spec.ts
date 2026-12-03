@@ -1,11 +1,29 @@
 // @sdd-spec docs/specs/bilateral-module/center-admin-project-mapping (T-BIL-CAM-03, T-BIL-CAM-05, T-BIL-CAM-06)
+// @sdd-spec docs/specs/bilateral/mapping-status-in-edit-modal (T-03 / R-MSE-001..004)
+jest.mock('../../../my-pi-delegates/utils/pi-delegates-export.util', () => ({
+  downloadBlob: jest.fn()
+}));
+
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { By } from '@angular/platform-browser';
+import { HttpHeaders, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router } from '@angular/router';
+import { Tooltip } from 'primeng/tooltip';
 import BilateralMappingComponent from './bilateral-mapping.component';
 import { BilateralMappingService } from '@services/bilateral-mapping.service';
 import { ActionsService } from '@services/actions.service';
 import { ClarityService } from '@services/clarity.service';
+import { ApiService } from '@services/api.service';
+import { ToPromiseService } from '@services/to-promise.service';
+import { CacheService } from '@services/cache/cache.service';
+import { ControlListCacheService } from '@services/control-list-cache.service';
+import { SignalEndpointService } from '@services/signal-endpoint.service';
+import { ImpersonationService } from '@services/impersonation.service';
+import { httpErrorInterceptor } from '@interceptors/http-error.interceptor';
+import { downloadBlob } from '../../../my-pi-delegates/utils/pi-delegates-export.util';
 import {
   BilateralMappingListPage,
   BilateralProjectMapping,
@@ -13,12 +31,15 @@ import {
 } from '@interfaces/bilateral/bilateral-project-mapping.interface';
 import { GlobalAlert } from '@shared/interfaces/global-alert.interface';
 import { mockBilateralMapping, mockBilateralMappingListPage } from 'src/app/testing/bilateral-project-mapping.fixture';
+import { DateFormatConfigService } from '@shared/services/date-format-config.service';
+import { DateFormatJsonValue } from '@shared/interfaces/date-format-config.interface';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 function makeRow(overrides: Partial<BilateralProjectMapping> = {}): BilateralProjectMapping {
   return {
     id: 1,
+    reporting_year: 2026,
     agresso_agreement_id: 'A511',
     clarisa_project_id: 22,
     clarisa_project_short_name: 'ACIAR',
@@ -67,6 +88,11 @@ function delayMs(ms = 0): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function exportButton(root: HTMLElement): HTMLButtonElement {
+  const host = root.querySelector('[data-testid="header-export-btn"]');
+  return (host?.querySelector('button') ?? host) as HTMLButtonElement;
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('BilateralMappingComponent', () => {
@@ -77,14 +103,17 @@ describe('BilateralMappingComponent', () => {
     create: jest.Mock;
     update: jest.Mock;
     deactivate: jest.Mock;
+    activate: jest.Mock;
     loadAgressoOptions: jest.Mock;
     loadClarisaProjectOptions: jest.Mock;
     getCoverage: jest.Mock;
     previewAutoMap: jest.Mock;
     applyAutoMap: jest.Mock;
+    exportXlsx: jest.Mock;
   };
   let mockActions: { showToast: jest.Mock; showGlobalAlert: jest.Mock };
   let mockClarity: { trackEvent: jest.Mock };
+  let dateFormatConfig: { config: ReturnType<typeof signal<DateFormatJsonValue | null>> };
 
   beforeEach(async () => {
     jest.setTimeout(15000);
@@ -93,21 +122,29 @@ describe('BilateralMappingComponent', () => {
       create: jest.fn(),
       update: jest.fn(),
       deactivate: jest.fn(),
+      activate: jest.fn(),
       loadAgressoOptions: jest.fn().mockResolvedValue(AGRESSO_OPTIONS),
       loadClarisaProjectOptions: jest.fn().mockResolvedValue(CLARISA_OPTIONS),
       getCoverage: jest.fn().mockResolvedValue({ mapped: 4, pending: 194, reachable: 198 }),
       previewAutoMap: jest.fn().mockResolvedValue(null),
-      applyAutoMap: jest.fn().mockResolvedValue({ ok: true, data: null })
+      applyAutoMap: jest.fn().mockResolvedValue({ ok: true, data: null }),
+      exportXlsx: jest.fn().mockResolvedValue({
+        ok: true,
+        data: { blob: new Blob(['xlsx']), headers: new HttpHeaders() }
+      })
     };
     mockActions = { showToast: jest.fn(), showGlobalAlert: jest.fn() };
     mockClarity = { trackEvent: jest.fn() };
+    dateFormatConfig = { config: signal<DateFormatJsonValue | null>(null) };
 
     await TestBed.configureTestingModule({
       imports: [BilateralMappingComponent],
       providers: [
+        provideNoopAnimations(),
         { provide: BilateralMappingService, useValue: mockService },
         { provide: ActionsService, useValue: mockActions },
-        { provide: ClarityService, useValue: mockClarity }
+        { provide: ClarityService, useValue: mockClarity },
+        { provide: DateFormatConfigService, useValue: dateFormatConfig }
       ],
       schemas: [NO_ERRORS_SCHEMA]
     }).compileComponents();
@@ -538,6 +575,13 @@ describe('BilateralMappingComponent', () => {
       component.onSort({ data, field: 'updated_at', order: -1 });
       expect(data.map(r => r.id)).toEqual([3, 1, 2]);
     });
+
+    it('sorts the Year column by reporting_year', () => {
+      const data = [makeRow({ id: 1, reporting_year: 2028 }), makeRow({ id: 2, reporting_year: 2026 }), makeRow({ id: 3, reporting_year: 2027 })];
+
+      component.onSort({ data, field: 'reporting_year', order: 1 });
+      expect(data.map(r => r.reporting_year)).toEqual([2026, 2027, 2028]);
+    });
   });
 
   // ── NFR-BTE-001: Accessibility and keyboard focus for tooltips ────────────
@@ -767,6 +811,26 @@ describe('BilateralMappingComponent', () => {
         clarisa_project_id: 22
       });
       expect(mockService.create.mock.calls[0][0]).not.toHaveProperty('notes');
+    });
+
+    it('R-APM-006 — toast says Mapping updated when the create outcome is updated', async () => {
+      const existing = makeRow({ id: 6, agresso_agreement_id: 'A511', clarisa_project_id: 22 });
+      mockService.create.mockResolvedValue({ ok: true, data: { ...existing, outcome: 'updated' } });
+      mockService.list.mockResolvedValue(makePage([existing]));
+
+      component.openCreateDialog();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      component.selectedAgreement.set('A511');
+      component.selectedProjectId.set(22);
+      await component.onSave();
+
+      expect(mockActions.showToast).toHaveBeenCalledWith({
+        severity: 'success',
+        summary: 'Bilateral Mapping',
+        detail: 'Mapping updated'
+      });
     });
   });
 
@@ -1028,13 +1092,11 @@ describe('BilateralMappingComponent', () => {
 
   describe('agressoOptionLabel', () => {
     it('returns "id — description" when description is present', () => {
-      expect(component.agressoOptionLabel({ agreement_id: 'A511', description: 'ACIAR Bilateral' }))
-        .toBe('A511 — ACIAR Bilateral');
+      expect(component.agressoOptionLabel({ agreement_id: 'A511', description: 'ACIAR Bilateral' })).toBe('A511 — ACIAR Bilateral');
     });
 
     it('returns just the id when description is empty', () => {
-      expect(component.agressoOptionLabel({ agreement_id: 'A511', description: '' }))
-        .toBe('A511');
+      expect(component.agressoOptionLabel({ agreement_id: 'A511', description: '' })).toBe('A511');
     });
   });
 
@@ -1150,178 +1212,722 @@ describe('BilateralMappingComponent', () => {
     });
   });
 
-  // ── T-BIL-CAM-06: Deactivate with confirmation (AC-07.1 / AC-07.2 / AC-07.3) ──
+  // ── R-MSE-001..004: status lives in the Edit modal ─────────────────────────
 
-  describe('requestDeactivate — confirmation gate (AC-07.2)', () => {
-    const activeRow = makeRow({ id: 1, agresso_agreement_id: 'A511', is_active: true });
+  describe('Mapping status in the Edit modal (R-MSE-001..004)', () => {
+    function byTestId(id: string): HTMLElement | null {
+      return (
+        (fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null) ??
+        (document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null)
+      );
+    }
 
-    beforeEach(async () => {
-      mockService.list.mockResolvedValue(makePage([activeRow]));
+    async function renderClosed(rows: BilateralProjectMapping[]): Promise<void> {
+      mockService.list.mockResolvedValue(makePage(rows));
       fixture.detectChanges();
       await fixture.whenStable();
       await delayMs(0);
       fixture.detectChanges();
+    }
+
+    async function openEdit(row: BilateralProjectMapping): Promise<void> {
+      component.openEditDialog(row);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await delayMs(0);
+      fixture.detectChanges();
+    }
+
+    function clickStatusToggle(): void {
+      const host = byTestId('status-toggle');
+      expect(host).not.toBeNull();
+      const clickable = host!.querySelector('[data-pc-section="root"]') as HTMLElement | null;
+      expect(clickable).not.toBeNull();
+      clickable!.click();
+      fixture.detectChanges();
+    }
+
+    /** p-select applies the selected label in an effect, after the binding CD. */
+    async function flushPickerLabel(): Promise<void> {
+      await fixture.whenStable();
+      await delayMs(0);
+      fixture.detectChanges();
+    }
+
+    function setJustification(value: string): void {
+      const area = byTestId('justification-input') as HTMLTextAreaElement | null;
+      expect(area).not.toBeNull();
+      area!.value = value;
+      area!.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    }
+
+    function statusInput(): HTMLInputElement | null {
+      return byTestId('status-toggle')?.querySelector('input') ?? null;
+    }
+
+    afterEach(() => {
+      document.body.querySelectorAll('.p-dialog, .p-dialog-mask, .p-component-overlay').forEach(node => node.remove());
     });
 
-    it('calls ActionsService.showGlobalAlert with correct shape and does NOT call service.deactivate (AC-07.2)', () => {
-      component.requestDeactivate(activeRow);
+    it('renders edit on active and inactive rows and no deactivate or activate action (R-MSE-001)', async () => {
+      const activeRow = makeRow({ id: 1, is_active: true, mapping_status: 'Mapped' });
+      const inactiveRow = makeRow({ id: 2, is_active: false, mapping_status: 'Inactive', agresso_agreement_id: 'A1697' });
+      await renderClosed([activeRow, inactiveRow]);
 
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.querySelectorAll('[data-testid="deactivate-btn"]').length).toBe(0);
+      expect(root.querySelectorAll('[data-testid="activate-btn"]').length).toBe(0);
+      expect(root.querySelectorAll('[data-testid="edit-btn"]').length).toBe(2);
+      expect(root.querySelectorAll('[data-testid="pending-map-btn"]').length).toBe(0);
+    });
+
+    it('renders only + Map on a Pending row and on an UNMAPPED row (R-MSE-001)', async () => {
+      const pending = makeRow({ id: 3, mapping_status: 'Pending', is_active: false, source: 'MANUAL' });
+      const unmapped = makeRow({ id: 4, source: 'UNMAPPED', is_active: true, mapping_status: 'Mapped' });
+      await renderClosed([pending, unmapped]);
+
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.querySelectorAll('[data-testid="pending-map-btn"]').length).toBe(2);
+      expect(root.querySelectorAll('[data-testid="edit-btn"]').length).toBe(0);
+      expect(root.querySelectorAll('[data-testid="deactivate-btn"]').length).toBe(0);
+      expect(root.querySelectorAll('[data-testid="activate-btn"]').length).toBe(0);
+    });
+
+    it('shows a Status control that reads Active in edit and omits it from create and + Map (R-MSE-002)', async () => {
+      const activeRow = makeRow({ id: 11, is_active: true, agresso_agreement_id: 'A511' });
+      await renderClosed([activeRow]);
+      await openEdit(activeRow);
+
+      const input = statusInput();
+      expect(input).not.toBeNull();
+      expect(input!.getAttribute('aria-label')).toBe('Mapping status: Active');
+      expect(input!.getAttribute('aria-checked')).toBe('true');
+      const statusLabel = document.querySelector('label[for="bilMapStatusToggle"]');
+      expect(statusLabel?.textContent).toContain('Status');
+      expect(byTestId('status-toggle')?.parentElement?.textContent).toContain('Active');
+
+      component.closeDialog();
+      fixture.detectChanges();
+      component.openCreateDialog();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(byTestId('status-toggle')).toBeNull();
+
+      component.closeDialog();
+      fixture.detectChanges();
+      component.openMapDialogForPending(makeRow({ id: 3, mapping_status: 'Pending', source: 'MANUAL' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(byTestId('status-toggle')).toBeNull();
+      expect(mockService.activate).not.toHaveBeenCalled();
+      expect(mockService.deactivate).not.toHaveBeenCalled();
+    });
+
+    it('shows the stored justification under Status as soon as Edit opens (R-MSE-008)', async () => {
+      const row = makeRow({
+        id: 60,
+        is_active: true,
+        status_justification: 'Contract closed',
+        agresso_agreement_id: 'A511'
+      });
+      await renderClosed([row]);
+      await openEdit(row);
+
+      const line = byTestId('last-justification');
+      expect(line).not.toBeNull();
+      expect(line!.textContent).toContain('Last justification');
+      expect(line!.textContent).toContain('Contract closed');
+      expect(byTestId('justification-input')).toBeNull();
+    });
+
+    it('hides Last justification when the row has none (R-MSE-008)', async () => {
+      const row = makeRow({ id: 61, status_justification: null, agresso_agreement_id: 'A1697' });
+      await renderClosed([row]);
+      await openEdit(row);
+
+      expect(byTestId('last-justification')).toBeNull();
+    });
+
+    it('hides Last justification in the create dialog (R-MSE-008)', async () => {
+      await renderClosed([]);
+      component.openCreateDialog();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(byTestId('last-justification')).toBeNull();
+    });
+
+    it('enables Save when an inactive mapping is switched to Active and nothing else changes (R-MSE-002)', async () => {
+      const inactiveRow = makeRow({
+        id: 4,
+        is_active: false,
+        mapping_status: 'Inactive',
+        agresso_agreement_id: 'A1697',
+        notes: 'kept'
+      });
+      await renderClosed([inactiveRow]);
+      await openEdit(inactiveRow);
+
+      expect(statusInput()?.getAttribute('aria-label')).toBe('Mapping status: Inactive');
+      expect(component.canSave()).toBe(false);
+      clickStatusToggle();
+
+      expect(component.canSave()).toBe(true);
+      const saveBtn = byTestId('dialog-save-btn') as HTMLButtonElement | null;
+      expect(saveBtn).not.toBeNull();
+      expect(saveBtn!.disabled).toBe(false);
+      expect(mockService.activate).not.toHaveBeenCalled();
+      expect(mockService.update).not.toHaveBeenCalled();
+    });
+
+    it('restores the picked project after a status round trip and the deactivate plan carries no project (R-MSE-002)', async () => {
+      const row = makeRow({
+        id: 7,
+        is_active: true,
+        clarisa_project_id: 22,
+        agresso_agreement_id: 'A511',
+        notes: 'old note'
+      });
+      await renderClosed([row]);
+      await openEdit(row);
+
+      component.selectedProjectId.set(99);
+      fixture.detectChanges();
+      await flushPickerLabel();
+      expect(component.selectedProjectId()).toBe(99);
+      expect(byTestId('clarisa-picker')?.textContent).toContain('USAID');
+
+      clickStatusToggle();
+      await flushPickerLabel();
+      expect(component.selectedProjectId()).toBe(22);
+      expect(byTestId('clarisa-picker')?.classList.contains('p-disabled')).toBe(true);
+      expect(byTestId('clarisa-picker')?.textContent).toContain('ACIAR');
+
+      clickStatusToggle();
+      await flushPickerLabel();
+      expect(component.selectedProjectId()).toBe(99);
+      expect(byTestId('clarisa-picker')?.classList.contains('p-disabled')).toBe(false);
+      expect(byTestId('clarisa-picker')?.textContent).toContain('USAID');
+
+      clickStatusToggle();
+      setJustification('Contract closed');
+      mockService.deactivate.mockResolvedValue({ ok: true, data: { ...row, is_active: false } });
+      await component.onSave();
+      const alert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      alert.confirmCallback?.event?.();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      expect(mockService.deactivate).toHaveBeenCalledTimes(1);
+      expect(mockService.deactivate).toHaveBeenCalledWith(7, 'Contract closed');
+      expect(mockService.update).not.toHaveBeenCalled();
+      expect(mockService.activate).not.toHaveBeenCalled();
+    });
+
+    it('keeps Notes and shows an empty Justification below Status (R-MSE-003, R-MSE-006)', async () => {
+      const row = makeRow({ id: 8, is_active: true, notes: 'old note', agresso_agreement_id: 'A511' });
+      await renderClosed([row]);
+      await openEdit(row);
+
+      expect(byTestId('notes-input')).not.toBeNull();
+      clickStatusToggle();
+
+      const area = byTestId('justification-input') as HTMLTextAreaElement | null;
+      const notes = byTestId('notes-input');
+      const picker = byTestId('clarisa-picker');
+      expect(area).not.toBeNull();
+      expect(notes).not.toBeNull();
+      expect((notes as HTMLTextAreaElement).value).toBe('old note');
+      expect(area!.compareDocumentPosition(picker!) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(area!.value).toBe('');
+      expect(area!.getAttribute('placeholder')).toBe('Why is this mapping being inactivated?');
+      expect(component.canSave()).toBe(false);
+
+      setJustification('   ');
+      expect(component.canSave()).toBe(false);
+      await component.onSave();
+      expect(mockService.deactivate).not.toHaveBeenCalled();
+      expect(mockService.update).not.toHaveBeenCalled();
+      expect(mockService.activate).not.toHaveBeenCalled();
+      expect(mockActions.showGlobalAlert).not.toHaveBeenCalled();
+
+      setJustification('reason');
+      expect(component.canSave()).toBe(true);
+      clickStatusToggle();
+      expect(byTestId('notes-input')).not.toBeNull();
+      clickStatusToggle();
+      const reentered = byTestId('justification-input') as HTMLTextAreaElement | null;
+      expect(reentered).not.toBeNull();
+      expect(reentered!.value).toBe('');
+      expect(component.canSave()).toBe(false);
+    });
+
+    it('opens one confirmation and ignores a second Save, hide, and close until Cancel (R-MSE-004)', async () => {
+      const row = makeRow({ id: 9, is_active: true, notes: 'old note', agresso_agreement_id: 'D504' });
+      await renderClosed([row]);
+      await openEdit(row);
+      clickStatusToggle();
+      setJustification('  Contract closed  ');
+
+      await component.onSave();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
       expect(mockActions.showGlobalAlert).toHaveBeenCalledTimes(1);
-      const arg = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
-      expect(arg.severity).toBe('confirm');
-      expect(arg.summary).toBe('Deactivate mapping');
-      expect(arg.detail).toContain('A511');
-      expect(typeof arg.confirmCallback?.event).toBe('function');
-      expect(arg.cancelCallback?.label).toBe('Cancel');
-
-      // Not called yet — confirmation not fired
       expect(mockService.deactivate).not.toHaveBeenCalled();
-    });
 
-    it('cancel (never invoking the confirmCallback) does NOT call service.deactivate (AC-07.2)', () => {
-      component.requestDeactivate(activeRow);
-      // Cancel: do NOT invoke the confirmCallback.event
+      const alert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      expect(alert).toEqual(
+        expect.objectContaining({
+          severity: 'secondary',
+          summary: 'Inactivate mapping',
+          detail: 'The mapping for agreement D504 will be inactivated. Continue?',
+          hideCloseButton: true
+        })
+      );
+      expect(alert.confirmCallback?.label).toBe('Inactivate');
+      expect(alert.cancelCallback?.label).toBe('Cancel');
+      expect(component.canSave()).toBe(false);
+      expect((byTestId('dialog-save-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect((byTestId('dialog-cancel-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(byTestId('status-toggle')?.querySelector('[data-pc-section="root"]')?.classList.contains('p-disabled')).toBe(true);
+      expect((byTestId('justification-input') as HTMLTextAreaElement).disabled).toBe(true);
+
+      await component.onSave();
+      expect(mockActions.showGlobalAlert).toHaveBeenCalledTimes(1);
       expect(mockService.deactivate).not.toHaveBeenCalled();
-    });
 
-    it('invoking confirmCallback.event triggers service.deactivate (AC-07.2)', async () => {
-      mockService.deactivate.mockResolvedValue({ ok: true, data: { ...activeRow, is_active: false } });
-      component.rows.set([activeRow]);
+      component.onDialogVisibleChange(false);
+      expect(component.dialogOpen()).toBe(true);
+      expect(component.justification().trim()).toBe('Contract closed');
+      component.closeDialog();
+      expect(component.dialogOpen()).toBe(true);
+      expect(component.statusActive()).toBe(false);
 
-      component.requestDeactivate(activeRow);
-      const arg = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
-
-      // Simulate user clicking "Deactivate" in the alert
-      arg.confirmCallback?.event?.();
-      await fixture.whenStable();
-      await delayMs(0);
-
-      expect(mockService.deactivate).toHaveBeenCalledWith(activeRow.id);
-    });
-  });
-
-  describe('confirmDeactivate — success path (AC-07.1)', () => {
-    const activeRow = makeRow({ id: 1, agresso_agreement_id: 'A511', is_active: true });
-
-    beforeEach(async () => {
-      mockService.list.mockResolvedValue(makePage([activeRow]));
+      alert.cancelCallback?.event?.();
       fixture.detectChanges();
-      await fixture.whenStable();
-      await delayMs(0);
+      expect(mockService.deactivate).not.toHaveBeenCalled();
+      expect(component.dialogOpen()).toBe(true);
+      expect(component.confirmPending()).toBe(false);
+      expect(component.justification()).toBe('  Contract closed  ');
+      expect(component.canSave()).toBe(true);
     });
 
-    it('updates the row is_active to false in-place, shows success toast, fires trackEvent (AC-07.1)', async () => {
-      const deactivatedRow = { ...activeRow, is_active: false };
-      mockService.deactivate.mockResolvedValue({ ok: true, data: deactivatedRow });
-      component.rows.set([activeRow]);
+    it('sends the justification captured at Save, then closes with the inactivated toast (R-MSE-003, R-MSE-004)', async () => {
+      const row = makeRow({ id: 10, is_active: true, notes: 'old note', agresso_agreement_id: 'A511' });
+      await renderClosed([row]);
+      await openEdit(row);
+      clickStatusToggle();
+      setJustification('  Contract closed  ');
+      mockService.deactivate.mockResolvedValue({
+        ok: true,
+        data: { ...row, is_active: false, status_justification: 'Contract closed' }
+      });
+      mockService.list.mockResolvedValue(
+        makePage([{ ...row, is_active: false, status_justification: 'Contract closed', mapping_status: 'Inactive' }])
+      );
+      const listCallsBefore = mockService.list.mock.calls.length;
+      const coverageBefore = mockService.getCoverage.mock.calls.length;
 
-      await component.confirmDeactivate(activeRow);
+      await component.onSave();
+      expect(mockService.deactivate).not.toHaveBeenCalled();
+      component.justification.set('changed after save');
+      const alert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      alert.confirmCallback?.event?.();
       await fixture.whenStable();
       await delayMs(0);
+      fixture.detectChanges();
 
-      // Row mutated in-place — no full reload required
-      const updatedRows = component.rows();
-      expect(updatedRows[0].is_active).toBe(false);
-
-      // Success toast (AC-07.1)
+      expect(mockService.deactivate).toHaveBeenCalledTimes(1);
+      expect(mockService.deactivate).toHaveBeenCalledWith(10, 'Contract closed');
+      expect(component.dialogOpen()).toBe(false);
       expect(mockActions.showToast).toHaveBeenCalledWith({
         severity: 'success',
         summary: 'Bilateral Mapping',
-        detail: 'Mapping deactivated'
+        detail: 'Mapping inactivated'
       });
-
-      // Telemetry (design §10)
       expect(mockClarity.trackEvent).toHaveBeenCalledWith('bilateral.mapping.deactivated', {
-        mapping_id: activeRow.id,
-        agresso_agreement_id: activeRow.agresso_agreement_id
+        mapping_id: 10,
+        agresso_agreement_id: 'A511'
+      });
+      expect(mockService.list.mock.calls.length).toBeGreaterThan(listCallsBefore);
+      expect(mockService.getCoverage.mock.calls.length).toBeGreaterThan(coverageBefore);
+    });
+
+    it('activates with edited notes and omits notes when they were not edited (R-MSE-004)', async () => {
+      const edited = makeRow({
+        id: 12,
+        is_active: false,
+        mapping_status: 'Inactive',
+        notes: 'old note',
+        agresso_agreement_id: 'A1697'
+      });
+      await renderClosed([edited]);
+      await openEdit(edited);
+      component.notes.set('kept note');
+      clickStatusToggle();
+      mockService.activate.mockResolvedValue({ ok: true, data: { ...edited, is_active: true, notes: 'kept note' } });
+
+      await component.onSave();
+      const editedAlert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      expect(editedAlert.summary).toBe('Activate mapping');
+      expect(editedAlert.detail).toBe('The mapping for agreement A1697 will be activated. Continue?');
+      expect(editedAlert.confirmCallback?.label).toBe('Activate');
+      expect(editedAlert.hideCloseButton).toBe(true);
+      expect(mockService.activate).not.toHaveBeenCalled();
+      editedAlert.confirmCallback?.event?.();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      expect(mockService.activate).toHaveBeenCalledTimes(1);
+      expect(mockService.activate).toHaveBeenCalledWith(12, { notes: 'kept note' });
+      expect(mockActions.showToast).toHaveBeenCalledWith({
+        severity: 'success',
+        summary: 'Bilateral Mapping',
+        detail: 'Mapping activated'
       });
     });
 
-    it('only mutates the target row; other rows remain unchanged', async () => {
-      const otherRow = makeRow({ id: 2, agresso_agreement_id: 'D527', is_active: true });
-      mockService.deactivate.mockResolvedValue({ ok: true, data: { ...activeRow, is_active: false } });
-      component.rows.set([activeRow, otherRow]);
+    it('omits notes on activate when they were not edited (R-MSE-004)', async () => {
+      const plain = makeRow({
+        id: 13,
+        is_active: false,
+        mapping_status: 'Inactive',
+        notes: 'unchanged',
+        agresso_agreement_id: 'D527'
+      });
+      await renderClosed([plain]);
+      await openEdit(plain);
+      clickStatusToggle();
+      mockService.activate.mockResolvedValue({ ok: true, data: { ...plain, is_active: true } });
 
-      await component.confirmDeactivate(activeRow);
+      await component.onSave();
+      const plainAlert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      expect(mockService.activate).not.toHaveBeenCalled();
+      plainAlert.confirmCallback?.event?.();
       await fixture.whenStable();
       await delayMs(0);
 
-      const updatedRows = component.rows();
-      expect(updatedRows.find(r => r.id === 1)?.is_active).toBe(false);
-      expect(updatedRows.find(r => r.id === 2)?.is_active).toBe(true);
+      expect(mockService.activate).toHaveBeenCalledTimes(1);
+      expect(mockService.activate).toHaveBeenCalledWith(13);
     });
-  });
 
-  describe('confirmDeactivate — failure path (AC-07.3)', () => {
-    const activeRow = makeRow({ id: 1, agresso_agreement_id: 'A511', is_active: true });
+    it('keeps the dialog open with the inline error when the status request fails (R-MSE-004)', async () => {
+      const row = makeRow({ id: 14, is_active: true, notes: 'old note', agresso_agreement_id: 'A511' });
+      await renderClosed([row]);
+      await openEdit(row);
+      clickStatusToggle();
+      setJustification('Contract closed');
 
-    beforeEach(async () => {
-      mockService.list.mockResolvedValue(makePage([activeRow]));
-      fixture.detectChanges();
-      await fixture.whenStable();
-      await delayMs(0);
-    });
-
-    it('shows an error toast with result.message and does not change is_active on failure (AC-07.3)', async () => {
-      const errorMessage = 'Mapping not found';
-      mockService.deactivate.mockResolvedValue({ ok: false, status: 404, message: errorMessage });
-      component.rows.set([activeRow]);
-
-      await component.confirmDeactivate(activeRow);
-      await fixture.whenStable();
-      await delayMs(0);
-
-      // Row not mutated
-      expect(component.rows()[0].is_active).toBe(true);
-
-      // Error toast surfaced (AC-07.3)
-      expect(mockActions.showToast).toHaveBeenCalledWith(
-        expect.objectContaining({ severity: 'error', detail: errorMessage })
+      let resolveDeactivate: (value: { ok: boolean; status: number; message: string }) => void = () => undefined;
+      mockService.deactivate.mockReturnValue(
+        new Promise(resolve => {
+          resolveDeactivate = resolve;
+        })
       );
 
-      // No telemetry on failure
+      await component.onSave();
+      const alert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      alert.confirmCallback?.event?.();
+      expect(component.saving()).toBe(true);
+      component.onDialogVisibleChange(false);
+      expect(component.dialogOpen()).toBe(true);
+      component.closeDialog();
+      expect(component.dialogOpen()).toBe(true);
+
+      resolveDeactivate({ ok: false, status: 400, message: 'Agreement is closed' });
+      await fixture.whenStable();
+      await delayMs(0);
+      fixture.detectChanges();
+
+      expect(component.dialogOpen()).toBe(true);
+      expect(component.saving()).toBe(false);
+      expect(byTestId('save-error')?.textContent).toContain('Agreement is closed');
+      expect(mockActions.showToast).not.toHaveBeenCalled();
       expect(mockClarity.trackEvent).not.toHaveBeenCalled();
     });
 
-    it('deactivating an already-inactive row — ok:false does not crash the UI (AC-07.3)', async () => {
-      const inactiveRow = makeRow({ id: 3, is_active: false });
-      mockService.deactivate.mockResolvedValue({ ok: false, status: 400, message: 'Already inactive' });
-      component.rows.set([inactiveRow]);
+    it('closes the dialog when visibleChange is false and nothing is pending (R2-1)', async () => {
+      const row = makeRow({ id: 15, is_active: true });
+      await renderClosed([row]);
+      await openEdit(row);
+      expect(component.dialogOpen()).toBe(true);
 
-      // Must not throw
-      await expect(component.confirmDeactivate(inactiveRow)).resolves.toBeUndefined();
-
-      expect(component.rows()[0].is_active).toBe(false); // unchanged
-    });
-  });
-
-  describe('Deactivate button visibility (AC-07.3)', () => {
-    it('renders the Deactivate button only for active rows', async () => {
-      const activeRow = makeRow({ id: 1, is_active: true });
-      const inactiveRow = makeRow({ id: 2, is_active: false });
-      mockService.list.mockResolvedValue(makePage([activeRow, inactiveRow]));
-
-      fixture.detectChanges();
-      await fixture.whenStable();
-      await delayMs(0);
-      fixture.detectChanges();
-
-      const deactivateBtns = fixture.nativeElement.querySelectorAll('[data-testid="deactivate-btn"]');
-      expect(deactivateBtns.length).toBe(1);
+      const gate = (component as unknown as { onDialogVisibleChange?: (visible: boolean) => void }).onDialogVisibleChange;
+      expect(typeof gate).toBe('function');
+      gate!.call(component, false);
+      expect(component.dialogOpen()).toBe(false);
     });
 
-    it('renders no Deactivate button when all rows are inactive', async () => {
-      const inactiveRow1 = makeRow({ id: 1, is_active: false });
-      const inactiveRow2 = makeRow({ id: 2, is_active: false });
-      mockService.list.mockResolvedValue(makePage([inactiveRow1, inactiveRow2]));
+    it('saves a notes-only edit with one update and no confirmation (R-MSE-004)', async () => {
+      const row = makeRow({ id: 16, is_active: true, clarisa_project_id: 22, notes: 'original' });
+      await renderClosed([row]);
+      await openEdit(row);
+      component.notes.set('only notes');
+      mockService.update.mockResolvedValue({ ok: true, data: { ...row, notes: 'only notes' } });
 
-      fixture.detectChanges();
+      await component.onSave();
       await fixture.whenStable();
       await delayMs(0);
-      fixture.detectChanges();
 
-      const deactivateBtns = fixture.nativeElement.querySelectorAll('[data-testid="deactivate-btn"]');
-      expect(deactivateBtns.length).toBe(0);
+      expect(mockActions.showGlobalAlert).not.toHaveBeenCalled();
+      expect(mockService.update).toHaveBeenCalledTimes(1);
+      expect(mockService.update).toHaveBeenCalledWith(16, { notes: 'only notes' });
+      expect(mockService.deactivate).not.toHaveBeenCalled();
+      expect(mockService.activate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the CLARISA picker enabled when activating and disabled when inactivating (R-MSE-007)', async () => {
+      const inactive = makeRow({
+        id: 21,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 22,
+        agresso_agreement_id: 'A1697'
+      });
+      await renderClosed([inactive]);
+      await openEdit(inactive);
+
+      expect(byTestId('clarisa-picker')?.classList.contains('p-disabled')).toBe(false);
+      clickStatusToggle();
+      expect(component.statusActive()).toBe(true);
+      expect(byTestId('clarisa-picker')?.classList.contains('p-disabled')).toBe(false);
+      expect(component.canSave()).toBe(true);
+      component.selectedProjectId.set(null);
+      fixture.detectChanges();
+      expect(component.canSave()).toBe(false);
+    });
+
+    it('disables the CLARISA picker while inactivating (R-MSE-007)', async () => {
+      const active = makeRow({ id: 22, is_active: true, clarisa_project_id: 22, agresso_agreement_id: 'A511' });
+      await renderClosed([active]);
+      await openEdit(active);
+      clickStatusToggle();
+      expect(byTestId('clarisa-picker')?.classList.contains('p-disabled')).toBe(true);
+    });
+
+    it('sends the changed project on activate and edited notes on deactivate (R-MSE-006, R-MSE-007)', async () => {
+      const inactive = makeRow({
+        id: 30,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 22,
+        notes: 'old note',
+        agresso_agreement_id: 'A1697'
+      });
+      await renderClosed([inactive]);
+      await openEdit(inactive);
+      clickStatusToggle();
+      component.selectedProjectId.set(99);
+      fixture.detectChanges();
+      mockService.activate.mockResolvedValue({ ok: true, data: { ...inactive, is_active: true, clarisa_project_id: 99 } });
+
+      await component.onSave();
+      const activateAlert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      expect(mockService.activate).not.toHaveBeenCalled();
+      activateAlert.confirmCallback?.event?.();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      expect(mockService.activate).toHaveBeenCalledTimes(1);
+      expect(mockService.activate).toHaveBeenCalledWith(30, { clarisa_project_id: 99 });
+      expect(mockService.update).not.toHaveBeenCalled();
+
+      const active = makeRow({
+        id: 31,
+        is_active: true,
+        clarisa_project_id: 22,
+        notes: 'old note',
+        agresso_agreement_id: 'A511'
+      });
+      await renderClosed([active]);
+      await openEdit(active);
+      clickStatusToggle();
+      setJustification('Contract closed');
+      const notes = byTestId('notes-input') as HTMLTextAreaElement;
+      notes.value = 'fresh note';
+      notes.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      mockService.deactivate.mockResolvedValue({ ok: true, data: { ...active, is_active: false } });
+
+      await component.onSave();
+      const deactivateAlert = mockActions.showGlobalAlert.mock.calls.at(-1)?.[0] as GlobalAlert;
+      deactivateAlert.confirmCallback?.event?.();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      expect(mockService.deactivate).toHaveBeenCalledWith(31, 'Contract closed', 'fresh note');
+    });
+
+    it('shows the inactive row project when the loaded options omit it (R-MSE-007)', async () => {
+      const row = makeRow({
+        id: 40,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 77,
+        clarisa_project_short_name: 'ORPHAN',
+        clarisa_project_full_name: 'Orphan bilateral',
+        clarisa_external_code: 'B-A1697',
+        agresso_agreement_id: 'A1697'
+      });
+      await renderClosed([row]);
+      await openEdit(row);
+      await flushPickerLabel();
+
+      expect(component.clarisaOptions().some(option => option.id === 77)).toBe(true);
+      expect(byTestId('clarisa-picker')?.textContent).toContain('B-A1697 — Orphan bilateral');
+    });
+
+    it('does not keep the previous row project once the next edit project is already in the cohort', async () => {
+      const rowA = makeRow({
+        id: 41,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 77,
+        clarisa_project_short_name: 'ORPHAN',
+        clarisa_project_full_name: 'Orphan bilateral'
+      });
+      const rowB = makeRow({
+        id: 42,
+        is_active: true,
+        clarisa_project_id: 22,
+        clarisa_project_short_name: 'ACIAR'
+      });
+      await renderClosed([rowA, rowB]);
+      await openEdit(rowA);
+      await flushPickerLabel();
+      expect(component.clarisaOptions().some(option => option.id === 77)).toBe(true);
+
+      component.closeDialog();
+      fixture.detectChanges();
+      await openEdit(rowB);
+      await flushPickerLabel();
+
+      expect(component.clarisaOptions().some(option => option.id === 77)).toBe(false);
+      expect(component.clarisaOptions().filter(option => option.id === 22)).toHaveLength(1);
+    });
+
+    it('shows an optional Justification when activating and clears it on the way back (R-MSE-008)', async () => {
+      const row = makeRow({
+        id: 50,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 22,
+        agresso_agreement_id: 'A1697'
+      });
+      await renderClosed([row]);
+      await openEdit(row);
+
+      expect(byTestId('justification-input')).toBeNull();
+      clickStatusToggle();
+
+      const area = byTestId('justification-input') as HTMLTextAreaElement | null;
+      const label = document.querySelector('label[for="bilMapJustification"]');
+      expect(area).not.toBeNull();
+      expect(label?.textContent).toContain('Justification');
+      expect(label?.textContent).toContain('(optional)');
+      expect(label?.querySelector('.atc-red-1')).toBeNull();
+      expect(area!.getAttribute('aria-required')).not.toBe('true');
+      expect(area!.getAttribute('placeholder')).toBe('Why is this mapping being activated?');
+      expect(area!.value).toBe('');
+      expect(component.canSave()).toBe(true);
+
+      setJustification('Contract renewed');
+      clickStatusToggle();
+      clickStatusToggle();
+      const reopened = byTestId('justification-input') as HTMLTextAreaElement | null;
+      expect(reopened).not.toBeNull();
+      expect(reopened!.value).toBe('');
+      expect(component.canSave()).toBe(true);
+    });
+
+    it('sends the trimmed justification captured at Save when activating (R-MSE-008)', async () => {
+      const row = makeRow({
+        id: 51,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 22,
+        notes: 'old note',
+        agresso_agreement_id: 'A1697'
+      });
+      await renderClosed([row]);
+      await openEdit(row);
+      clickStatusToggle();
+      setJustification('  Contract renewed  ');
+      mockService.activate.mockResolvedValue({ ok: true, data: { ...row, is_active: true } });
+
+      await component.onSave();
+      expect(mockService.activate).not.toHaveBeenCalled();
+      component.justification.set('changed after save');
+      const alert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      expect(alert.severity).toBe('confirm');
+      alert.confirmCallback?.event?.();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      expect(mockService.activate).toHaveBeenCalledTimes(1);
+      expect(mockService.activate).toHaveBeenCalledWith(51, { justification: 'Contract renewed' });
+    });
+
+    it('omits justification on activate when the field is blank or whitespace (R-MSE-008)', async () => {
+      const row = makeRow({
+        id: 52,
+        is_active: false,
+        mapping_status: 'Inactive',
+        clarisa_project_id: 22,
+        agresso_agreement_id: 'D527'
+      });
+      await renderClosed([row]);
+      await openEdit(row);
+      clickStatusToggle();
+      setJustification('   ');
+      expect(component.canSave()).toBe(true);
+      mockService.activate.mockResolvedValue({ ok: true, data: { ...row, is_active: true } });
+
+      await component.onSave();
+      const alert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      alert.confirmCallback?.event?.();
+      await fixture.whenStable();
+      await delayMs(0);
+
+      expect(mockService.activate).toHaveBeenCalledTimes(1);
+      expect(mockService.activate).toHaveBeenCalledWith(52);
+    });
+
+    it('warns when inactivating and confirms when activating (R-MSE-008)', async () => {
+      const active = makeRow({ id: 53, is_active: true, clarisa_project_id: 22, agresso_agreement_id: 'A511' });
+      await renderClosed([active]);
+      await openEdit(active);
+      clickStatusToggle();
+      setJustification('Contract closed');
+      await component.onSave();
+      const inactivateAlert = mockActions.showGlobalAlert.mock.calls[0][0] as GlobalAlert;
+      expect(inactivateAlert.severity).toBe('secondary');
+      expect(inactivateAlert.summary).toBe('Inactivate mapping');
+    });
+
+    it('names the Status control and marks Justification required (NFR-MSE-001)', async () => {
+      const row = makeRow({ id: 17, is_active: true, notes: 'old note' });
+      await renderClosed([row]);
+      await openEdit(row);
+
+      const input = statusInput();
+      expect(input?.getAttribute('aria-label')).toBe('Mapping status: Active');
+      const statusLabel = document.querySelector('label[for="bilMapStatusToggle"]');
+      expect(statusLabel).not.toBeNull();
+      expect(statusLabel?.getAttribute('for')).toBe('bilMapStatusToggle');
+      expect(input?.id).toBe('bilMapStatusToggle');
+
+      clickStatusToggle();
+      const area = byTestId('justification-input');
+      expect(area?.getAttribute('aria-required')).toBe('true');
+      const justificationLabel = document.querySelector('label[for="bilMapJustification"]');
+      expect(justificationLabel?.textContent).toContain('Justification');
+      expect(justificationLabel?.querySelector('.atc-red-1')?.textContent).toBe('*');
     });
   });
 
@@ -1735,7 +2341,8 @@ describe('BilateralMappingComponent', () => {
       await fixture.whenStable();
 
       const root: HTMLElement = fixture.nativeElement;
-      const helpBtn = (root.querySelector('[data-testid="help-popover-btn"] button') ?? root.querySelector('[data-testid="help-popover-btn"]')) as HTMLElement;
+      const helpBtn = (root.querySelector('[data-testid="help-popover-btn"] button') ??
+        root.querySelector('[data-testid="help-popover-btn"]')) as HTMLElement;
       expect(helpBtn).not.toBeNull();
       expect(helpBtn.getAttribute('aria-label') ?? helpBtn.parentElement?.getAttribute('aria-label')).toBe('About Bilateral Project Mapping');
 
@@ -1744,10 +2351,11 @@ describe('BilateralMappingComponent', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const popoverContent = document.querySelector('[data-testid="help-popover-content"]') ?? root.querySelector('[data-testid="help-popover-content"]');
+      const popoverContent =
+        document.querySelector('[data-testid="help-popover-content"]') ?? root.querySelector('[data-testid="help-popover-content"]');
       expect(popoverContent).not.toBeNull();
       expect(popoverContent?.textContent).toContain('About Bilateral Project Mapping');
-      expect(popoverContent?.textContent).toContain('Phase 2026');
+      expect(popoverContent?.textContent).not.toContain('Phase');
       expect(popoverContent?.textContent).toContain('CLARISA');
       expect(popoverContent?.textContent).toContain('AGRESSO');
     });
@@ -1763,6 +2371,15 @@ describe('BilateralMappingComponent', () => {
 
       expect(tableHeaders.some(h => h?.includes('Agreement ID (AGRESSO)'))).toBe(true);
       expect(tableHeaders.some(h => h?.includes('CLARISA Project (Bilateral)'))).toBe(true);
+
+      const lastUpdated = tableHeaders.findIndex(h => h?.includes('Last Updated'));
+      const year = tableHeaders.findIndex(h => h?.trim().startsWith('Year'));
+      const actions = tableHeaders.findIndex(h => h?.includes('Actions'));
+      expect(year).toBeGreaterThan(lastUpdated);
+      expect(actions).toBeGreaterThan(year);
+
+      const yearCell = root.querySelector('[data-testid="year-cell"]');
+      expect(yearCell?.textContent?.trim()).toBe(String(makeRow().reporting_year));
     });
   });
 
@@ -1927,12 +2544,12 @@ describe('BilateralMappingComponent', () => {
       expect(component.dialogOpen()).toBe(true);
     });
 
-    it('deactivate failure without a message shows the generic error toast', async () => {
+    it('deactivate failure without a message shows the generic save error', async () => {
       mockService.deactivate.mockResolvedValue({ ok: false, status: 500, message: '' });
-      await component.confirmDeactivate(makeRow());
-      expect(mockActions.showToast).toHaveBeenCalledWith(
-        expect.objectContaining({ severity: 'error', detail: 'Could not deactivate mapping. Please try again.' })
-      );
+      await component['applyStatusChange']({ id: 9, agreementId: 'A9', target: 'deactivate', justification: 'Closed' });
+      expect(mockService.deactivate).toHaveBeenCalledWith(9, 'Closed');
+      expect(component.saveError()).toBe('An error occurred. Please try again.');
+      expect(component.saving()).toBe(false);
     });
 
     it('handleUpdate returns early without an editing id or snapshot', async () => {
@@ -1963,5 +2580,469 @@ describe('BilateralMappingComponent', () => {
       await component.onSave();
       expect(component.saveError()).toBe('An error occurred. Please try again.');
     });
+  });
+
+  // ── R-APM-007: year comes from coverage, never a template literal ────────
+
+  it('R-APM-007 — header and help show the year emitted after coverage loads, never a literal', async () => {
+    let resolveCoverage: (
+      value: {
+        reporting_year: number;
+        mapped: number;
+        pending: number;
+        inactive: number;
+        reachable: number;
+      } | null
+    ) => void = () => {};
+    mockService.getCoverage.mockReturnValue(
+      new Promise(resolve => {
+        resolveCoverage = resolve;
+      })
+    );
+    mockService.list.mockResolvedValue(makePage([]));
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const helpBtn = (root.querySelector('[data-testid="help-popover-btn"] button') ??
+      root.querySelector('[data-testid="help-popover-btn"]')) as HTMLElement;
+    helpBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const readHelp = (): string => {
+      const node = document.querySelector('[data-testid="help-popover-content"]') ?? root.querySelector('[data-testid="help-popover-content"]');
+      return node?.textContent ?? '';
+    };
+
+    // KZ-015: coverage has not resolved, so the emitted year is not on screen yet.
+    expect(readHelp()).not.toContain('2027');
+    expect(root.querySelector('[data-testid="reporting-year-badge"]')).toBeNull();
+
+    resolveCoverage({ reporting_year: 2027, mapped: 1, pending: 0, inactive: 0, reachable: 1 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const badge = root.querySelector('[data-testid="reporting-year-badge"]');
+    expect(badge?.textContent?.trim()).toBe('2027');
+    expect(readHelp()).toContain('2027');
+    expect(readHelp()).not.toContain('Phase 2026');
+  });
+
+  // ── R-MFE-009: Export to Excel ────────────────────────────────────────────
+
+  async function buildPage(): Promise<void> {
+    mockService.list.mockResolvedValue(makePage([]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await delayMs(0);
+  }
+
+  it('sends the Search, Status and Source changed after the page is built, and omits all (R-MFE-009 AC.1)', async () => {
+    await buildPage();
+    expect(component.search()).toBe('');
+    expect(component.statusFilter()).toBe('all');
+    expect(component.sourceFilter()).toBe('all');
+
+    component.search.set('rice systems');
+    component.statusFilter.set('inactive');
+    component.sourceFilter.set('DERIVED');
+    await component.exportToExcel();
+
+    expect(mockService.exportXlsx).toHaveBeenCalledTimes(1);
+    expect(mockService.exportXlsx).toHaveBeenCalledWith({
+      search: 'rice systems',
+      status: 'inactive',
+      source: 'DERIVED'
+    });
+
+    mockService.exportXlsx.mockClear();
+    component.search.set('   ');
+    component.statusFilter.set('all');
+    component.sourceFilter.set('all');
+    await component.exportToExcel();
+
+    expect(mockService.exportXlsx).toHaveBeenCalledTimes(1);
+    expect(mockService.exportXlsx).toHaveBeenCalledWith({});
+  });
+
+  it('starts one export when the button is pressed twice while the first is pending (R-MFE-009 AC.2)', async () => {
+    await buildPage();
+    let resolveExport: (value: unknown) => void = () => undefined;
+    mockService.exportXlsx.mockReturnValue(
+      new Promise(resolve => {
+        resolveExport = resolve;
+      })
+    );
+
+    const first = component.exportToExcel();
+    const second = component.exportToExcel();
+    expect(mockService.exportXlsx).toHaveBeenCalledTimes(1);
+    expect(component.exporting()).toBe(true);
+
+    fixture.detectChanges();
+    const button = exportButton(fixture.nativeElement);
+    expect(button.disabled).toBe(true);
+
+    resolveExport({
+      ok: true,
+      data: { blob: new Blob(['x']), headers: new HttpHeaders() }
+    });
+    await first;
+    await second;
+    expect(mockService.exportXlsx).toHaveBeenCalledTimes(1);
+    expect(component.exporting()).toBe(false);
+  });
+
+  it('downloads the name from Content-Disposition, and falls back in UTC with and without the year (R-MFE-005)', async () => {
+    await buildPage();
+
+    mockService.exportXlsx.mockResolvedValue({
+      ok: true,
+      data: {
+        blob: new Blob(['server']),
+        headers: new HttpHeaders({ 'Content-Disposition': 'attachment; filename="From_Server.xlsx"' })
+      }
+    });
+    await component.exportToExcel();
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'From_Server.xlsx');
+
+    jest.useFakeTimers({ doNotFake: ['setTimeout', 'setInterval', 'queueMicrotask', 'nextTick'] });
+    jest.setSystemTime(new Date('2026-10-20T02:30:00.000Z'));
+    try {
+      (downloadBlob as jest.Mock).mockClear();
+      component.reportingYear.set(2026);
+      mockService.exportXlsx.mockResolvedValue({
+        ok: true,
+        data: { blob: new Blob(['fallback']), headers: new HttpHeaders() }
+      });
+      await component.exportToExcel();
+      expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Bilateral_Mapping_2026_20261020.xlsx');
+
+      (downloadBlob as jest.Mock).mockClear();
+      component.reportingYear.set(null);
+      await component.exportToExcel();
+      expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Bilateral_Mapping_20261020.xlsx');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('places an outlined Export to Excel button to the left of Auto-map', async () => {
+    await buildPage();
+    const root: HTMLElement = fixture.nativeElement;
+    const exportHost = root.querySelector('[data-testid="header-export-btn"]') as HTMLElement;
+    const autoMapHost = root.querySelector('[data-testid="header-automap-btn"]') as HTMLElement;
+    const exportBtn = exportButton(root);
+    expect(exportHost).not.toBeNull();
+    expect(exportBtn.textContent).toContain('Export to Excel');
+    expect(exportBtn.className).toContain('p-button-outlined');
+    expect(exportBtn.getAttribute('aria-label')).toBe('Export to Excel');
+    expect(exportHost.compareDocumentPosition(autoMapHost) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // ── R-MFE-010: Inactive badge tooltip ─────────────────────────────────────
+
+  it('shows the status-change icon only on Inactive rows, with a name and tabindex (R-MFE-010 AC.1 AC.2)', async () => {
+    mockService.list.mockResolvedValue(
+      makePage([
+        makeRow({ id: 1, mapping_status: 'Mapped', is_active: true }),
+        makeRow({ id: 2, mapping_status: 'Pending', is_active: true, source: 'UNMAPPED' }),
+        makeRow({ id: 3, mapping_status: 'Inactive', is_active: false })
+      ])
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await delayMs(0);
+    fixture.detectChanges();
+
+    const icons = fixture.nativeElement.querySelectorAll('[data-testid="inactive-status-help"]');
+    expect(icons.length).toBe(1);
+    expect(icons[0].getAttribute('tabindex')).toBe('0');
+    expect(icons[0].getAttribute('aria-label')).toBe('Last status change');
+    expect(icons[0].className).toContain('pi-question-circle');
+
+    const tooltip = fixture.debugElement.query(By.css('[data-testid="inactive-status-help"]')).injector.get(Tooltip);
+    expect(tooltip.tooltipEvent).toBe('both');
+    expect(tooltip.escape).toBe(true);
+  });
+
+  it('lists every status-change value when all three exist, and only the present ones otherwise (R-MFE-010)', async () => {
+    const full = makeRow({
+      id: 3,
+      mapping_status: 'Inactive',
+      is_active: false,
+      status_justification: 'Contract closed',
+      status_changed_by: 9,
+      status_changed_by_name: 'Ada Lovelace',
+      status_changed_at: '2019-06-01T00:00:00.000Z'
+    });
+    mockService.list.mockResolvedValue(makePage([full]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await delayMs(0);
+    fixture.detectChanges();
+
+    const fullText = 'Justification: Contract closed\nUser: Ada Lovelace\nDate: 01/06/2019 at 12:00 am (UTC)';
+    const tooltip = fixture.debugElement.query(By.css('[data-testid="inactive-status-help"]')).injector.get(Tooltip);
+    expect(tooltip.content).toBe(fullText);
+    expect(component.statusChangeTooltip(full)).toBe(fullText);
+
+    const partial = makeRow({
+      id: 4,
+      mapping_status: 'Inactive',
+      is_active: false,
+      status_justification: null,
+      status_changed_by: null,
+      status_changed_by_name: null,
+      status_changed_at: '2019-06-01T00:00:00.000Z'
+    });
+    component.rows.set([partial]);
+    fixture.detectChanges();
+    const partialText = 'Date: 01/06/2019 at 12:00 am (UTC)';
+    const partialTooltip = fixture.debugElement.query(By.css('[data-testid="inactive-status-help"]')).injector.get(Tooltip);
+    expect(partialTooltip.content).toBe(partialText);
+    expect(partialText).not.toContain('null');
+    expect(partialText).not.toContain('undefined');
+    expect(partialText).not.toContain('User:');
+    expect(partialText).not.toContain('Justification:');
+  });
+
+  /** Seeded `date-format` app_config shape (locale en-US, Europe/Paris, DMY, AUTO_TZ_ABBR). */
+  const APP_DATE_FORMAT: DateFormatJsonValue = {
+    locale: 'en-US',
+    timezone: { iana: 'Europe/Paris', displayName: 'CET', abbreviationMode: 'AUTO' },
+    date: {
+      style: 'numeric',
+      order: 'DMY',
+      separator: '/',
+      twoDigitDay: true,
+      twoDigitMonth: true,
+      fourDigitYear: true,
+      monthName: { enabled: false, format: 'long', uppercase: true }
+    },
+    time: { hour12: true, twoDigitMinute: true },
+    display: {
+      order: 'DATE_TIME',
+      separator: ' at ',
+      suffix: { enabled: true, style: 'AUTO_TZ_ABBR', fallback: 'CET', wrap: 'PAREN' }
+    }
+  };
+
+  it('formats the Inactive tooltip date with the configured date format (R-MFE-010)', async () => {
+    dateFormatConfig.config.set(APP_DATE_FORMAT);
+    const full = makeRow({
+      id: 3,
+      mapping_status: 'Inactive',
+      is_active: false,
+      status_justification: 'Contract closed',
+      status_changed_by: 9,
+      status_changed_by_name: 'Ada Lovelace',
+      status_changed_at: '2019-06-01T00:00:00.000Z'
+    });
+    mockService.list.mockResolvedValue(makePage([full]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await delayMs(0);
+    fixture.detectChanges();
+
+    const fullText = 'Justification: Contract closed\nUser: Ada Lovelace\nDate: 01/06/2019 at 2:00 AM (CEST)';
+    const tooltip = fixture.debugElement.query(By.css('[data-testid="inactive-status-help"]')).injector.get(Tooltip);
+    expect(tooltip.content).toBe(fullText);
+    expect(component.statusChangeTooltip(full)).toBe(fullText);
+  });
+
+  it('falls back to the UTC display when the date-format config is null (R-MFE-010)', async () => {
+    dateFormatConfig.config.set(null);
+    const full = makeRow({
+      id: 3,
+      mapping_status: 'Inactive',
+      is_active: false,
+      status_justification: 'Contract closed',
+      status_changed_by_name: 'Ada Lovelace',
+      status_changed_at: '2019-06-01T00:00:00.000Z'
+    });
+    mockService.list.mockResolvedValue(makePage([full]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await delayMs(0);
+    fixture.detectChanges();
+
+    const fullText = 'Justification: Contract closed\nUser: Ada Lovelace\nDate: 01/06/2019 at 12:00 am (UTC)';
+    const tooltip = fixture.debugElement.query(By.css('[data-testid="inactive-status-help"]')).injector.get(Tooltip);
+    expect(tooltip.content).toBe(fullText);
+    expect(fullText).not.toContain('2019-06-01T00:00:00.000Z');
+  });
+
+  it('omits the Date line when the timestamp cannot be formatted (R-MFE-010 partial data)', async () => {
+    dateFormatConfig.config.set(APP_DATE_FORMAT);
+    const row = makeRow({
+      id: 5,
+      mapping_status: 'Inactive',
+      is_active: false,
+      status_justification: 'Contract closed',
+      status_changed_by_name: null,
+      status_changed_at: 'not-a-date'
+    });
+    mockService.list.mockResolvedValue(makePage([row]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await delayMs(0);
+    fixture.detectChanges();
+
+    const tooltip = fixture.debugElement.query(By.css('[data-testid="inactive-status-help"]')).injector.get(Tooltip);
+    expect(tooltip.content).toBe('Justification: Contract closed');
+    expect(tooltip.content).not.toContain('Date:');
+  });
+});
+
+describe('Bilateral mapping export toasts through the real interceptor (R-MFE-009 AC.3)', () => {
+  let fixture: ComponentFixture<BilateralMappingComponent>;
+  let component: BilateralMappingComponent;
+  let http: HttpTestingController;
+  let actions: { showToast: jest.Mock; showGlobalAlert: jest.Mock };
+
+  const envelopeBlob = (body: unknown): Blob => new Blob([JSON.stringify(body)], { type: 'application/json' });
+
+  beforeEach(async () => {
+    TestBed.resetTestingModule();
+    actions = { showToast: jest.fn(), showGlobalAlert: jest.fn() };
+    await TestBed.configureTestingModule({
+      imports: [BilateralMappingComponent],
+      providers: [
+        provideNoopAnimations(),
+        provideHttpClient(withInterceptors([httpErrorInterceptor])),
+        provideHttpClientTesting(),
+        BilateralMappingService,
+        ApiService,
+        ToPromiseService,
+        { provide: ActionsService, useValue: actions },
+        { provide: ClarityService, useValue: { trackEvent: jest.fn() } },
+        {
+          provide: CacheService,
+          useValue: {
+            isLoggedIn: jest.fn().mockReturnValue(true),
+            dataCache: jest.fn().mockReturnValue({
+              user: { sec_user_id: 1, first_name: 'Ada', last_name: 'Lovelace', email: 'ada@test.com' }
+            }),
+            currentResultIsLoading: signal(false),
+            greenChecks: signal({}),
+            currentResultId: jest.fn().mockReturnValue(null),
+            getCurrentNumericResultId: jest.fn().mockReturnValue(0)
+          }
+        },
+        { provide: ControlListCacheService, useValue: {} },
+        { provide: SignalEndpointService, useValue: { createEndpoint: () => ({ get: jest.fn(), post: jest.fn() }) } },
+        { provide: Router, useValue: { url: '/platform/administration/bilateral-mapping' } },
+        { provide: ImpersonationService, useValue: { active: jest.fn().mockReturnValue(false), end: jest.fn() } }
+      ],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(BilateralMappingComponent);
+    component = fixture.componentInstance;
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    for (const req of http.match(() => true)) {
+      if (req.request.responseType === 'blob') {
+        req.flush(new Blob(['{}']));
+      } else {
+        req.flush({});
+      }
+    }
+    http.verify();
+  });
+
+  async function ready(): Promise<void> {
+    fixture.detectChanges();
+    const initial = http.match(req => !req.url.includes('reports/bilateralMapping/xlsx'));
+    for (const req of initial) {
+      if (req.request.url.includes('coverage')) {
+        req.flush({
+          data: { reporting_year: 2026, mapped: 1, pending: 0, inactive: 0, reachable: 1 },
+          status: 200,
+          description: 'ok',
+          timestamp: '',
+          path: ''
+        });
+      } else {
+        req.flush({
+          data: { items: [], meta: { total: 0, page: 1, limit: 20, totalPages: 0 } },
+          status: 200,
+          description: 'ok',
+          timestamp: '',
+          path: ''
+        });
+      }
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  async function failExport(body: Blob): Promise<void> {
+    const pending = component.exportToExcel();
+    const exportReq = http.expectOne(req => req.url.includes('reports/bilateralMapping/xlsx'));
+    exportReq.flush(body, { status: 400, statusText: 'Bad Request' });
+    for (const req of http.match(req => req.url.includes('workers.dev'))) {
+      req.flush({});
+    }
+    await pending;
+    fixture.detectChanges();
+  }
+
+  it('shows exactly one toast with the string errors from the Blob envelope, and resets the button', async () => {
+    await ready();
+    await failExport(
+      envelopeBlob({
+        description: 'BadRequestException',
+        status: 400,
+        errors: 'Search is not valid',
+        timestamp: 't',
+        path: '/api/reports/bilateralMapping/xlsx'
+      })
+    );
+
+    expect(actions.showToast).toHaveBeenCalledTimes(1);
+    expect(actions.showToast).toHaveBeenCalledWith({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'Search is not valid'
+    });
+    expect(downloadBlob).not.toHaveBeenCalled();
+    expect(component.exporting()).toBe(false);
+    expect(exportButton(fixture.nativeElement).disabled).toBe(false);
+  });
+
+  it('shows exactly one toast with the errors array joined, not the exception class name', async () => {
+    await ready();
+    await failExport(
+      envelopeBlob({
+        description: 'UnprocessableEntityException',
+        status: 422,
+        errors: ['Quota exceeded', 'Year is closed'],
+        timestamp: 't',
+        path: '/api/reports/bilateralMapping/xlsx'
+      })
+    );
+
+    expect(actions.showToast).toHaveBeenCalledTimes(1);
+    expect(actions.showToast.mock.calls[0][0].detail).toBe('Quota exceeded, Year is closed');
+  });
+
+  it('shows the fallback toast when the error body is not JSON, and resets the button', async () => {
+    await ready();
+    await failExport(new Blob(['<html>nope</html>'], { type: 'text/html' }));
+
+    expect(actions.showToast).toHaveBeenCalledTimes(1);
+    expect(actions.showToast).toHaveBeenCalledWith({
+      severity: 'error',
+      summary: 'Error',
+      detail: 'The export could not be downloaded. Please try again.'
+    });
+    expect(component.exporting()).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import { CacheService } from './cache/cache.service';
 import { ControlListCacheService } from './control-list-cache.service';
 import { SignalEndpointService } from './signal-endpoint.service';
 import { environment } from '../../../environments/environment';
-import { HttpParams, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpHeaders, HttpParams, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { resultInterceptor } from '@shared/interceptors/result.interceptor';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -27,7 +27,8 @@ describe('ApiService', () => {
       patch: jest.fn(),
       delete: jest.fn(),
       getWithParams: jest.fn(),
-      getBlob: jest.fn()
+      getBlob: jest.fn(),
+      getBlobResponse: jest.fn()
     };
 
     mockCacheService = {
@@ -747,6 +748,20 @@ describe('ApiService', () => {
       const calledUrl = (mockToPromiseService.get as jest.Mock).mock.calls[0][0] as string;
       expect(calledUrl).not.toContain('v1/');
       expect(calledUrl).toBe('results/123/prms-sync/history');
+    });
+
+    it('should call GET_PrmsPushStatus with pushYear, noCache and useResultInterceptor', () => {
+      (mockToPromiseService.get as jest.Mock).mockResolvedValue({ data: {} });
+
+      service.GET_PrmsPushStatus(123, 2026);
+
+      expect(mockToPromiseService.get).toHaveBeenCalledTimes(1);
+      const [calledUrl, config] = (mockToPromiseService.get as jest.Mock).mock.calls[0] as [string, { params: HttpParams; noCache?: boolean; useResultInterceptor?: boolean }];
+      expect(calledUrl).toBe('results/123/prms-sync');
+      expect(calledUrl).not.toContain('v1/');
+      expect(config.useResultInterceptor).toBe(true);
+      expect(config.noCache).toBe(true);
+      expect(config.params.get('pushYear')).toBe('2026');
     });
 
     it('should call PATCH_Feedback', () => {
@@ -2125,6 +2140,37 @@ describe('ApiService', () => {
     });
   });
 
+  describe('GET_BilateralMappingXlsx', () => {
+    it('calls getBlobResponse on reports/bilateralMapping/xlsx with search, status and source only', async () => {
+      const file = { blob: new Blob(['x']), headers: new HttpHeaders() };
+      (mockToPromiseService.getBlobResponse as jest.Mock).mockResolvedValue(file);
+
+      const result = await service.GET_BilateralMappingXlsx({ search: 'rice', status: 'inactive', source: 'DERIVED' });
+
+      expect(result).toBe(file);
+      expect(mockToPromiseService.getBlob).not.toHaveBeenCalled();
+      expect(mockToPromiseService.getBlobResponse).toHaveBeenCalledWith('reports/bilateralMapping/xlsx', {
+        params: expect.any(HttpParams)
+      });
+      const params = (mockToPromiseService.getBlobResponse as jest.Mock).mock.calls[0][1].params as HttpParams;
+      expect(params.get('search')).toBe('rice');
+      expect(params.get('status')).toBe('inactive');
+      expect(params.get('source')).toBe('DERIVED');
+      expect(params.get('page')).toBeNull();
+      expect(params.get('limit')).toBeNull();
+      expect(params.get('is_active')).toBeNull();
+    });
+
+    it('omits status and source when they are all, and omits an empty search', async () => {
+      (mockToPromiseService.getBlobResponse as jest.Mock).mockResolvedValue({ blob: new Blob(['x']), headers: new HttpHeaders() });
+
+      await service.GET_BilateralMappingXlsx({ search: '   ', status: 'all' });
+
+      const params = (mockToPromiseService.getBlobResponse as jest.Mock).mock.calls[0][1].params as HttpParams;
+      expect(params.keys().length).toBe(0);
+    });
+  });
+
   describe('GET_ResultPdfReport', () => {
     it('should request the PDF report envelope with params and return the report URL response', async () => {
       const response = {
@@ -2445,6 +2491,7 @@ describe('ApiService — Innovation Use Details methods (HttpTestingController)'
     currentResultIsLoading: ReturnType<typeof signal<boolean>>;
     greenChecks: ReturnType<typeof signal<GreenChecks>>;
     getCurrentNumericResultId: () => number;
+    currentResultId: ReturnType<typeof signal<string | number>>;
     skipResultVersionParam: ReturnType<typeof signal<boolean>>;
   };
 
@@ -2453,6 +2500,7 @@ describe('ApiService — Innovation Use Details methods (HttpTestingController)'
       currentResultIsLoading: signal(false),
       greenChecks: signal<GreenChecks>({}),
       getCurrentNumericResultId: () => 123,
+      currentResultId: signal<string | number>('STAR-123'),
       // Down outside the create-result flow, which is what these outgoing-URL
       // expectations describe.
       skipResultVersionParam: signal(false)
@@ -2771,17 +2819,12 @@ describe('ApiService - remaining endpoint coverage', () => {
       expect(tp.patch).toHaveBeenCalledWith('bilateral-project-mappings/7', body, { useResultInterceptor: true });
     });
 
-    it('PATCH_BilateralProjectMappingDeactivate patches the deactivate route with empty body', async () => {
-      await service.PATCH_BilateralProjectMappingDeactivate(7);
-      expect(tp.patch).toHaveBeenCalledWith('bilateral-project-mappings/7/deactivate', {}, { useResultInterceptor: true });
+    it('PATCH_BilateralProjectMappingDeactivate patches the deactivate route with the justification body', async () => {
+      await service.PATCH_BilateralProjectMappingDeactivate(7, { justification: 'Closed' });
+      expect(tp.patch).toHaveBeenCalledWith('bilateral-project-mappings/7/deactivate', { justification: 'Closed' }, { useResultInterceptor: true });
     });
 
-    it('GET_BilateralMappingCoverage passes the phase when defined', async () => {
-      await service.GET_BilateralMappingCoverage(3);
-      expect(tp.getWithParams).toHaveBeenCalledWith('bilateral-project-mappings/coverage', { phase: '3' });
-    });
-
-    it('GET_BilateralMappingCoverage sends no phase when undefined', async () => {
+    it('GET_BilateralMappingCoverage sends no params', async () => {
       await service.GET_BilateralMappingCoverage();
       expect(tp.getWithParams).toHaveBeenCalledWith('bilateral-project-mappings/coverage', {});
     });
@@ -2817,11 +2860,6 @@ describe('ApiService - remaining endpoint coverage', () => {
     it('GET_ClarisaBilateralProjects uses plain get without search', async () => {
       await expect(service.GET_ClarisaBilateralProjects()).resolves.toEqual({ data: 'get' });
       expect(tp.get).toHaveBeenCalledWith('tools/clarisa/projects/bilateral', {});
-    });
-
-    it('GET_ClarisaProjectPhases gets the phases route', async () => {
-      await service.GET_ClarisaProjectPhases();
-      expect(tp.get).toHaveBeenCalledWith('tools/clarisa/projects/phases', {});
     });
   });
 

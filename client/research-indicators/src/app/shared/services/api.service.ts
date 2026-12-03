@@ -119,6 +119,7 @@ import { GetCurrentUser } from '../interfaces/get-current-user.interfce';
 import { PatchSubmitResult, PatchSubmitResultLatest } from '../interfaces/patch_submit-result.interface';
 import { PrmsSyncResponse } from '../interfaces/prms-sync.interface';
 import { PrmsSyncHistoryResponse } from '../interfaces/prms-sync-history.interface';
+import { PrmsPushStatusResponse } from '../interfaces/prms-push-status.interface';
 import { GetClarisaInstitutionsTypes } from '@shared/interfaces/get-clarisa-institutions-types.interface';
 import { GetSdgs } from '@shared/interfaces/get-sdgs.interface';
 import { PatchIpOwner } from '@shared/interfaces/patch-ip-owners';
@@ -129,7 +130,7 @@ import { ExtendedHttpErrorResponse } from '@shared/interfaces/http-error-respons
 import { GetVersions } from '@shared/interfaces/get-versions.interface';
 import { AskForHelp } from '../components/all-modals/modals-content/ask-for-help-modal/interfaces/ask-for-help.interface';
 import { GreenChecks } from '@shared/interfaces/get-green-checks.interface';
-import { HttpParams } from '@angular/common/http';
+import { HttpHeaders, HttpParams } from '@angular/common/http';
 import { AgrovocTerm } from '@shared/interfaces/agrovoc-term.interface';
 import { GetInnovationDetails } from '@shared/interfaces/get-innovation-details.interface';
 import { GetInnovationUseDetails } from '@shared/interfaces/get-innovation-use-details.interface';
@@ -147,12 +148,11 @@ import {
   AutomapperApplyResponse,
   AutomapperCoverage,
   AutomapperPreviewResponse,
-  AutomapperRunRequest,
   BilateralMappingListPage,
   BilateralMappingListQuery,
+  BilateralMappingUpsertResult,
   BilateralProjectMapping,
   ClarisaBilateralProjectOption,
-  ClarisaProjectPhasesResponse,
   CreateBilateralMappingBody,
   UpdateBilateralMappingBody
 } from '@interfaces/bilateral/bilateral-project-mapping.interface';
@@ -584,6 +584,22 @@ export class ApiService {
     }
 
     return this.TP.getBlob('reports/resultCenter/xlsx', { params });
+  };
+
+  /**
+   * Filtered bilateral-mapping workbook.
+   * Query is only `search`, `status` and `source`. The server rejects any other param.
+   * Omit `status`/`source` for "all", and omit an empty search.
+   */
+  GET_BilateralMappingXlsx = (
+    filters: Pick<BilateralMappingListQuery, 'search' | 'status' | 'source'> = {}
+  ): Promise<{ blob: Blob; headers: HttpHeaders }> => {
+    let params = new HttpParams();
+    const search = filters.search?.trim();
+    if (search) params = params.set('search', search);
+    if (filters.status && filters.status !== 'all') params = params.set('status', filters.status);
+    if (filters.source) params = params.set('source', filters.source);
+    return this.TP.getBlobResponse('reports/bilateralMapping/xlsx', { params });
   };
 
   GET_ResultPdfReport = async (
@@ -1093,7 +1109,7 @@ export class ApiService {
     return this.TP.get(url(), {});
   };
 
-  POST_BilateralProjectMapping = (body: CreateBilateralMappingBody): Promise<MainResponse<BilateralProjectMapping>> => {
+  POST_BilateralProjectMapping = (body: CreateBilateralMappingBody): Promise<MainResponse<BilateralMappingUpsertResult>> => {
     const url = () => `bilateral-project-mappings`;
     return this.TP.post(url(), body, { useResultInterceptor: true });
   };
@@ -1103,41 +1119,44 @@ export class ApiService {
     return this.TP.patch(url(), body, { useResultInterceptor: true });
   };
 
-  PATCH_BilateralProjectMappingDeactivate = (id: number): Promise<MainResponse<BilateralProjectMapping>> => {
+  PATCH_BilateralProjectMappingDeactivate = (
+    id: number,
+    body: { justification: string; notes?: string }
+  ): Promise<MainResponse<BilateralProjectMapping>> => {
     const url = () => `bilateral-project-mappings/${id}/deactivate`;
-    return this.TP.patch(url(), {}, { useResultInterceptor: true });
+    return this.TP.patch(url(), body, { useResultInterceptor: true });
   };
 
-  // @akili-spec docs/specs/bilateral/clarisa-automapper-s2 — T-05 / T-06
-  GET_BilateralMappingCoverage = (phase?: number): Promise<MainResponse<AutomapperCoverage>> => {
+  // Each key is included only when the caller set it.
+  // An omitted body becomes `{}` so activate with no edits keeps the empty body (R-MSE-005 AC.5).
+  PATCH_ActivateBilateralMapping = (
+    id: number,
+    body?: { notes?: string; clarisa_project_id?: number; justification?: string }
+  ): Promise<MainResponse<BilateralProjectMapping>> => {
+    const url = () => `bilateral-project-mappings/${id}/activate`;
+    return this.TP.patch(url(), body ?? {}, { useResultInterceptor: true });
+  };
+
+  // @akili-spec docs/specs/bilateral/annualized-project-mapping — T-08 / R-APM-003
+  // The year is resolved on the server. No `phase` query or body.
+  GET_BilateralMappingCoverage = (): Promise<MainResponse<AutomapperCoverage>> => {
     const url = () => `bilateral-project-mappings/coverage`;
-    const params: Record<string, string> = {};
-    if (phase !== undefined) params['phase'] = String(phase);
-    return this.TP.getWithParams(url(), params);
+    return this.TP.getWithParams(url(), {});
   };
 
-  POST_AutomapperPreview = (body?: AutomapperRunRequest): Promise<MainResponse<AutomapperPreviewResponse>> => {
+  POST_AutomapperPreview = (body: object = {}): Promise<MainResponse<AutomapperPreviewResponse>> => {
     const url = () => `bilateral-project-mappings/auto-map/preview`;
-    return this.TP.post(url(), body ?? {}, { useResultInterceptor: true });
+    return this.TP.post(url(), body, { useResultInterceptor: true });
   };
 
-  POST_AutomapperApply = (body?: AutomapperRunRequest): Promise<MainResponse<AutomapperApplyResponse>> => {
+  POST_AutomapperApply = (body: object = {}): Promise<MainResponse<AutomapperApplyResponse>> => {
     const url = () => `bilateral-project-mappings/auto-map/apply`;
-    return this.TP.post(url(), body ?? {}, { useResultInterceptor: true });
+    return this.TP.post(url(), body, { useResultInterceptor: true });
   };
 
   GET_ClarisaBilateralProjects = (search?: string): Promise<MainResponse<ClarisaBilateralProjectOption[]>> => {
     const url = () => `tools/clarisa/projects/bilateral`;
     if (search) return this.TP.getWithParams(url(), { search });
-    return this.TP.get(url(), {});
-  };
-
-  // @akili-spec docs/specs/bilateral/clarisa-phase-config-variable — T-03 / R-CPC-003
-  // Distinct CLARISA project phases present in the eligible cohort, with a
-  // per-year count. Powers the admin-editable year selector on the
-  // Configuration Variables edit modal (design.md §7.2).
-  GET_ClarisaProjectPhases = (): Promise<MainResponse<ClarisaProjectPhasesResponse>> => {
-    const url = () => `tools/clarisa/projects/phases`;
     return this.TP.get(url(), {});
   };
 
@@ -1307,6 +1326,19 @@ export class ApiService {
   GET_PrmsSyncHistory = (resultCode: number): Promise<MainResponse<PrmsSyncHistoryResponse>> => {
     const url = () => `results/${resultCode}/prms-sync/history`;
     return this.TP.get(url(), { useResultInterceptor: true });
+  };
+
+  GET_PrmsPushStatus = (resultCode: number, year?: number | string): Promise<MainResponse<PrmsPushStatusResponse>> => {
+    const url = () => `results/${resultCode}/prms-sync`;
+    let httpParams = new HttpParams();
+    if (year != null && `${year}` !== '') {
+      httpParams = httpParams.set('pushYear', String(year));
+    }
+    return this.TP.get(url(), {
+      ...(httpParams.keys().length ? { params: httpParams } : {}),
+      useResultInterceptor: true,
+      noCache: true
+    });
   };
 
   GET_ReviewStatuses = () => {

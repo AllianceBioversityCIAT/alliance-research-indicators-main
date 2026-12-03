@@ -12,10 +12,17 @@ export class ToPromiseService {
   http = inject(HttpClient);
   cacheService = inject(CacheService);
 
+  /** Result whose green checks are currently held in `CacheService.greenChecks`. */
+  private greenChecksResultId: string | number | null = null;
+
   private readonly TP = (subscription: Observable<any>, loadingTrigger?: boolean): Promise<MainResponse<any>> => {
     if (loadingTrigger) {
       this.cacheService.currentResultIsLoading.set(true);
-      this.cacheService.greenChecks.set({});
+      // H37 — clearing on every section load made the "sections completed" counter drop to 0
+      // and climb back (1/7 → 0/7 → 1/7). Only another result's checks must not linger.
+      if (this.greenChecksResultId !== this.cacheService.currentResultId()) {
+        this.cacheService.greenChecks.set({});
+      }
     }
 
     return firstValueFrom(
@@ -213,6 +220,41 @@ export class ToPromiseService {
     );
   };
 
+  /**
+   * Same request as `getBlob`, but keeps the response headers.
+   * `getBlob` drops them, so a caller that needs `Content-Disposition` uses this.
+   */
+  getBlobResponse = (url: string, config?: Config): Promise<{ blob: Blob; headers: HttpHeaders }> => {
+    let headers = new HttpHeaders();
+
+    if (config?.useResultInterceptor) {
+      headers = headers.set('X-Use-Year', 'true');
+    }
+    if (config?.platform) {
+      headers = headers.set('X-Platform', config.platform);
+    }
+    if (config?.noAuthInterceptor) {
+      headers = headers.set('no-auth-interceptor', 'true');
+    }
+
+    headers = this.applyAuthMarker(headers, config);
+
+    const fullUrl = this.getEnv(config?.isAuth) + url;
+
+    return firstValueFrom(
+      this.http.get(fullUrl, {
+        headers,
+        params: config?.params,
+        responseType: 'blob',
+        observe: 'response',
+        ...(config?.noCache && { cache: 'no-store' })
+      })
+    ).then(response => ({
+      blob: response.body ?? new Blob(),
+      headers: response.headers
+    }));
+  };
+
   getWithParams = <T>(url: string, params?: Record<string, string>, config?: Config) => {
     return this.TP(this.http.get<T>(this.getEnv(config?.isAuth) + url, { params }), config?.loadingTrigger);
   };
@@ -254,7 +296,9 @@ export class ToPromiseService {
   };
 
   async updateGreenChecks() {
+    const resultId = this.cacheService.currentResultId();
     const response = await this.getGreenChecks();
+    this.greenChecksResultId = resultId;
     // `greenChecks` is read as an object by every consumer — most directly by
     // ResultSidebarComponent's `greenChecks()[option.greenCheckKey]`. A failed
     // request resolves with `data: undefined` (see the catchError above, which

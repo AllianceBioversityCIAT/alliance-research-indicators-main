@@ -11,7 +11,6 @@ import { RolesGuard } from '../../../shared/guards/roles.guard';
 import { QueryParseBool } from '../../../shared/pipes/query-parse-boolean.pipe';
 import { ResponseUtils } from '../../../shared/utils/response.utils';
 import { ClarisaProjectsService } from './clarisa-projects.service';
-import { ClarisaProject } from './dto/clarisa-project.types';
 
 // @sdd-spec docs/specs/bugfix/bilateral-alliance-selector — T-04 / R-BAS-003, R-BAS-004, R-BAS-006
 // @sdd-spec docs/specs/bilateral-module/pending-items — T-15.15 / R-BIL-080 (UI)
@@ -44,13 +43,6 @@ export class ClarisaProjectsController {
       'Optional case-insensitive substring match on `short_name`, `full_name`, or `external_code`. Filtered in memory after the upstream cache.',
   })
   @ApiQuery({
-    name: 'phase',
-    required: false,
-    type: Number,
-    description:
-      'Optional explicit reporting phase filter (tier 1). Non-numeric value results in HTTP 400.',
-  })
-  @ApiQuery({
     name: 'only-with-science-programs',
     required: false,
     type: Boolean,
@@ -59,12 +51,10 @@ export class ClarisaProjectsController {
   })
   async listBilateral(
     @Query('search') search?: string,
-    @Query('phase') phase?: number,
     @Query('only-with-science-programs', QueryParseBool)
     onlyWithSciencePrograms?: boolean,
   ) {
     const all = await this.projectsService.listBilateralProjects({
-      phase,
       onlyWithSciencePrograms,
     });
     const needle = search?.trim().toLowerCase();
@@ -110,43 +100,9 @@ export class ClarisaProjectsController {
           phase: p.phase,
           source_center_acronym: p.source_center_acronym,
           has_science_programs: hasSciencePrograms,
-          science_programs: !hasSciencePrograms
-            ? []
-            : (p.project_mappings_array ?? [])
-                .filter((m) =>
-                  this.projectsService.hasSciencePrograms({
-                    project_mappings_array: [m],
-                  } as ClarisaProject),
-                )
-                .map((m) => ({
-                  code: m.global_unit_object?.smo_code,
-                  name: m.global_unit_object?.name,
-                  portfolio: m.global_unit_object?.portfolio_object?.acronym,
-                  allocation: m.allocation,
-                })),
+          science_programs: this.projectsService.scienceProgramsFor(p),
         };
       }),
-    });
-  }
-
-  // @akili-spec docs/specs/bilateral/clarisa-phase-config-variable — T-02 / R-CPC-003, NFR-CPC-002, NFR-CPC-003
-  //
-  // Sibling to `bilateral`, same roles/envelope/Swagger discipline. Powers
-  // the admin-editable year selector on the Configuration Variables screen
-  // (design.md §5) — thin delegate, no filtering logic here.
-  @Get('phases')
-  @Roles(SecRolesEnum.CENTER_ADMIN, SecRolesEnum.SYSTEM_ADMIN)
-  @ApiOperation({
-    summary:
-      'List distinct CLARISA project phases present in the eligible (bilateral + Alliance) cohort, with a per-year project count. Powers the admin-editable phase config selector.',
-  })
-  async getPhases() {
-    const result = await this.projectsService.getEligiblePhases();
-
-    return ResponseUtils.format({
-      description: 'CLARISA eligible project phases',
-      status: HttpStatus.OK,
-      data: result,
     });
   }
 }

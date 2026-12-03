@@ -6,9 +6,11 @@ import { buildResultLink } from '@shared/utils/result-link.util';
 import { PLATFORM_COLOR_MAP } from '@shared/constants/platform-colors';
 import { PfmMappingState, PfmPrmsStatus, PfmResultRow } from '../../pfm.interfaces';
 import { TooltipModule } from 'primeng/tooltip';
+import { TruncatedTextTooltipDirective } from '@shared/directives/truncated-text-tooltip.directive';
 import { FormatDatePipe } from '@shared/pipes/format-date.pipe';
 import { CustomTagComponent } from '@shared/components/custom-tag/custom-tag.component';
 import { PRMS_STATUS_BORDER, statusColor } from '@shared/constants/pfm-status-colors';
+import { PFM_HELP } from '../../pfm-help';
 
 /** Semantic token pair (foreground doubles as the outline) for a tag; bound as var() strings, never hex. */
 export interface PfmTagTone {
@@ -39,7 +41,7 @@ const PRMS_TONES: Record<Exclude<PfmPrmsStatus, 'Not sent'>, PfmTagTone> = {
 @Component({
   selector: 'tr[app-pfm-result-row]',
   host: { class: 'text-[14px]', 'data-testid': 'pfm-result-row', '[attr.data-result-code]': 'row().result_code' },
-  imports: [RouterLink, CustomTagComponent, TooltipModule, FormatDatePipe],
+  imports: [RouterLink, CustomTagComponent, TooltipModule, TruncatedTextTooltipDirective, FormatDatePipe],
   templateUrl: './pfm-result-row.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -50,6 +52,8 @@ export class PfmResultRowComponent {
   /** Same padding as the Results Center code chip (formatResultCode). */
   codeNumber = computed(() => String(this.row().official_code ?? '').padStart(3, '0'));
   fullTitle = computed(() => this.row().title || this.row().result_code);
+  /** A TIP row is shown for visibility only: the platform tag says so (DD-PFM-40). */
+  externalNote = computed(() => (this.row().is_external ? PFM_HELP.fromTip : undefined));
 
   /**
    * STAR tag tooltip: the status description, then the approval date when there is one.

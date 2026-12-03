@@ -30,8 +30,13 @@
         [statusColor]="cache.currentMetadata().result_status?.config?.color?.text ?? ''"
         [statusBackground]="cache.currentMetadata().result_status?.config?.color?.background ?? ''"
         [statusBorder]="cache.currentMetadata().result_status?.config?.color?.border ?? ''"
+        [icon]="true"
+        [iconName]="cache.currentMetadata().result_status?.config?.icon?.name ?? ''"
+        [iconColor]="cache.currentMetadata().result_status?.config?.icon?.color ?? ''"
+        [tooltip]="cache.currentMetadata().result_status?.description ?? ''"
         class="-mt-1"
-        [maxWidth]="'150px'"></app-custom-tag>
+        [maxWidth]="'180px'"
+        data-testid="sidebar-status-tag"></app-custom-tag>
     }
     <div class="flex w-full text-[13.5px] font-normal pt-3">
       <span class="text-[#E69F00] pr-1">{{ getCompletedCount() }}/{{ getTotalCount() }}</span> sections completed
@@ -181,12 +186,12 @@
           type="button"
           class="font-medium cursor-pointer disabled:cursor-default disabled:bg-[#E8EBED] disabled:text-[#A2A9AF] text-sm text-white px-6 py-2.5 rounded-xl transition-all duration-300 flex items-center justify-center gap-2"
           [ngClass]="{
-            'bg-[#035BA9] hover:bg-[#024987]': canSyncPrms() && !prmsSyncInFlight() && !prmsAlreadySynced(),
-            'bg-[#E8EBED] !text-[#8D9299]': !canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced()
+            'bg-[#035BA9] hover:bg-[#024987]': canSyncPrms() && !prmsSyncInFlight() && !prmsAlreadySynced() && !prmsPushStatusLoading() && !prmsHeldByPrms(),
+            'bg-[#E8EBED] !text-[#8D9299]': !canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced() || prmsPushStatusLoading() || prmsHeldByPrms()
           }"
           [pTooltip]="prmsSyncTooltip()"
           tooltipPosition="bottom"
-          [disabled]="!canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced()"
+          [disabled]="!canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced() || prmsPushStatusLoading() || prmsHeldByPrms()"
           [attr.aria-busy]="prmsSyncInFlight() ? 'true' : null"
           (click)="onPrmsSync()"
           data-testid="sidebar-prms-sync-button">

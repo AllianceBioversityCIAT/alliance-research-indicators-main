@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { catchError, timer, merge, throwError, ignoreElements, from, switchMap } from 'rxjs';
+import { catchError, timer, merge, throwError, ignoreElements, from, switchMap, EMPTY } from 'rxjs';
 import { inject } from '@angular/core';
 import { ActionsService } from '@services/actions.service';
 import { CacheService } from '../services/cache/cache.service';
@@ -56,14 +56,19 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
   const timeoutCheck = timer(5000).pipe(
     switchMap(() => {
       const timeoutObj = createErrorObj('pending', 'Request is taking longer than 5 seconds to respond');
-      return from(api.saveErrors(timeoutObj));
+      // H58 — the tracker answering 500 must never fail the user's own, still-pending request.
+      return from(api.saveErrors(timeoutObj)).pipe(catchError(() => EMPTY));
     }),
     ignoreElements() // Ignore the timer values
   );
 
+  // H58 — file exports (blob responses) legitimately take longer than 5 s; reporting them as
+  // slow requests sent a POST to the error tracker on every Excel export.
+  const slowRequestCheck = req.responseType === 'blob' ? EMPTY : timeoutCheck;
+
   // Use merge instead of race to run both observables
   return merge(
-    timeoutCheck,
+    slowRequestCheck,
     next(req).pipe(
       catchError((error: HttpErrorResponse) => {
         const errorObj = createErrorObj('error', error.message, error);
@@ -80,15 +85,14 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
           // Toast burst: short-circuit if a concurrent 403 already ended the session, so
           // N concurrent SESSION_INVALID responses produce exactly one end + one toast.
           if (impersonation.active()) {
-            from(impersonation.end('server-invalid'))
-              .subscribe({
-                next: () => {
-                  actions.showToast({ severity: 'warning', summary: 'Simulation expired', detail: 'Simulation expired' });
-                },
-                error: (endError: unknown) => {
-                  console.error('Failed to end impersonation session after SESSION_INVALID', endError);
-                }
-              });
+            from(impersonation.end('server-invalid')).subscribe({
+              next: () => {
+                actions.showToast({ severity: 'warning', summary: 'Simulation expired', detail: 'Simulation expired' });
+              },
+              error: (endError: unknown) => {
+                console.error('Failed to end impersonation session after SESSION_INVALID', endError);
+              }
+            });
           }
           return throwError(() => error);
         }
@@ -97,7 +101,6 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
           return throwError(() => error);
         }
 
-        
         const isAiFormalizeError = error.status === 502 && req.url.includes('results/ai/formalize');
 
         const isPoolFundingTagValidationError = error.status === 400 && req.url.includes('/pool-funding-tag');
@@ -126,6 +129,11 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
           error.status !== 401 &&
           req.url.includes('/strategy-framework');
 
+        // The bilateral mapping export owns its toast. The component reads the
+        // Blob error body and shows `errors`. A second toast here would duplicate it.
+        // URL only, like isPrmsSyncError: 400, 403, 422 and 503 are all handled there.
+        const isBilateralMappingExportError = req.url.includes('reports/bilateralMapping/xlsx');
+
         // The download button owns this error. The body is a Blob, so a toast
         // here would be the technical "Http failure…" message.
         const isOicrWordTemplateError = req.url.includes('oicr/word-template');
@@ -146,6 +154,7 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
           !isPrmsSyncError &&
           !isAgrovocSearchError &&
           !isStrategyFrameworkClientError &&
+          !isBilateralMappingExportError &&
           !isOicrWordTemplateError &&
           !isOicrLegacyDetailsError &&
           !isOicrLegacyTemplateError
