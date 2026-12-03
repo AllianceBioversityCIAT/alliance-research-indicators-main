@@ -293,3 +293,9 @@
   - **BUDGET TRIPWIRE FIRED AGAIN:** the total (≈1,754) exceeds the owner's working budget of ~1,100. Tests still dominate: T-03 alone is 505 test lines and 42 production lines. T-05 (read-only editor and HITL) has not started.
 - **Gate:** **STOP — budget tripwire, escalated to the owner.** Not auto-approved.
 
+#### Budget tripwire decision #2 (2026-12-03)
+
+- **Owner answer:** "Continue to T-05".
+- **Scope:** T-05 is specified in full, including its tests, followed by the HITL visual check in light and dark.
+- **Commit hold:** T-05 is not committed until the owner approves the visual check.
+
