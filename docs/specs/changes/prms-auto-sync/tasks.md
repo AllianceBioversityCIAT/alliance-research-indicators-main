@@ -84,7 +84,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** green; falsifier observed; build green.
 - **Review:** `checklist`
 - **Skills:** `nestjs-expert`, `tdd`
-- **Size:** S · **Status:** todo
+- **Size:** S · **Status:** [x] done (PASS attempt 1, 2026-12-03)
 
 ### T-04 — `PrmsAutoSyncTrigger` service
 

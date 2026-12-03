@@ -123,3 +123,36 @@
 - **Running totals (budget tripwire):** tasks 2/9; LOC ≈ 440 (T-02: 94 ins / 17 del) of ~800; review rounds 3/11. Within budget.
 - **Gate:** auto-approved (pre-approved for routine progress).
 
+### T-03 — `sync()` accepts an explicit acting user
+
+- **Date:** 2026-12-03 · **Status:** PASS (attempt 1)
+- **Requirements:** R-PAS-004 (no request-scoped read in background); NFR-PAS-003
+- **Implementer:** fresh Claude `akili-implementer` (sonnet). Effort medium. Skills `nestjs-expert`, `tdd` (task defaults).
+- **Brief addition (same requirement, not new scope):** every `this.currentUser` read on the sync path must use the resolved id, proven by a throwing-getter test.
+- **Files changed:** `result-prms-sync.service.ts` (`SyncOptions.actingUserId?: number`; `const userId = options.actingUserId ?? this.currentUser.user_id` at `:252`) + `result-prms-sync.service.spec.ts` (3 tests).
+- **Consumer grep:** 86 hits in total. Production callers: 2, both unchanged (`tip-integration.service.ts:927`, `result-prms-sync.controller.ts:190`). Integration callers: `result-prms-sync-claim-concurrency.integration-spec.ts:241-242` and `tip-prms-push.integration-spec.ts:320,359,386`.
+- **Red at baseline:** interface field added, read unchanged → `Expected: 77 / Received: 5`. The throwing-getter test failed with `request-scoped user read in background`. The first try without the field was a TS2353 compile error, recorded as not-a-red.
+- **Falsifier:** read reverted → both discriminating tests red again; restored.
+- **Implementer verification:**
+  - `npm test -- --silent`: 554 suites / 7163 tests passed.
+  - eslint clean.
+  - build green.
+- **Evidence re-run (Leader, inline): VERIFIED.**
+  - `npx jest src/domain/entities/result-prms-sync src/domain/tools/tip-integration --silent`: 17 suites / 385 tests passed.
+  - `npm run test:integration -- tip-prms-push`: 6/6 passed.
+  - eslint exit 0; build exit 0.
+  - `grep this.currentUser`: one read at `:252`.
+- **Reviewer (akili-reviewer, opus, fresh): PASS.** *"The T-03 change matches design.md §3.1 word for word."* The Reviewer independently confirmed:
+  - `currentUser` appears only at `:243` (constructor) and `:252`.
+  - No injected collaborator uses `CurrentUserUtil` or `REQUEST`.
+- **ADVISORY (recorded, non-gating):**
+  - **Reliability:** `??` treats `null` as absent.
+  - **Readability:** the throwing-getter test could also assert settle/staff lookup.
+  - **Risk:** `ResultPrmsSyncService` injects REQUEST-scoped `CurrentUserUtil`, so Nest makes it request-scoped. The background call runs on the finished request's instance.
+- **Forward pointers → T-04** (carry in the brief, `[advisory-grade]`; both sit inside T-04's own R-PAS-004 clause):
+  - (1) The trigger must not call `sync()` with a null/undefined `actingUserId`.
+  - (2) Confirm that nothing else on the request-scoped `ResultPrmsSyncService` instance depends on the request being alive when `sync()` runs un-awaited.
+- **spawns:** Implementer `not reported by host` (14 calls, 126k tokens), ended complete; Reviewer `not reported by host`, ended complete.
+- **Running totals:** tasks 3/9; LOC ≈ 510 (T-03: 70 ins / 1 del) of ~800; review rounds 4/11. Within budget.
+- **Gate:** auto-approved (pre-approved for routine progress).
+

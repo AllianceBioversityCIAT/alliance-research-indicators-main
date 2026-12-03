@@ -180,6 +180,12 @@ export interface SyncOptions {
    * Absent is the HTTP route.
    */
   origin?: 'TIP_SYNC';
+  /**
+   * Server-only. Background callers (no request) pass the acting user so the
+   * request-scoped CurrentUserUtil is never read (R-PAS-004). Absent is the
+   * HTTP route.
+   */
+  actingUserId?: number;
   /** Null and absent both refuse; neither falls back to the stored alignment. */
   tocMapping?: TipTocMappingDto | null;
   author?: {
@@ -243,7 +249,7 @@ export class ResultPrmsSyncService {
     options: SyncOptions = {},
   ): Promise<PrmsSyncResponseData> {
     const environment = this.appConfig.ARI_IS_PRODUCTION ? 'PROD' : 'TEST';
-    const userId = this.currentUser.user_id;
+    const userId = options.actingUserId ?? this.currentUser.user_id;
     const snapshot = await this.logRepository.loadGateSnapshot(resultId);
     if (options.origin === 'TIP_SYNC') {
       snapshot.origin = options.origin;
