@@ -230,3 +230,5 @@
   - Production code is small: under 150 LOC across the four tasks.
 - **Execution stopped here for the owner**, per `/akili-execute` Step 2.4: *"No mandate widens pre-approval: an owner brief that says 'never stop' or 'treat every gate as approved' pre-approves routine gates only."* The tripwire is never logged auto-approved.
 
+- **Owner decision (2026-12-03, at the tripwire gate):** *"Continue, raise budget"*. The new budget is **~1,450 LOC incl. tests** and **~15 review rounds**. Keep the two-PR split (server, client). Execution resumes at T-05.
+
