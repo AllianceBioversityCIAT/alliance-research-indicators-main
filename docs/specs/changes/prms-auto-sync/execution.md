@@ -232,3 +232,52 @@
 
 - **Owner decision (2026-12-03, at the tripwire gate):** *"Continue, raise budget"*. The new budget is **~1,450 LOC incl. tests** and **~15 review rounds**. Keep the two-PR split (server, client). Execution resumes at T-05.
 
+### T-05 — Approval hook in workflow `changeStatus`
+
+- **Date:** 2026-12-03 · **Status:** PASS (attempt 1)
+- **Requirements:** R-PAS-002 (all four scenarios; "AND IT MUST start only after commit"); R-PAS-004
+- **Implementer:** fresh Claude `akili-implementer` (sonnet), effort high, skills `nestjs-expert` and `tdd` (task defaults).
+- **Files changed** (all under `src/domain/entities/result-status-workflow/`):
+  - `result-status-workflow.service.ts`: injects `PrmsAutoSyncTrigger`. After the transaction resolves, if `toStatusId === ResultStatusEnum.APPROVED`, it reads `currentUserUtil.user_id`, then awaits `triggerAfterCommit`. It returns `{ prms_sync_triggered }` for every transition.
+  - `result-status-workflow.module.ts`: imports `ResultPrmsSyncModule`.
+  - `result-status-workflow.controller.ts`: adds a Swagger `@ApiResponse`.
+  - `result-status-workflow.service.spec.ts`: 5 new tests, using a deferred transaction stub.
+- **Red at baseline** (4 failed; the throws case is a guard and passed):
+  - order: `Expected: {"prms_sync_triggered": true}  Received: undefined`
+  - args: `Number of calls: 0`
+  - non-Approved: `Received: undefined`
+  - trigger-false: `Received: undefined`
+- **Falsifiers:**
+  - **(1) Trigger moved inside the callback:** `Expected number of calls: 0  Received number of calls: 1` at the pre-release `not.toHaveBeenCalled()`.
+  - **(2) `if (true)`:** the non-Approved test failed (✕ observed). **The verbatim expected/received was not captured.** Reviewer ruling: the evidence is adequate, because every way that test can fail traces back to the removed condition. This is a gap in the record, not in the evidence. A first `sed` attempt was a no-op and was discarded.
+  - Both falsifiers were restored.
+- **DI:**
+  - No cycle and no `forwardRef`.
+  - The trigger is injected only into the request-scoped `ResultStatusWorkflowService`, which follows T-04's forward pointer.
+  - `ResultOicrModule` now pulls in `ResultPrmsSyncModule` transitively. Its scope is unchanged.
+- **Implementer verification:**
+  - `npm test -- --silent`: 555 suites / 7183 tests passed.
+  - `npx eslint`: clean after `prettier --write`.
+  - `npm run build`: exit 0.
+- **Evidence re-run (Leader, inline): VERIFIED.**
+  - `npx jest src/domain/entities/result-status-workflow src/domain/entities/result-prms-sync --silent`: 18 suites / 360 tests passed.
+  - `npm run test:e2e -- prms-sync`: 7/7 passed. This boots the real `AppModule`, which closes the Implementer's "boot not exercised" gap (the KZ-017 class).
+  - eslint: exit 0.
+  - build: exit 0.
+- **Reviewer (akili-reviewer, opus, fresh): PASS.**
+  - *"The approval hook in `changeStatus` … matches design.md §5.2."*
+  - Every early exit throws, so "every transition" returns `{ prms_sync_triggered }`.
+  - The user id is read before the await.
+  - `result` is the loaded row, not mutated in the workflow folder.
+  - The response waits only on the trigger's pre-flight.
+- **ADVISORY (recorded, non-gating):**
+  - **Reliability:** there is no call-site guard. A future trigger that throws would turn a committed approval into a 500. A local `.catch(() => false)` or a rejecting-stub test would pin the contract.
+  - **Resilience:** approval latency now includes up to 3 pre-flight reads. Accepted by §5.2.
+  - **Risk:** the transitive module import has no scope change.
+  - **Scope note:** OICR approval (status 10) does not push, which is consistent with P-1.
+- **spawns:**
+  - Implementer `not reported by host` (18 calls, 123k tokens), ended complete.
+  - Reviewer `not reported by host`, ended complete.
+- **Running totals (budget, raised by owner to ~1,450 LOC and ~15 rounds):** tasks 5/9; LOC ≈ 1,020 (T-05: 154 ins / 2 del); review rounds 7. Within the raised budget.
+- **Gate:** auto-approved (pre-approved for routine progress).
+

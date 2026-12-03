@@ -8,6 +8,8 @@ import { StatusWorkflowFunctionHandlerService } from './function-handler.service
 import { ResultStatusWorkflow } from './entities/result-status-workflow.entity';
 import { ResultStatus } from '../result-status/entities/result-status.entity';
 import { Result } from '../results/entities/result.entity';
+import { PrmsAutoSyncTrigger } from '../result-prms-sync/prms-auto-sync.trigger';
+import { ResultStatusEnum } from '../result-status/enum/result-status.enum';
 
 describe('ResultStatusWorkflowService', () => {
   let service: ResultStatusWorkflowService;
@@ -16,6 +18,7 @@ describe('ResultStatusWorkflowService', () => {
   const mockStatusFind = jest.fn();
   const mockResultFindOne = jest.fn();
   const mockTransaction = jest.fn();
+  const mockTriggerAfterCommit = jest.fn();
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -61,6 +64,10 @@ describe('ResultStatusWorkflowService', () => {
         {
           provide: StatusWorkflowFunctionHandlerService,
           useValue: {},
+        },
+        {
+          provide: PrmsAutoSyncTrigger,
+          useValue: { triggerAfterCommit: mockTriggerAfterCommit },
         },
       ],
     }).compile();
@@ -380,6 +387,117 @@ describe('ResultStatusWorkflowService', () => {
       ).resolves.not.toThrow();
 
       expect(mockTransaction).toHaveBeenCalled();
+    });
+
+    // @akili-spec changes/prms-auto-sync R-PAS-002 / R-PAS-004
+    describe('PRMS auto-sync after approval', () => {
+      const stageTransition = (toStatusId: number) => {
+        mockResultFindOne.mockResolvedValue({
+          result_id: 1,
+          indicator_id: 1,
+          result_status_id: 5,
+          result_official_code: 4321,
+          report_year_id: 2025,
+        });
+        mockWorkflowFindOne.mockResolvedValue({
+          from_status_id: 5,
+          to_status_id: toStatusId,
+          config: { actions: [] },
+        });
+      };
+      const managerStub = () => {
+        const repo = {
+          insert: jest.fn().mockResolvedValue({
+            identifiers: [{ submission_history_id: 10 }],
+          }),
+          findOne: jest.fn().mockResolvedValue({
+            submission_history_id: 10,
+            created_at: new Date(),
+          }),
+          update: jest.fn().mockResolvedValue(undefined),
+        };
+        return { getRepository: jest.fn().mockReturnValue(repo) };
+      };
+      /** Deferred transaction: runs the callback now, resolves only on demand. */
+      const deferTransaction = () => {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        mockTransaction.mockImplementation(async (cb) => {
+          await cb(managerStub());
+          await gate;
+        });
+        return release;
+      };
+      const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+      it('starts the trigger only after the transaction promise resolves', async () => {
+        stageTransition(ResultStatusEnum.APPROVED);
+        mockTriggerAfterCommit.mockResolvedValue(true);
+        const release = deferTransaction();
+
+        const pending = service.changeStatus(1, ResultStatusEnum.APPROVED, {
+          submission_comment: 'ok',
+        } as any);
+        await flush();
+        expect(mockTransaction).toHaveBeenCalledTimes(1);
+        expect(mockTriggerAfterCommit).not.toHaveBeenCalled();
+
+        release();
+        await expect(pending).resolves.toEqual({ prms_sync_triggered: true });
+        expect(mockTriggerAfterCommit).toHaveBeenCalledTimes(1);
+      });
+
+      it('passes the official code, report year and acting user id', async () => {
+        stageTransition(ResultStatusEnum.APPROVED);
+        mockTriggerAfterCommit.mockResolvedValue(true);
+        mockTransaction.mockImplementation(async (cb) => cb(managerStub()));
+
+        await service.changeStatus(1, ResultStatusEnum.APPROVED, {
+          submission_comment: 'ok',
+        } as any);
+
+        expect(mockTriggerAfterCommit).toHaveBeenCalledWith({
+          resultOfficialCode: 4321,
+          year: 2025,
+          actingUserId: 1,
+        });
+      });
+
+      it('does not call the trigger for a non-Approved target and returns false', async () => {
+        stageTransition(ResultStatusEnum.SUBMITTED);
+        mockTransaction.mockImplementation(async (cb) => cb(managerStub()));
+
+        await expect(
+          service.changeStatus(1, ResultStatusEnum.SUBMITTED, {
+            submission_comment: 'ok',
+          } as any),
+        ).resolves.toEqual({ prms_sync_triggered: false });
+        expect(mockTriggerAfterCommit).not.toHaveBeenCalled();
+      });
+
+      it('returns false when the trigger resolves false', async () => {
+        stageTransition(ResultStatusEnum.APPROVED);
+        mockTriggerAfterCommit.mockResolvedValue(false);
+        mockTransaction.mockImplementation(async (cb) => cb(managerStub()));
+
+        await expect(
+          service.changeStatus(1, ResultStatusEnum.APPROVED, {
+            submission_comment: 'ok',
+          } as any),
+        ).resolves.toEqual({ prms_sync_triggered: false });
+      });
+
+      it('does not call the trigger when the transaction throws', async () => {
+        stageTransition(ResultStatusEnum.APPROVED);
+        mockTransaction.mockRejectedValue(new Error('rollback'));
+
+        await expect(
+          service.changeStatus(1, ResultStatusEnum.APPROVED, {
+            submission_comment: 'ok',
+          } as any),
+        ).rejects.toThrow('rollback');
+        expect(mockTriggerAfterCommit).not.toHaveBeenCalled();
+      });
     });
 
     // @sdd-spec docs/specs/results-center/external-results-readonly-view — R-RC-012

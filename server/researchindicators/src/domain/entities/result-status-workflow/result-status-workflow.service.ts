@@ -30,6 +30,8 @@ import {
 import Handlebars from 'handlebars';
 import { LoggerUtil } from '../../shared/utils/logger.util';
 import { format } from 'date-fns';
+import { ResultStatusEnum } from '../result-status/enum/result-status.enum';
+import { PrmsAutoSyncTrigger } from '../result-prms-sync/prms-auto-sync.trigger';
 
 @Injectable()
 export class ResultStatusWorkflowService {
@@ -49,6 +51,7 @@ export class ResultStatusWorkflowService {
     private readonly currentResult: ResultsUtil,
     private readonly currentUserUtil: CurrentUserUtil,
     private readonly handlerService: StatusWorkflowFunctionHandlerService,
+    private readonly prmsAutoSyncTrigger: PrmsAutoSyncTrigger,
   ) {}
 
   private async getStatusesByIds(statusIds: number[]) {
@@ -238,7 +241,7 @@ export class ResultStatusWorkflowService {
     resultId: number,
     toStatusId: number,
     aditionalData: AditionalDataChangeStatusDto,
-  ) {
+  ): Promise<{ prms_sync_triggered: boolean }> {
     const result = await this.dataSource.getRepository(Result).findOne({
       where: {
         result_id: resultId,
@@ -313,6 +316,21 @@ export class ResultStatusWorkflowService {
         generalData,
       );
     });
+
+    // @akili-spec changes/prms-auto-sync R-PAS-002 / R-PAS-004
+    // Only after the transaction has committed, so the PRMS push never sees
+    // an uncommitted approval. The user id is read here, while the request is
+    // still live, and handed to the background push.
+    let prmsSyncTriggered = false;
+    if (toStatusId === ResultStatusEnum.APPROVED) {
+      const actingUserId = this.currentUserUtil.user_id;
+      prmsSyncTriggered = await this.prmsAutoSyncTrigger.triggerAfterCommit({
+        resultOfficialCode: result.result_official_code,
+        year: result.report_year_id,
+        actingUserId,
+      });
+    }
+    return { prms_sync_triggered: prmsSyncTriggered };
   }
 
   private sortActionsByPriority(

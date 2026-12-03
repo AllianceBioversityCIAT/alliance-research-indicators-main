@@ -5,6 +5,7 @@ import { StatusWorkflowFunctionHandlerService } from './function-handler.service
 import { ResultStatusWorkflowRepository } from './repositories/result-status-workflow.repository';
 import { MessageMicroservice } from '../../tools/broker/message.microservice';
 import { GreenChecksModule } from '../green-checks/green-checks.module';
+import { ResultPrmsSyncModule } from '../result-prms-sync/result-prms-sync.module';
 
 @Module({
   controllers: [ResultStatusWorkflowController],
@@ -14,7 +15,7 @@ import { GreenChecksModule } from '../green-checks/green-checks.module';
     ResultStatusWorkflowRepository,
     MessageMicroservice,
   ],
-  imports: [GreenChecksModule],
+  imports: [GreenChecksModule, ResultPrmsSyncModule],
   exports: [
     ResultStatusWorkflowService,
     ResultStatusWorkflowRepository,

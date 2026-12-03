@@ -116,7 +116,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** green; falsifiers observed; full server suite green; build green.
 - **Review:** `full` — transaction ordering.
 - **Skills:** `nestjs-expert`, `tdd`
-- **Size:** S · **Status:** todo
+- **Size:** S · **Status:** [x] done (PASS attempt 1, 2026-12-03)
 
 ### T-06 — Save hook in `BilateralController.updateAlignment`
 
