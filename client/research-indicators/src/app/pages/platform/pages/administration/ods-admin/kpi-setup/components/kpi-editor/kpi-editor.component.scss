@@ -20,6 +20,18 @@
   min-width: 0;
 }
 
+// A fieldset has UA border, padding and min-width: reset them and keep the form's column rhythm so the sections do not shift (T-05, P-12).
+.kpi-editor__fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .kpi-editor__top {
   display: flex;
   flex-wrap: wrap;

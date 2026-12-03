@@ -53,6 +53,7 @@
               optionLabel="label"
               optionValue="value"
               [ngModel]="row.target === '' ? null : row.target"
+              [disabled]="readOnly()"
               (onChange)="onInput(row.orgUnitId, $event.value ?? '')"
               [showClear]="true"
               appendTo="body"

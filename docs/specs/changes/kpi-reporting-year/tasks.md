@@ -2,7 +2,7 @@
 
 - **Module:** institutional-kpis (server) + KPI setup page (client)
 - **Spec id:** changes/kpi-reporting-year
-- **Status:** not-started — approved 2026-12-03 (Phase 3 gate, David)
+- **Status:** done 2026-12-03 — all 5 tasks PASS (see execution.md); approved 2026-12-03 (Phase 3 gate, David)
 - **Owner:** David (implementation via `akili-implementer`, review via `akili-reviewer`)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (R-KRY-001…006, NFR-KRY-001…003)
 - **Linked design:** [`./design.md`](design.md), Judgment Day **APPROVED** ([`judgment.md`](judgment.md))
@@ -232,7 +232,7 @@ Parallel-safe: T-03 (server) with T-04 (client), editing only. T-05 waits for bo
 - **Skills:** `angular-developer`, `ui-ux-pro-max`, `tdd`
 
 ### T-05 — Editor read-only mode, then HITL
-- **Status:** pending · **Size:** M · **Depends:** T-04, T-03
+- **Status:** [x] done (2026-12-03, PASS + owner HITL approved — see execution.md) · **Size:** M · **Depends:** T-04, T-03
 - **Requirements:**
   - R-KRY-006 *Editor in a past year*: "every field is read-only, Save KPI and Delete are not shown, and the leave button reads Close", and "AND IT MUST NOT show the unsaved-changes prompt on close".
   - R-KRY-006 *RY moves while the editor is open*: the server 409 shows in the existing alert, the editor stays open, and the user's input stays on screen.

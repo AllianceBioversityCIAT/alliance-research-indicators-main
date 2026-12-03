@@ -47,360 +47,365 @@
         >
       </div>
 
-      <!-- DEFINITION -->
-      <section class="kpi-editor__section" aria-labelledby="kpiSecDefinition">
-        <h3 id="kpiSecDefinition" class="kpi-editor__section-title">Definition</h3>
-        <div class="kpi-editor__grid kpi-editor__grid--2">
-          <div class="ods-field">
-            <label for="kpiIndicator" class="label"
-              >Indicator <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
-                >· performance area › dimension › indicator</span
-              ></label
-            >
-            <p-select
-              inputId="kpiIndicator"
-              [options]="indicatorOptions()"
-              optionLabel="label"
-              optionValue="id"
-              formControlName="indicatorId"
-              (onChange)="onIndicator($event.value)"
-              [filter]="true"
-              appendTo="body"
-              panelStyleClass="kpi-select-panel"
-              styleClass="w-full"
-              ariaLabel="Indicator"
-              placeholder="Select an indicator"
-              data-testid="field-indicator">
-            </p-select>
-            @if (moveText(); as text) {
-              <p class="ods-field__hint" data-testid="move-message">{{ text }}</p>
-            }
-          </div>
-          <div class="ods-field">
-            <label for="kpiObjective" class="label"
-              >Institutional objective <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
-                >· linked to {{ selectedIndicator()?.code ?? 'the indicator' }} listed first</span
-              ></label
-            >
-            <p-select
-              inputId="kpiObjective"
-              [options]="objectiveOptions()"
-              optionLabel="label"
-              optionValue="id"
-              formControlName="objectiveId"
-              [showClear]="true"
-              [filter]="true"
-              appendTo="body"
-              panelStyleClass="kpi-select-panel"
-              [styleClass]="empty('objective') ? 'w-full ods-field--empty' : 'w-full'"
-              ariaLabel="Institutional objective"
-              placeholder="Select an objective…"
-              data-testid="field-objective">
-            </p-select>
-          </div>
-        </div>
-        <div class="ods-field">
-          <label for="kpiStatement" class="label"
-            >KPI statement <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
-              >· clear and measurable</span
-            ></label
-          >
-          <textarea
-            pTextarea
-            id="kpiStatement"
-            formControlName="statement"
-            rows="3"
-            maxlength="500"
-            required
-            data-testid="field-statement"></textarea>
-        </div>
-        <div class="ods-field">
-          <label for="kpiCalculation" class="label"
-            >Calculation method <span class="kpi-editor__aside">· numerator / denominator and rules</span></label
-          >
-          <textarea
-            pTextarea
-            id="kpiCalculation"
-            formControlName="calculationMethod"
-            rows="3"
-            maxlength="2000"
-            data-testid="field-calculation"></textarea>
-        </div>
-      </section>
-
-      <!-- MEASUREMENT -->
-      <section class="kpi-editor__section" aria-labelledby="kpiSecMeasurement">
-        <h3 id="kpiSecMeasurement" class="kpi-editor__section-title">Measurement</h3>
-        <div class="kpi-editor__grid kpi-editor__grid--4">
-          <div class="ods-field">
-            <label for="kpiUnit" class="label">Unit of measure <span class="text-red-500" aria-hidden="true">*</span></label>
-            <p-select
-              inputId="kpiUnit"
-              [options]="unitOptions()"
-              optionLabel="label"
-              optionValue="id"
-              formControlName="unitValueId"
-              (onChange)="onUnit($event.value)"
-              [showClear]="true"
-              appendTo="body"
-              [styleClass]="empty('unit_of_measure') ? 'w-full ods-field--empty' : 'w-full'"
-              ariaLabel="Unit of measure"
-              placeholder="Select a unit…"
-              data-testid="field-unit">
-            </p-select>
-          </div>
-          <div class="ods-field">
-            <label for="kpiBaseline" class="label">Baseline <span class="text-red-500" aria-hidden="true">*</span></label>
-            <input
-              pInputText
-              id="kpiBaseline"
-              placeholder="Current value"
-              type="text"
-              formControlName="baseline"
-              maxlength="100"
-              autocomplete="off"
-              [class.ods-field--empty]="empty('baseline')"
-              data-testid="field-baseline" />
-          </div>
-          <div class="ods-field">
-            <label for="kpiTarget" class="label">{{ year() }} target (value) <span class="text-red-500" aria-hidden="true">*</span></label>
-            @if (mode() === 'BY_UNIT') {
-              <input
-                pInputText
-                id="kpiTarget"
-                type="text"
-                readonly
-                [value]="targetShown()"
-                aria-describedby="kpiTargetHint"
-                [class.ods-field--empty]="empty('unit_target')"
-                data-testid="field-target-sum" />
-              <p id="kpiTargetHint" class="ods-field__hint" data-testid="target-sum-hint">Sum of the unit targets below</p>
-            } @else if (isBoolean()) {
+      <!-- @akili-spec changes/kpi-reporting-year T-05 — design §7.3: the fieldset wraps the sections only; the top bar and the footer stay live (P-12). -->
+      <fieldset class="kpi-editor__fieldset" [disabled]="state.readOnly()">
+        <!-- DEFINITION -->
+        <section class="kpi-editor__section" aria-labelledby="kpiSecDefinition">
+          <h3 id="kpiSecDefinition" class="kpi-editor__section-title">Definition</h3>
+          <div class="kpi-editor__grid kpi-editor__grid--2">
+            <div class="ods-field">
+              <label for="kpiIndicator" class="label"
+                >Indicator <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
+                  >· performance area › dimension › indicator</span
+                ></label
+              >
               <p-select
-                inputId="kpiTarget"
-                [options]="yesNo"
+                inputId="kpiIndicator"
+                [options]="indicatorOptions()"
                 optionLabel="label"
-                optionValue="value"
-                [ngModel]="values().target === '' ? null : values().target"
-                [ngModelOptions]="{ standalone: true }"
-                (onChange)="onTargetSelect($event.value)"
+                optionValue="id"
+                formControlName="indicatorId"
+                (onChange)="onIndicator($event.value)"
+                [filter]="true"
+                appendTo="body"
+                panelStyleClass="kpi-select-panel"
+                styleClass="w-full"
+                ariaLabel="Indicator"
+                placeholder="Select an indicator"
+                data-testid="field-indicator">
+              </p-select>
+              @if (moveText(); as text) {
+                <p class="ods-field__hint" data-testid="move-message">{{ text }}</p>
+              }
+            </div>
+            <div class="ods-field">
+              <label for="kpiObjective" class="label"
+                >Institutional objective <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
+                  >· linked to {{ selectedIndicator()?.code ?? 'the indicator' }} listed first</span
+                ></label
+              >
+              <p-select
+                inputId="kpiObjective"
+                [options]="objectiveOptions()"
+                optionLabel="label"
+                optionValue="id"
+                formControlName="objectiveId"
+                [showClear]="true"
+                [filter]="true"
+                appendTo="body"
+                panelStyleClass="kpi-select-panel"
+                [styleClass]="empty('objective') ? 'w-full ods-field--empty' : 'w-full'"
+                ariaLabel="Institutional objective"
+                placeholder="Select an objective…"
+                data-testid="field-objective">
+              </p-select>
+            </div>
+          </div>
+          <div class="ods-field">
+            <label for="kpiStatement" class="label"
+              >KPI statement <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
+                >· clear and measurable</span
+              ></label
+            >
+            <textarea
+              pTextarea
+              id="kpiStatement"
+              formControlName="statement"
+              rows="3"
+              maxlength="500"
+              required
+              data-testid="field-statement"></textarea>
+          </div>
+          <div class="ods-field">
+            <label for="kpiCalculation" class="label"
+              >Calculation method <span class="kpi-editor__aside">· numerator / denominator and rules</span></label
+            >
+            <textarea
+              pTextarea
+              id="kpiCalculation"
+              formControlName="calculationMethod"
+              rows="3"
+              maxlength="2000"
+              data-testid="field-calculation"></textarea>
+          </div>
+        </section>
+
+        <!-- MEASUREMENT -->
+        <section class="kpi-editor__section" aria-labelledby="kpiSecMeasurement">
+          <h3 id="kpiSecMeasurement" class="kpi-editor__section-title">Measurement</h3>
+          <div class="kpi-editor__grid kpi-editor__grid--4">
+            <div class="ods-field">
+              <label for="kpiUnit" class="label">Unit of measure <span class="text-red-500" aria-hidden="true">*</span></label>
+              <p-select
+                inputId="kpiUnit"
+                [options]="unitOptions()"
+                optionLabel="label"
+                optionValue="id"
+                formControlName="unitValueId"
+                (onChange)="onUnit($event.value)"
                 [showClear]="true"
                 appendTo="body"
-                [styleClass]="empty('target') ? 'w-full ods-field--empty' : 'w-full'"
-                ariaLabel="Target"
-                data-testid="field-target-select">
+                [styleClass]="empty('unit_of_measure') ? 'w-full ods-field--empty' : 'w-full'"
+                ariaLabel="Unit of measure"
+                placeholder="Select a unit…"
+                data-testid="field-unit">
               </p-select>
-            } @else {
+            </div>
+            <div class="ods-field">
+              <label for="kpiBaseline" class="label">Baseline <span class="text-red-500" aria-hidden="true">*</span></label>
               <input
                 pInputText
-                id="kpiTarget"
+                id="kpiBaseline"
+                placeholder="Current value"
                 type="text"
-                inputmode="decimal"
-                formControlName="target"
+                formControlName="baseline"
+                maxlength="100"
                 autocomplete="off"
-                [placeholder]="'End of ' + year()"
-                [class.ods-field--empty]="empty('target')"
-                [class.ods-field--invalid]="targetError() !== null"
-                [attr.aria-invalid]="targetError() !== null ? 'true' : null"
-                [attr.aria-describedby]="targetError() !== null ? 'kpiTargetError' : null"
-                data-testid="field-target" />
-            }
-            @if (targetError(); as message) {
-              <p id="kpiTargetError" class="ods-field__message" data-testid="target-error">{{ message }}</p>
-            }
-            @if (previousTarget(); as text) {
-              <p class="ods-field__hint" data-testid="previous-target">{{ text }}</p>
-            }
+                [class.ods-field--empty]="empty('baseline')"
+                data-testid="field-baseline" />
+            </div>
+            <div class="ods-field">
+              <label for="kpiTarget" class="label">{{ year() }} target (value) <span class="text-red-500" aria-hidden="true">*</span></label>
+              @if (mode() === 'BY_UNIT') {
+                <input
+                  pInputText
+                  id="kpiTarget"
+                  type="text"
+                  readonly
+                  [value]="targetShown()"
+                  aria-describedby="kpiTargetHint"
+                  [class.ods-field--empty]="empty('unit_target')"
+                  data-testid="field-target-sum" />
+                <p id="kpiTargetHint" class="ods-field__hint" data-testid="target-sum-hint">Sum of the unit targets below</p>
+              } @else if (isBoolean()) {
+                <p-select
+                  inputId="kpiTarget"
+                  [options]="yesNo"
+                  optionLabel="label"
+                  optionValue="value"
+                  [ngModel]="values().target === '' ? null : values().target"
+                  [ngModelOptions]="{ standalone: true }"
+                  [disabled]="state.readOnly()"
+                  (onChange)="onTargetSelect($event.value)"
+                  [showClear]="true"
+                  appendTo="body"
+                  [styleClass]="empty('target') ? 'w-full ods-field--empty' : 'w-full'"
+                  ariaLabel="Target"
+                  data-testid="field-target-select">
+                </p-select>
+              } @else {
+                <input
+                  pInputText
+                  id="kpiTarget"
+                  type="text"
+                  inputmode="decimal"
+                  formControlName="target"
+                  autocomplete="off"
+                  [placeholder]="'End of ' + year()"
+                  [class.ods-field--empty]="empty('target')"
+                  [class.ods-field--invalid]="targetError() !== null"
+                  [attr.aria-invalid]="targetError() !== null ? 'true' : null"
+                  [attr.aria-describedby]="targetError() !== null ? 'kpiTargetError' : null"
+                  data-testid="field-target" />
+              }
+              @if (targetError(); as message) {
+                <p id="kpiTargetError" class="ods-field__message" data-testid="target-error">{{ message }}</p>
+              }
+              @if (previousTarget(); as text) {
+                <p class="ods-field__hint" data-testid="previous-target">{{ text }}</p>
+              }
+            </div>
+            <div class="ods-field">
+              <label for="kpiFrequency" class="label">Frequency <span class="text-red-500" aria-hidden="true">*</span></label>
+              <p-select
+                inputId="kpiFrequency"
+                [options]="frequencyOptions()"
+                optionLabel="label"
+                optionValue="id"
+                formControlName="frequencyValueId"
+                [showClear]="true"
+                appendTo="body"
+                [styleClass]="empty('frequency') ? 'w-full ods-field--empty' : 'w-full'"
+                ariaLabel="Frequency"
+                placeholder="Select…"
+                data-testid="field-frequency">
+              </p-select>
+            </div>
+            <div class="ods-field kpi-editor__span-2">
+              <span id="kpiDirectionLabel" class="label"
+                >Direction <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
+                  >· which way is better</span
+                ></span
+              >
+              <app-kpi-segmented
+                [options]="directionSegments()"
+                [value]="values().directionValueId"
+                [empty]="empty('direction')"
+                labelledBy="kpiDirectionLabel"
+                (picked)="onDirection($event)"
+                data-testid="field-direction" />
+            </div>
+            <div class="ods-field">
+              <label for="kpiDataSource" class="label">Data source <span class="kpi-editor__aside">· system or report</span></label>
+              <input
+                pInputText
+                id="kpiDataSource"
+                type="text"
+                formControlName="dataSource"
+                maxlength="500"
+                autocomplete="off"
+                placeholder="e.g. Agresso, STAR, Workday"
+                data-testid="field-data-source" />
+            </div>
+            <div class="ods-field">
+              <label for="kpiEvidence" class="label">Evidence <span class="kpi-editor__aside">· what supports the value</span></label>
+              <input
+                pInputText
+                id="kpiEvidence"
+                type="text"
+                formControlName="evidence"
+                maxlength="500"
+                autocomplete="off"
+                placeholder="Documents or records"
+                data-testid="field-evidence" />
+            </div>
           </div>
-          <div class="ods-field">
-            <label for="kpiFrequency" class="label">Frequency <span class="text-red-500" aria-hidden="true">*</span></label>
-            <p-select
-              inputId="kpiFrequency"
-              [options]="frequencyOptions()"
-              optionLabel="label"
-              optionValue="id"
-              formControlName="frequencyValueId"
-              [showClear]="true"
-              appendTo="body"
-              [styleClass]="empty('frequency') ? 'w-full ods-field--empty' : 'w-full'"
-              ariaLabel="Frequency"
-              placeholder="Select…"
-              data-testid="field-frequency">
-            </p-select>
-          </div>
-          <div class="ods-field kpi-editor__span-2">
-            <span id="kpiDirectionLabel" class="label"
-              >Direction <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
-                >· which way is better</span
-              ></span
-            >
-            <app-kpi-segmented
-              [options]="directionSegments()"
-              [value]="values().directionValueId"
-              [empty]="empty('direction')"
-              labelledBy="kpiDirectionLabel"
-              (picked)="onDirection($event)"
-              data-testid="field-direction" />
-          </div>
-          <div class="ods-field">
-            <label for="kpiDataSource" class="label">Data source <span class="kpi-editor__aside">· system or report</span></label>
-            <input
-              pInputText
-              id="kpiDataSource"
-              type="text"
-              formControlName="dataSource"
-              maxlength="500"
-              autocomplete="off"
-              placeholder="e.g. Agresso, STAR, Workday"
-              data-testid="field-data-source" />
-          </div>
-          <div class="ods-field">
-            <label for="kpiEvidence" class="label">Evidence <span class="kpi-editor__aside">· what supports the value</span></label>
-            <input
-              pInputText
-              id="kpiEvidence"
-              type="text"
-              formControlName="evidence"
-              maxlength="500"
-              autocomplete="off"
-              placeholder="Documents or records"
-              data-testid="field-evidence" />
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- HOW IS THE TARGET SET -->
-      <section class="kpi-editor__section">
-        <app-kpi-target-section
-          [mode]="mode()"
-          [available]="byUnitAvailable()"
-          [rows]="targetRows()"
-          [sumText]="sumText()"
-          [isBoolean]="isBoolean()"
-          [year]="year()"
-          (modeChange)="onMode($event)"
-          (unitTargetChange)="onUnitTarget($event)" />
-      </section>
+        <!-- HOW IS THE TARGET SET -->
+        <section class="kpi-editor__section">
+          <app-kpi-target-section
+            [mode]="mode()"
+            [available]="byUnitAvailable()"
+            [rows]="targetRows()"
+            [sumText]="sumText()"
+            [isBoolean]="isBoolean()"
+            [year]="year()"
+            (modeChange)="onMode($event)"
+            (unitTargetChange)="onUnitTarget($event)"
+            [readOnly]="state.readOnly()" />
+        </section>
 
-      <!-- ACCOUNTABILITY -->
-      <section class="kpi-editor__section" aria-labelledby="kpiSecAccountability">
-        <h3 id="kpiSecAccountability" class="kpi-editor__section-title">Accountability</h3>
-        <div class="kpi-editor__grid kpi-editor__grid--2">
-          <div data-testid="owners">
-            <app-staff-picker
-              inputId="kpiOwnerPicker"
-              label="KPI owner"
-              labelAside="· accountable for the result"
-              [required]="true"
-              [hint]="ownerHint()"
-              [hintTestId]="legacyOwner() ? 'legacy-owner' : 'owner-hint'"
-              [hintIcon]="legacyOwner() ? 'pi pi-history' : ''"
-              [searchIcon]="true"
-              [empty]="empty('owner')"
-              placeholder="Search Alliance staff by name or email"
-              [people]="owners()"
-              (peopleChange)="onOwners($event)" />
+        <!-- ACCOUNTABILITY -->
+        <section class="kpi-editor__section" aria-labelledby="kpiSecAccountability">
+          <h3 id="kpiSecAccountability" class="kpi-editor__section-title">Accountability</h3>
+          <div class="kpi-editor__grid kpi-editor__grid--2">
+            <div data-testid="owners">
+              <app-staff-picker
+                inputId="kpiOwnerPicker"
+                label="KPI owner"
+                labelAside="· accountable for the result"
+                [required]="true"
+                [hint]="ownerHint()"
+                [hintTestId]="legacyOwner() ? 'legacy-owner' : 'owner-hint'"
+                [hintIcon]="legacyOwner() ? 'pi pi-history' : ''"
+                [searchIcon]="true"
+                [empty]="empty('owner')"
+                placeholder="Search Alliance staff by name or email"
+                [people]="owners()"
+                (peopleChange)="onOwners($event)" />
+            </div>
+            <div data-testid="custodians">
+              <app-staff-picker
+                inputId="kpiCustodianPicker"
+                label="KPI custodian"
+                labelAside="· responsible for reporting progress"
+                [required]="true"
+                hint="Reports progress each year in Report KPIs."
+                hintTestId="custodian-hint"
+                [searchIcon]="true"
+                [empty]="empty('custodian')"
+                placeholder="Search Alliance staff by name or email"
+                [people]="custodians()"
+                (peopleChange)="onCustodians($event)" />
+            </div>
           </div>
-          <div data-testid="custodians">
-            <app-staff-picker
-              inputId="kpiCustodianPicker"
-              label="KPI custodian"
-              labelAside="· responsible for reporting progress"
-              [required]="true"
-              hint="Reports progress each year in Report KPIs."
-              hintTestId="custodian-hint"
-              [searchIcon]="true"
-              [empty]="empty('custodian')"
-              placeholder="Search Alliance staff by name or email"
-              [people]="custodians()"
-              (peopleChange)="onCustodians($event)" />
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- CLASSIFICATION -->
-      <section class="kpi-editor__section" aria-labelledby="kpiSecClassification">
-        <h3 id="kpiSecClassification" class="kpi-editor__section-title">Classification</h3>
-        <div class="kpi-editor__grid kpi-editor__grid--3">
+        <!-- CLASSIFICATION -->
+        <section class="kpi-editor__section" aria-labelledby="kpiSecClassification">
+          <h3 id="kpiSecClassification" class="kpi-editor__section-title">Classification</h3>
+          <div class="kpi-editor__grid kpi-editor__grid--3">
+            <div class="ods-field">
+              <span id="kpiLevelLabel" class="label">KPI level <span class="text-red-500" aria-hidden="true">*</span></span>
+              <app-kpi-segmented
+                [options]="levelSegments()"
+                [value]="values().levelValueId"
+                [empty]="empty('level')"
+                labelledBy="kpiLevelLabel"
+                (picked)="onLevel($event)"
+                data-testid="field-level" />
+              @if (levelHint(); as hint) {
+                <p class="ods-field__hint" data-testid="level-hint">{{ hint }}</p>
+              }
+            </div>
+            <div class="ods-field">
+              <span id="kpiSmtLabel" class="label">To present to SMT <span class="text-red-500" aria-hidden="true">*</span></span>
+              <app-kpi-segmented
+                [options]="smtSegments()"
+                [value]="values().presentToSmt"
+                [empty]="empty('smt')"
+                labelledBy="kpiSmtLabel"
+                describedBy="kpiSmtHint"
+                (picked)="setSmt($any($event))"
+                data-testid="field-smt" />
+              @if (!levelAllowsSmt()) {
+                <p id="kpiSmtHint" class="ods-field__hint kpi-editor__hint--warn" data-testid="smt-disabled-text">
+                  Only Strategic KPIs can be presented to the SMT. Set the KPI level first.
+                </p>
+              } @else {
+                <p id="kpiSmtHint" class="ods-field__hint" [class.kpi-editor__hint--warn]="smtHintWarn()" data-testid="smt-remaining">
+                  {{ smtHint() }}
+                </p>
+              }
+              @if (smtError(); as message) {
+                <p class="ods-field__message" role="alert" data-testid="smt-error">{{ message }}</p>
+              }
+              @if (smtWarning()) {
+                <p class="ods-field__message" data-testid="smt-warning">
+                  No KPI selected for the SMT yet. At least one Strategic KPI per indicator should be selected.
+                </p>
+              }
+            </div>
+            <div class="ods-field">
+              <span id="kpiJointLabel" class="label">Joint reporting between units</span>
+              <app-kpi-segmented
+                [options]="jointSegments"
+                [value]="values().jointReporting"
+                labelledBy="kpiJointLabel"
+                (picked)="setJoint($any($event))"
+                data-testid="field-joint" />
+              <p class="ods-field__hint" data-testid="joint-hint">{{ jointHint() }}</p>
+              @if (jointError(); as message) {
+                <p class="ods-field__message" role="alert" data-testid="joint-error">{{ message }}</p>
+              }
+            </div>
+          </div>
+        </section>
+
+        <!-- CONTRIBUTING UNITS -->
+        <section class="kpi-editor__section" aria-labelledby="kpiSecUnits">
+          <h3 id="kpiSecUnits" class="kpi-editor__section-title">Contributing units</h3>
+          <app-kpi-unit-picker
+            inputId="kpiUnits"
+            label="Contributing departments, offices and units"
+            aside="· at least one"
+            [options]="orgUnits()"
+            [chips]="selectedUnits()"
+            [year]="year()"
+            [empty]="empty('contributing_unit')"
+            (valueChange)="onUnits($event)"
+            data-testid="field-units" />
+        </section>
+
+        <section class="kpi-editor__section" aria-labelledby="kpiSecComments">
+          <h3 id="kpiSecComments" class="kpi-editor__section-title">Comments</h3>
           <div class="ods-field">
-            <span id="kpiLevelLabel" class="label">KPI level <span class="text-red-500" aria-hidden="true">*</span></span>
-            <app-kpi-segmented
-              [options]="levelSegments()"
-              [value]="values().levelValueId"
-              [empty]="empty('level')"
-              labelledBy="kpiLevelLabel"
-              (picked)="onLevel($event)"
-              data-testid="field-level" />
-            @if (levelHint(); as hint) {
-              <p class="ods-field__hint" data-testid="level-hint">{{ hint }}</p>
-            }
+            <label for="kpiComments" class="label">Comments</label>
+            <textarea pTextarea id="kpiComments" formControlName="comments" rows="3" maxlength="2000" data-testid="field-comments"></textarea>
           </div>
-          <div class="ods-field">
-            <span id="kpiSmtLabel" class="label">To present to SMT <span class="text-red-500" aria-hidden="true">*</span></span>
-            <app-kpi-segmented
-              [options]="smtSegments()"
-              [value]="values().presentToSmt"
-              [empty]="empty('smt')"
-              labelledBy="kpiSmtLabel"
-              describedBy="kpiSmtHint"
-              (picked)="setSmt($any($event))"
-              data-testid="field-smt" />
-            @if (!levelAllowsSmt()) {
-              <p id="kpiSmtHint" class="ods-field__hint kpi-editor__hint--warn" data-testid="smt-disabled-text">
-                Only Strategic KPIs can be presented to the SMT. Set the KPI level first.
-              </p>
-            } @else {
-              <p id="kpiSmtHint" class="ods-field__hint" [class.kpi-editor__hint--warn]="smtHintWarn()" data-testid="smt-remaining">
-                {{ smtHint() }}
-              </p>
-            }
-            @if (smtError(); as message) {
-              <p class="ods-field__message" role="alert" data-testid="smt-error">{{ message }}</p>
-            }
-            @if (smtWarning()) {
-              <p class="ods-field__message" data-testid="smt-warning">
-                No KPI selected for the SMT yet. At least one Strategic KPI per indicator should be selected.
-              </p>
-            }
-          </div>
-          <div class="ods-field">
-            <span id="kpiJointLabel" class="label">Joint reporting between units</span>
-            <app-kpi-segmented
-              [options]="jointSegments"
-              [value]="values().jointReporting"
-              labelledBy="kpiJointLabel"
-              (picked)="setJoint($any($event))"
-              data-testid="field-joint" />
-            <p class="ods-field__hint" data-testid="joint-hint">{{ jointHint() }}</p>
-            @if (jointError(); as message) {
-              <p class="ods-field__message" role="alert" data-testid="joint-error">{{ message }}</p>
-            }
-          </div>
-        </div>
-      </section>
-
-      <!-- CONTRIBUTING UNITS -->
-      <section class="kpi-editor__section" aria-labelledby="kpiSecUnits">
-        <h3 id="kpiSecUnits" class="kpi-editor__section-title">Contributing units</h3>
-        <app-kpi-unit-picker
-          inputId="kpiUnits"
-          label="Contributing departments, offices and units"
-          aside="· at least one"
-          [options]="orgUnits()"
-          [chips]="selectedUnits()"
-          [year]="year()"
-          [empty]="empty('contributing_unit')"
-          (valueChange)="onUnits($event)"
-          data-testid="field-units" />
-      </section>
-
-      <section class="kpi-editor__section" aria-labelledby="kpiSecComments">
-        <h3 id="kpiSecComments" class="kpi-editor__section-title">Comments</h3>
-        <div class="ods-field">
-          <label for="kpiComments" class="label">Comments</label>
-          <textarea pTextarea id="kpiComments" formControlName="comments" rows="3" maxlength="2000" data-testid="field-comments"></textarea>
-        </div>
-      </section>
+        </section>
+      </fieldset>
 
       @if (formError(); as message) {
         <p class="m-0 text-sm leading-[1.5] atc-red-1" role="alert" data-testid="editor-form-error">{{ message }}</p>
@@ -431,7 +436,7 @@
           }
         </div>
         <div class="kpi-editor__commit">
-          @if (yearId() !== null) {
+          @if (yearId() !== null && !state.readOnly()) {
             <span [attr.title]="deleteBlocked() ? deleteBlockedText : null" data-testid="editor-delete-wrap">
               <button
                 type="button"
@@ -453,26 +458,28 @@
             class="ods-cancel flex cursor-pointer items-center gap-2 border-2 font-medium border-[var(--ac-light-blue-400)] text-[var(--ac-light-blue-400)] px-4 py-2 rounded-[13px] text-[15px]"
             (click)="leave()"
             data-testid="editor-cancel">
-            Cancel
+            {{ state.readOnly() ? 'Close' : 'Cancel' }}
           </button>
-          <span [attr.title]="hasStatement() ? null : saveDisabledText" data-testid="editor-save-wrap">
-            <button
-              type="submit"
-              class="ods-save flex cursor-pointer items-center gap-2 border-2 border-transparent bg-[var(--ac-green-400)] text-[var(--ac-white-1)] px-5 py-2 rounded-[13px] text-[15px] disabled:cursor-default disabled:border-transparent disabled:bg-[var(--ac-grey-200)] disabled:text-[var(--ac-grey-500)]"
-              [disabled]="saving() || !hasStatement() || blocked()"
-              [attr.aria-describedby]="hasStatement() ? null : 'kpiSaveReason'"
-              [attr.aria-busy]="saving() ? 'true' : null"
-              data-testid="editor-save">
-              @if (saving()) {
-                <i class="pi pi-spinner pi-spin !text-[12px]" aria-hidden="true"></i>
-              } @else {
-                <i class="pi pi-save !text-[12px] -scale-x-100" aria-hidden="true"></i>
-              }
-              Save KPI
-            </button>
-          </span>
-          @if (!hasStatement()) {
-            <p id="kpiSaveReason" class="sr-only" data-testid="save-reason">{{ saveDisabledText }}</p>
+          @if (!state.readOnly()) {
+            <span [attr.title]="hasStatement() ? null : saveDisabledText" data-testid="editor-save-wrap">
+              <button
+                type="submit"
+                class="ods-save flex cursor-pointer items-center gap-2 border-2 border-transparent bg-[var(--ac-green-400)] text-[var(--ac-white-1)] px-5 py-2 rounded-[13px] text-[15px] disabled:cursor-default disabled:border-transparent disabled:bg-[var(--ac-grey-200)] disabled:text-[var(--ac-grey-500)]"
+                [disabled]="saving() || !hasStatement() || blocked()"
+                [attr.aria-describedby]="hasStatement() ? null : 'kpiSaveReason'"
+                [attr.aria-busy]="saving() ? 'true' : null"
+                data-testid="editor-save">
+                @if (saving()) {
+                  <i class="pi pi-spinner pi-spin !text-[12px]" aria-hidden="true"></i>
+                } @else {
+                  <i class="pi pi-save !text-[12px] -scale-x-100" aria-hidden="true"></i>
+                }
+                Save KPI
+              </button>
+            </span>
+            @if (!hasStatement()) {
+              <p id="kpiSaveReason" class="sr-only" data-testid="save-reason">{{ saveDisabledText }}</p>
+            }
           }
         </div>
       </div>

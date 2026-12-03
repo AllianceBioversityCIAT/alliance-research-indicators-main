@@ -37,6 +37,8 @@ export class KpiTargetSectionComponent {
   readonly sumText = input('');
   readonly isBoolean = input(false);
   readonly year = input.required<number>();
+  /** The year is read-only (R-KRY-006): the editor feeds it; the select is not in the editor's form, so it disables itself. */
+  readonly readOnly = input(false);
 
   readonly modeChange = output<KpiTargetMode>();
   readonly unitTargetChange = output<{ orgUnitId: number; value: string }>();

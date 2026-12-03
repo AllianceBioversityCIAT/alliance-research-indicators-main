@@ -299,3 +299,95 @@
 - **Scope:** T-05 is specified in full, including its tests, followed by the HITL visual check in light and dark.
 - **Commit hold:** T-05 is not committed until the owner approves the visual check.
 
+### T-05 — Editor read-only mode — **code PASS, HITL pending** (2026-12-03)
+
+- **Attempts:** 1 · **Package:** client
+- **Skills:** `angular-developer`, `ui-ux-pro-max`, `tdd` (as in the task) · **Effort:** xhigh (J-1 mechanism)
+- **Runtime events:** none
+- **Spawns:**
+  - implementer (sonnet): 49 calls, 189,808 tokens; ended partial (owner HITL owed)
+  - reviewer (opus): ended complete
+- **Files changed** (`client/.../kpi-setup/components/`):
+  - `kpi-editor/kpi-editor.component.{ts,html,scss,spec.ts}`
+  - `kpi-target-section/kpi-target-section.component.{ts,html}`
+  - Raw diff: 686+/350−. About 650 of those lines are prettier re-indenting the html inside the new fieldset. With whitespace ignored: 343+/7−.
+- **Red (a)**, quoted from the interim version that bound `[disabled]` on all 6 selects, with no `form.disable()` and no fieldset. Test "opens none of the 5 editor selects, and no form value changes":
+  - `field-frequency` / `field-indicator` / `field-objective` / `field-unit` opened (`true`)
+  - `field-target-select` stayed shut
+  - This confirms P-11 empirically.
+  - Two setup reds were seen first and not counted: a null `.p-select` query, and jsdom's `window.matchMedia is not a function` (now stubbed).
+- **Enabled-case proof:** with phase `reporting`, the same click path opens all 5 editor selects, the target-section select, and the Browse dialog.
+- **Falsifiers:**
+  - (b) Whole form in the fieldset: 3 red (History dialog, Close/back to list, Close without prompt).
+  - (c) `leave()` returns early: 2 red (`Expected "list" Received "editor"`).
+  - (d) Reworded, see deviations below. Unconditional `enable()`: 1 red (`enable` expected 0 calls, received 1).
+  - (e) `[readOnly]` dropped from the target section: 1 red. This only happened after asserting each select's own `disabled` flag. jsdom blocks clicks inside a disabled fieldset, while a browser does not for a `div role=combobox` (P-8). The first version was green under (e). KZ-017 comment in the spec.
+- **Implementer verification:**
+  - kpi-setup specs: 12 suites / 518 tests
+  - lint: pass
+  - build: exit 0
+  - tsc: 943 errors, all pre-existing; 0 in touched files
+- **Evidence re-run (Leader inline): VERIFIED**
+  - full client `npm test -- --silent`: 10,004 / 10,004 tests passed. One suite, `dynamic-component-selector.component.spec.ts`, failed with zero failed tests: a jest worker SIGSEGV ("Test suite failed to run"), the known runner flake. It passed on re-run (2/2).
+  - lint: exit 0
+  - tsc: 943 total, 0 in touched files
+  - `ng build`: exit 0
+- **Reviewer: PASS (opus).**
+  - All three layers are present: the effect enables only on true→false; the fieldset `:51-408` wraps the sections only, with back, the alert and the footer outside; explicit `[disabled]` on both ngModel selects.
+  - Values come from `getRawValue()`, so disabling loses nothing.
+  - `leave()` skips the discard guard only when read-only. `save()` returns early, and Enter is tested against a normal editor that does save.
+  - `onSaveFailure` handles both save and delete. `refreshContext` runs only on `year_read_only`.
+  - Tests mount the real editor and the real p-select.
+  - The `disabled` flag is asserted for all 6 selects.
+  - The strip renders above the editor: the deadline card is outside `view() === 'list'`.
+  - No shared component changed.
+- **Deviations from the task text (accepted by the reviewer, recorded):**
+  1. **Falsifier (d) reworded.** "Mid-edit flip re-enables" cannot be observed, because the editor has no per-control disables and an extra `enable()` on a fresh form does nothing. The test checks the invariant instead: 0 `enable` calls on mount and on the flip to read-only, exactly 1 on the way back, with `form().disabled` checked at each step. The mid-edit flip end state (disabled, typed value kept, Close without a prompt) has its own test.
+  2. **Autocompletes are asserted `:disabled`, not clicked.** Staff-picker `:15` and unit-picker `:43` have no `[dropdown]` and no `completeOnFocus`, so they open only by typing, which a disabled native input blocks.
+  3. The fieldset also gets `display:flex; flex-direction:column; gap:22px` to keep the form's 22px rhythm. This goes beyond the reset the task specifies. The look goes to the HITL.
+  4. The label reads *Close* only when read-only, and *Cancel* otherwise.
+- **ADVISORY (recorded, no rework):**
+  - The `matchMedia` stub is not restored in `afterAll`.
+  - `void refreshContext()` is fire-and-forget. T-04's reviewer confirmed `refreshContext` is silent when the request is rejected.
+  - `min-width: 0` duplicates `min-inline-size: 0`.
+- **Not Done / Assumptions (verbatim, implementer):**
+  - Layout and look of the fieldset (no grid shift, disabled styling, focus ring) are not measurable in jsdom (KZ-017). They go to the owner's native run.
+  - Per design §7.3, I did not add a "re-apply the per-control disabled rules" step on leaving read-only. The editor has none today.
+  - I did not run the red baseline `grep -c` on the two files. The behavioural red (a) was observed and quoted.
+- **Owed:** the owner HITL (tasks.md T-05 Done criteria, items 1–4), plus a dark-theme screenshot carried over from the T-04 advisory. The task stays `[~]`, and nothing is committed until the owner approves (`no-commit-before-visual-approval`).
+- **Requirements covered (code):** R-KRY-006 *Editor in a past year* and *RY moves while the editor is open*; R-KRY-005 strip in the editor view (by template reading, the look still pending).
+- **Running totals:**
+  - tasks: 4/5 `[x]`, T-05 `[~]`
+  - LOC: client 622 + 349 (whitespace-ignored) = 971; server 1,129. Total ≈2,100 raw-equivalent.
+  - review rounds: 6/7
+  - The working budget was already exceeded and the owner chose to continue (decision #2).
+- **Gate:** STOP for the owner HITL.
+
+#### T-05 HITL — **APPROVED** (2026-12-03)
+
+- **Owner:** "aprobado, haz el commit de T-05", given after the 5-point visual check list (light and dark, including the dark-mode contrast of about 2.3:1).
+- **Result:** T-05 moves from `[~]` to `[x]` and is committed.
+- **Dark-mode contrast:** accepted as is. Following the owner's standing preference for visual consistency over WCAG AA, no colour swap was requested.
+
+## 3. Summary
+
+| Task | Result | Attempts | Commit |
+| --- | --- | --- | --- |
+| T-01 config key, seed, resolver, phase util | PASS | 1 | `181c84aa1` |
+| T-02 context: reportingYear, phase, default year | PASS | 1 | `747d76538` |
+| T-03 write lock on 5 paths | PASS (2 lens reviewers) | 1 | `b89a36437` |
+| T-04 client contract, state, strip, list read-only | PASS | 1 | `a533d48bf` |
+| T-05 editor read-only + HITL | PASS + owner approved | 1 | this commit |
+
+- **Run totals:**
+  - 5/5 tasks closed, each on its first attempt, with 0 FAIL verdicts.
+  - 6 review rounds against the budget of 7.
+  - The budget tripwire fired twice; both times the owner chose to continue. Final size is ≈2,100 LOC against the ~550 estimate, mostly tests.
+- **Runtime:** Grok via Cursor was out of usage. The owner chose the Claude Sonnet implementer for this whole run.
+- **Open items (advisory, not tasks):**
+  - Two pool connections per write, because the resolver does not use the transaction's manager.
+  - No filter-spec row for the `yearReadOnly` 409, and the HTTP layer is not exercised.
+  - No unit row for RY = the portfolio's end year.
+  - Hector's sign-off on the F-4 reversal is still unconfirmed (proposal §12).
+- **Deployment:** migration `1795100000004-seedKpiReportingYear` is applied on the local scratch DB only. Applying it to Dev is the owner's step (or the Jenkins dev deploy after merge).
+- **Next:** `/akili-validate changes/kpi-reporting-year`, then `/akili-archive`. Push is up to the owner.
