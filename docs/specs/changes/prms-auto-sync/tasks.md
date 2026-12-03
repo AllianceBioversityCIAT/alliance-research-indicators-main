@@ -100,7 +100,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** all green; the three falsifiers observed red; `entities.module.spec.ts`/module wiring unaffected (`npm test` full suite green); build green.
 - **Review:** `full` — core logic, concurrency/background behaviour.
 - **Skills:** `nestjs-expert`, `tdd`, `error-handling-patterns`
-- **Size:** M · **Status:** todo
+- **Size:** M · **Status:** [x] done (PASS attempt 1, 2026-12-03)
 
 ### T-05 — Approval hook in workflow `changeStatus`
 

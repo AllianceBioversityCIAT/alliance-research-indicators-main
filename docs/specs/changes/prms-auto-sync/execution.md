@@ -156,3 +156,77 @@
 - **Running totals:** tasks 3/9; LOC ≈ 510 (T-03: 70 ins / 1 del) of ~800; review rounds 4/11. Within budget.
 - **Gate:** auto-approved (pre-approved for routine progress).
 
+### T-04 — `PrmsAutoSyncTrigger` service
+
+- **Date:** 2026-12-03 · **Status:** PASS (attempt 1)
+- **Requirements:** R-PAS-001 ("Auto-push resolves the version itself"); R-PAS-002/003 (no log row on skip); R-PAS-004 (no unhandled rejection); NFR-PAS-001, 002, 003
+- **Implementer:** fresh Claude `akili-implementer` (sonnet). Effort **xhigh**. Skills: `nestjs-expert`, `tdd`, `error-handling-patterns` (the task defaults).
+- **Files changed:**
+  - `prms-auto-sync.trigger.ts` (new)
+  - `prms-auto-sync.trigger.spec.ts` (new, 15 tests)
+  - `result-prms-sync.module.ts` (provide + export)
+  - `result-prms-sync.module.spec.ts`
+- **Behaviour:**
+  - Skip order: null `actingUserId` (`no_acting_user`, `[advisory-grade]` item 1) → `savedRowIsVersion === false` (`live_row`) → version lookup (`no_version`) → `loadGateSnapshot` + `evaluateSyncGate` (skip with the entry id) → `has_contribution` (`no_contribution`).
+  - When nothing skips, it calls `void sync(versionId, { actingUserId }).catch(→ LoggerUtil._error)` and returns `true`.
+  - The whole body is wrapped. Any error is logged as `failed(pre-flight)` and the trigger returns `false`.
+- **Implementer decision:** `ORDER BY result_id DESC LIMIT 1` on the version lookup. It is not in the spec. If two active versions ever coexist, the newest one wins. Both reviewers judged it harmless.
+- **Red run:** `predicted — greenfield artifact`. The falsifiers were applied to the finished code:
+  - **(a)** `sync(11, …)`: `Expected: 987, + Received: 11` — 1 failed. The first attempt used `sed`, which failed on a bad flag; it was a no-op, was discarded, and was redone with a Python edit.
+  - **(b)** await on `sync`: `thrown: "Exceeded timeout of 5000 ms for a test."` on the never-settles case. The mock is `new Promise(() => {})`.
+  - **(c)** pre-flight removed: 7 failed (five gate refusals, `has_contribution` false, no alignment row), each `Expected: false / Received: true`.
+    - **Deviation from the task text:** (c) goes red because `sync` gets started. It does not go red on `insertRefusedByStar`, because the `sync` mock cannot write a row.
+    - **Reviewer ruling:** the property is proven, since in production the only skip-path writer is `sync()`. The `insertRefusedByStar` not-called asserts are non-discriminating guards.
+- **Advisory item 2 finding:** nothing on the background `sync()` path needs the request alive.
+  - `CurrentUserUtil` is read only at `service.ts:252`, which short-circuits on `actingUserId`.
+  - Reviewer B closed the remaining gaps:
+    - `AppConfigService` (request-scoped) is used only through `getEnv`, which is a repository read.
+    - `HttpService` is default-scope.
+    - Request-scoped instances stay alive through the promise closure.
+- **Implementer verification:**
+  - `npm test -- --silent`: 555 suites / 7178 tests passed.
+  - `npx eslint` (4 files): exit 0.
+  - `npm run build`: green.
+- **Evidence re-run (Leader, inline): VERIFIED.**
+  - `npx jest src/domain/entities/result-prms-sync --silent`: 12 suites / 256 tests passed.
+  - `npx eslint` (4 files): exit 0.
+  - `npm run build`: exit 0.
+- **Reviewers:** parallel lens mode (effort xhigh). Both `akili-reviewer` (opus), fresh contexts.
+  - **A — conformance + reliability/resilience: PASS.** *"The code follows design.md §5.1 steps 1–7 in order, and each step does the job its clause assigns … The tests do discriminate."*
+  - **B — conformance + risk (SQL/data/DI): PASS.**
+    - *"Both queries are bound with parameters, every table and column they name exists, the year column is correct, and there is no DI cycle."*
+    - P-12 holds.
+    - T-05 and T-06 consumers are already request-scoped.
+- **ADVISORY (recorded, non-gating; not absorbed into the task — see "Advisory Never Becomes A Task"):**
+  - **A-1 (reliability):** the `.catch` handler can itself throw if `String(error)` throws (e.g. a null-prototype rejection value). That would be an unhandled rejection. Not reachable from the real engine; every rejection traced is an `Error` subclass.
+  - **A-2 (test honesty):** the `insertRefusedByStar` not-called asserts cannot fail. The `expect(CALLER_ROW_ID).not.toBe(VERSION_ID)` line compares two constants.
+  - **A-3 (reliability):** the `unhandledRejection` listener in the rejection test is not what makes it discriminate; the `errorSpy` assertion is.
+  - **B-1 (risk, KZ-001 class):** the NULL-platform SQL assertion does not pin the parentheses. A future edit that removes them would keep the suite green and could push the wrong result. The fix is to assert `/\(r\.platform_code = 'STAR' OR r\.platform_code IS NULL\)/`.
+  - **B-2 (risk):** the order of the code/year predicates relative to their parameters is not asserted.
+  - **B-3:** ORDER BY recorded above as an implementer decision.
+- **Forward pointers:**
+  - **→ T-05, T-06:** the trigger is implicitly request-scoped (it depends on `ResultPrmsSyncService` → `CurrentUserUtil`). Inject it **only** into consumers that are already request-scoped: `ResultStatusWorkflowService` and `BilateralController`. Never inject it into `BilateralService` or any other singleton.
+  - **→ T-06:** the DI test must prove `BilateralService` stays singleton.
+- **spawns:**
+  - Implementer `not reported by host` (26 calls, 141k tokens), ended complete.
+  - Reviewer A `not reported by host` (11 calls, 76k tokens), ended complete.
+  - Reviewer B `not reported by host`, ended complete.
+- **Running totals (budget):** tasks 4/9; LOC ≈ 865 (T-04: 353 ins / 1 del) against ~800; review rounds 6/11 (T-04 counted 2 for the parallel lenses). **BUDGET TRIPWIRE CROSSED on LOC** — see the block below.
+- **Gate:** auto-approved (pre-approved for routine progress).
+
+## Budget tripwire: after T-04 (2026-12-03)
+
+| Measure | Budget (design §13) | Actual after T-04 | Remaining tasks |
+|---|---|---|---|
+| Tasks | 9 | 4 done | T-05, T-06 (server), T-07, T-08 (client), T-09 (HITL) |
+| LOC incl. tests | ~800 (server ~500, client ~300) | **≈ 865, all server** (T-01 ≈ 330, T-02 ≈ 110, T-03 ≈ 71, T-04 ≈ 354) | estimate for T-05 + T-06 ≈ 200–300 more server; client ~300 |
+| Review rounds | 11 | 6 | — |
+
+- **Delta:** server LOC is about 865 against ~500 budgeted, which is +73% with two server tasks still to go.
+- **Projected total:** roughly 1,350–1,450 LOC.
+- **Cause:**
+  - T-01 repaired a stale `prms-sync.e2e-spec.ts`, about 180 LOC of the e2e diff. The file was broken before this spec (a dropped `result_id` column, no `report_year_id` seeding, a lifted Innovation Use rule).
+  - T-04's spec runs to 15 tests, about 250 LOC, because the plan required one case per skip reason.
+  - Production code is small: under 150 LOC across the four tasks.
+- **Execution stopped here for the owner**, per `/akili-execute` Step 2.4: *"No mandate widens pre-approval: an owner brief that says 'never stop' or 'treat every gate as approved' pre-approves routine gates only."* The tripwire is never logged auto-approved.
+
