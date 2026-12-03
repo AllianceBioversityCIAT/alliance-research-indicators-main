@@ -2,7 +2,7 @@
 
 - **Module:** pi-digest (server)
 - **Spec id:** 2026-11-pi-digest-email
-- **Status:** draft (Judgment Day APPROVED 2026-11-30 after 2 fix rounds)
+- **Status:** done (Judgment Day APPROVED 2026-11-30 after 2 fix rounds; validated 2026-12-02; archived 2026-12-03)
 - **Owner:** David Casañas / ARI
 - **Linked requirements:** [./requirements.md](./requirements.md)
 - **Linked detailed design:** [`docs/trd/trd.md`](../../../../trd/trd.md) (email templates, cron jobs)
@@ -187,6 +187,8 @@ None. Sending through `MessageMicroservice` belongs to child 3.
 
 One `_error` log for a missing template (naming the template). For a render error, one log line per failed payload, naming the carnet. No logging on success.
 
+*Validation note (D-1, 2026-12-02):* the per-payload log line is written by `renderMany` only. The single `render` used by the preview does not log; `GlobalExceptions` logs the error on that path. A malformed template is now rejected once at load (V-01, D-2), so it is not a per-payload failure.
+
 ## 10. Testing strategy
 
 | Layer | What | Defect class |
@@ -242,6 +244,8 @@ See [requirements §11](./requirements.md#11-open-questions): OQ-E1 (AC-1186 lay
 | Tasks | 5 |
 | LOC (src + tests) | ≈ 1,900. View builder ~330 + spec ~600. Template + migration + mirror spec ~280. Renderer + errors ~150 + spec ~300. Controller/DTO/e2e ~240 |
 | Review rounds | ≈ 10 |
+
+*Re-estimated 2026-11-30 by the owner at the T-03 tripwire:* ≈ 2,600 LOC (T-01's tests drove the overrun). Actual after T-04 ≈ 2,525, plus V-01's +85.
 
 ## 15. Premise Ledger
 

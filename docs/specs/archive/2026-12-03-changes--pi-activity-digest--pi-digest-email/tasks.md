@@ -4,7 +4,7 @@
 - **Spec path:** `docs/specs/changes/pi-activity-digest/pi-digest-email/`
 - **Parent Spec:** [`changes/pi-activity-digest`](../family.md) (row 2)
 - **Type:** Change · **Deliverable:** software · **Depth:** Standard · **Approval Mode:** gated
-- **Status:** not-started · **Owner:** David Casañas / ARI · **Last updated:** 2026-11-30
+- **Status:** done · **Owner:** David Casañas / ARI · **Last updated:** 2026-12-03
 - **Linked:** [`requirements.md`](requirements.md) · [`design.md`](design.md) · [`judgment.md`](judgment.md) (APPROVED)
 - **Branch:** `AC-1825-PI-Oriented-Periodic-Activity-Digest-Instead-of-Per-Event-Delegate-Notifications`
 - **Budget (design §14):** 5 tasks · ≈ 1,900 LOC · ≈ 10 review rounds. **Re-estimated 2026-11-30 by the owner, at the T-03 tripwire: ≈ 2,600 LOC.** `/akili-execute` stops and escalates when actuals exceed it.

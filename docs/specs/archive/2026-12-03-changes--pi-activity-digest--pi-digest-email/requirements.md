@@ -8,7 +8,7 @@
 - **Approval Mode:** gated
 - **Proposal decisions:** D-1 (keep `projects_without_delegate` and `new_projects`), D-2 (`format=html` preview), D-3 ("Hello," greeting). Taken as recommended when the owner ran `/akili-specify` after the proposal (2026-11-30); confirmed at the Phase 1 gate ("Continue").
 - **Judgment Day (2026-11-30):** **APPROVED** after two fix rounds. Round 1: the owner chose to fix both severes (S-1, S-2) and the 15 two-judge warnings (W-1…W-15), with the OICR label taken from the trailing parenthesised abbreviation. Round 2 fixed the re-judgment 1 findings. See [`judgment.md`](./judgment.md).
-- **Status:** draft
+- **Status:** done (validated 2026-12-02, archived 2026-12-03)
 - **Owner:** David Casañas / ARI
 - **Linked PRD section:** [`docs/prd.md`](../../../../prd.md) (notifications, PI Delegates)
 - **Linked tickets:** AC-1827 (epic AC-1825, idea PARI-261)
@@ -41,9 +41,9 @@ Sections 2 to 4 are hidden when empty. A PI flagged `no_activity` gets a **count
 - The payload contract is `PiDigestPayloadDto` (`server/…/pi-digest/dto/pi-digest-payload.dto.ts:195-213`). Its only consumer is `GET /api/pi-digest/preview`, which is SYSTEM_ADMIN only and returns JSON (`pi-digest.controller.ts:34,40,77`).
 - STAR emails are Handlebars templates in the `sec_template` table, fetched by name with `is_active = true` (`template.entity.ts:11`; `template.service.ts:11-26`), and seeded by migration (precedent: `1786045516418-insertCapdevBulkSummaryTemplate.ts`). `sec_template.name` has no unique key. `template` is a `text` column (64 KB) on a `utf8mb3` table (`baseline.sql:4365-4380`).
 - In the payload, `result_code` is already `<PLATFORM>-<official_code>`, with a NULL platform read as `STAR` (`pi-digest.repository.ts:86-87`).
-- Result deep links follow `<client host>/result/<PLATFORM>-<code>/general-information` (`result-status-workflow.repository.ts:262`; the OICR link uses the same route, `result-oicr.repository.ts:55`). Whether a `TIP-` code opens on that route: `UNVERIFIED — confirm at source before relying on it`.
+- Result deep links follow `<client host>/result/<PLATFORM>-<code>/general-information` (`result-status-workflow.repository.ts:262`; the OICR link uses the same route, `result-oicr.repository.ts:55`). Whether a `TIP-` code opens on that route: **verified 2026-12-02** by the owner's Dev click-through (design §15 P-16; OQ-E3 closed).
 - `ARI_CLIENT_HOST` is returned raw from `process.env` (`app-config.util.ts:291-293`), so it can be unset or end with `/`.
-- Indicator names come from `indicators.name` (`pi-digest.repository.ts:322`). The latest rename sets OICR to **`Outcome Impact Case Report (OICR)`** (`1759265784578-updateIndicatorsOicr.ts:7`). The other names the draft uses (*Innovation Use, Innovation Development, Knowledge Product*) have no parentheses. Live values on Dev: `UNVERIFIED — confirm at source before relying on it` (the shared DB timed out on 2026-11-30).
+- Indicator names come from `indicators.name` (`pi-digest.repository.ts:322`). The latest rename sets OICR to **`Outcome Impact Case Report (OICR)`** (`1759265784578-updateIndicatorsOicr.ts:7`). The other names the draft uses (*Innovation Use, Innovation Development, Knowledge Product*) have no parentheses. Live values on Dev: **verified 2026-11-30** at T-05; only id 5 (`Outcome Impact Case Report (OICR)`) ends in parentheses (design §15 P-15).
 - Child 1 turns NULL text into `''` (`pi-digest.assembler.ts:340-349`), so `indicator`, titles, names and `at` can be blank.
 - `result_events` arrive in first-seen order, not by date (child-1 validation A-5).
 
