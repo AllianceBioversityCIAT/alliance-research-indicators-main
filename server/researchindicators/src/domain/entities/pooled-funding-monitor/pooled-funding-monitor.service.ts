@@ -9,6 +9,7 @@ import {
   applyPfmFilters,
   buildPfmQueue,
   buildPfmSummary,
+  buildSyncedResults,
   deriveMonitoredRows,
   PfmDerivedMonitoredRow,
   PfmQueueAggregate,
@@ -28,7 +29,10 @@ import {
   PfmStarStatusConfig,
   PooledFundingMonitorRepository,
 } from './repositories/pooled-funding-monitor.repository';
-import { PfmQueueQueryDto } from './dto/pfm-query.dto';
+import {
+  PfmQueueQueryDto,
+  PfmSyncedResultsQueryDto,
+} from './dto/pfm-query.dto';
 
 // @akili-spec docs/specs/bilateral/prms-sync/pooled-funding-monitor — T-05
 
@@ -66,6 +70,31 @@ export interface PfmResultRow {
   updated_at: string;
   /** Same instant as ISO-8601 UTC, for sorting; null when `results.updated_at` is NULL. */
   updated_at_iso: string | null;
+}
+
+/** One row of "Results sent to CGIAR": already in PRMS, so `prms_status` is never "Not sent". */
+export interface PfmSyncedResultRow {
+  result_code: string;
+  platform_code: string;
+  is_external: boolean;
+  official_code: number;
+  report_year: number;
+  snapshot_years: number[];
+  star_status_id: number;
+  title: string | null;
+  indicator_id: number;
+  type: string | null;
+  project_code: string;
+  project_name: string | null;
+  primary_sp: { code: string; name: string; color: string | null } | null;
+  prms_status: 'Pending Review' | 'Approved' | 'Rejected';
+}
+
+export interface PfmSyncedResultsPage {
+  items: PfmSyncedResultRow[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 const spRef = (sp: PfmSpRef) => ({
@@ -149,6 +178,63 @@ export class PooledFundingMonitorService {
     );
     return { filter_options: filterOptions, ...aggregate };
   }
+
+  /**
+   * Stats tab list: results already in PRMS, filtered by the card that was clicked (rules in
+   * `buildSyncedResults`), searched, sorted and paged. Same scope rules as the summary.
+   */
+  async getSyncedResults(
+    userId: number,
+    query: PfmSyncedResultsQueryDto,
+  ): Promise<PfmSyncedResultsPage> {
+    const startedAt = performance.now();
+    const scope = query.scope ?? PfmScopeEnum.MINE;
+    const repoScope = await this.resolveScope(userId, scope);
+    const rows = deriveMonitoredRows(
+      await this.repository.findMonitoredResults(repoScope),
+    );
+    const filters = {
+      ...(query.sp ? { sp: query.sp } : {}),
+      ...(query.type != null ? { type: query.type } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.search ? { search: query.search } : {}),
+    };
+    const matched = buildSyncedResults(rows, filters);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const items = matched
+      .slice((page - 1) * limit, page * limit)
+      .map(this.toSyncedRow);
+    this.logRequest(
+      'synced-results',
+      userId,
+      scope,
+      Object.keys(filters),
+      matched.length,
+      startedAt,
+    );
+    return { items, total: matched.length, page, limit };
+  }
+
+  private toSyncedRow = ({
+    row,
+    d,
+  }: PfmDerivedMonitoredRow): PfmSyncedResultRow => ({
+    result_code: `${row.platform_code}-${row.result_official_code}`,
+    platform_code: row.platform_code,
+    is_external: d.isExternal,
+    official_code: row.result_official_code,
+    report_year: row.report_year,
+    snapshot_years: row.snapshot_years,
+    star_status_id: row.result_status_id,
+    title: row.title,
+    indicator_id: row.indicator_id,
+    type: row.indicator_name,
+    project_code: row.project_code,
+    project_name: row.project_name,
+    primary_sp: row.primary_sp ? spRef(row.primary_sp) : null,
+    prms_status: d.prmsStatus as PfmSyncedResultRow['prms_status'],
+  });
 
   /**
    * Rows of one project group, filtered + chipped like the queue and ranked.
