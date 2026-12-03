@@ -221,3 +221,75 @@
   - Client 516 already exceeds the client share (~300) of the working budget. The whole-spec working budget is reassessed at T-03 finalize.
 - **Gate:** continue (owner's standing direction).
 
+### T-03 — Write guard on the five write paths — **PASS** (2026-12-03)
+
+- **Attempts:** 1 · **Package:** server
+- **Ran in parallel with:** T-04 (client)
+- **Skills:** `nestjs-expert`, `error-handling-patterns`, `tdd` (as in the task) · **Effort:** xhigh (lock and data-integrity surface)
+- **Review mode:** two parallel lens reviewers, because the task touches a security/data-integrity surface:
+  - reliability + risk
+  - resilience + readability
+  - Both also checked spec conformance.
+- **Runtime events:** none
+- **Spawns:**
+  - implementer (sonnet): 45 calls, 187,980 tokens; ended partial (assumptions only)
+  - reviewer A (opus, reliability + risk): 24 calls, 100,832 tokens; ended complete
+  - reviewer B (opus, resilience + readability): 19 calls, 85,435 tokens; ended complete
+- **Files changed** (`server/researchindicators/`):
+  - In `src/domain/entities/institutional-kpis/`: `kpi-errors.ts`, `kpi-write.service.ts` (+ spec), `institutional-kpis.controller.ts` (+ spec, one stub provider for the new DI)
+  - `test/institutional-kpis-write.integration-spec.ts`
+  - `test/institutional-kpis-delete-carry-forward.integration-spec.ts`
+  - Total: 548+/6−, no new files
+- **Red first:**
+  - Baseline greps: 0 and 0.
+  - With the injection only (no guard): `17 failed, 68 passed, 85 total`. The reds were behavioural: a 409 was expected and `Received: null` came back.
+  - Stale-version red: expected `rule: "year_read_only"`, received the version-conflict description.
+- **Falsifiers (observed, reverted):**
+  - (a) Guard removed per path: create 3, update 4, delete 4, carry forward 3, deadline 3 reds. Each path's "2026 at RY 2027 is 409 and nothing is written" row went red.
+  - (b) Source year checked instead of target: "from 2026 at RY 2027 passes" went red, and the "409 for 2027" row got "2026 is read-only…".
+  - (c) Guard placed after the version check: the stale-version row went red.
+  - (d) SYSTEM_ADMIN bypass: 5 reds.
+  - (e) `.catch(() => null)`: 5 reds.
+  - Integration with the guard stubbed: 4 of the 6 new tests went red. Carry-forward-to-2027 and the past-year reads stayed green, as expected.
+- **Regression found and fixed in scope:** integration test `R-KPI-012: a stored unit outside the year structure…` writes to 2025, which is below the scratch RY of 2026, so it now got a 409. The test now sets RY to 2025 for its own duration and restores it in `afterEach`. Both reviewers accepted this: the test is about unit structure, not the lock.
+- **Implementer verification:**
+  - `institutional-kpis` src folder: 16 suites / 620 tests
+  - `npm run test:integration -- institutional-kpis`: 5 suites / 63 tests
+  - eslint: clean
+  - build: green
+  - Scratch row read-back: `{"simple_value":"2026","is_active":1}`
+- **Evidence re-run (Leader inline, both workers idle): VERIFIED**
+  - full `npm test -- --silent` (jest default, rootDir `src`): 534 suites / 6637 tests
+  - `npm run test:integration -- institutional-kpis` (`test/jest-integration.json`): 5 suites / 63 tests (write, delete-carry-forward, read, read-timing, usage)
+  - `npx eslint` on the 7 touched files: exit 0
+  - `npm run build`: exit 0
+- **What this cannot reach (KZ-017):**
+  - The integration assertions call the service through the Nest container. They do not go through HTTP, `KpiExceptionFilter` or `GlobalExceptions`.
+  - The `test:e2e` and `test:fixtures` configs were not run. The Leader grepped `test/institutional-kpis.app-boot.e2e-spec.ts`: it makes no KPI writes to years before 2026.
+- **"Export for 2026 returns 200" — closed by citation, not left open.** KPI export has no server endpoint. The client builds the `.xlsx` from `GET_InstitutionalKpiRead` (`kpi-setup.component.ts:102`), which calls `GET /read` and then `KpiReadService.readYear`. T-03's integration test "reads stay open" calls `readYear` for 2026 at RY 2027. T-04 asserts that Export stays enabled in a past year.
+- **Reviewers: PASS ×2.**
+  - Bypass sweep: every insert, update, delete or raw SQL on `institutional_kpi*` in `src` is in `kpi-write.service.ts`. It is reached only through the 5 public methods, and the controller is the only non-spec caller.
+  - `UpdateKpiDto` has no year field. Foreign-key cascades only ride on the guarded delete.
+  - Guard positions match design §6.1. `notFound` runs before the guard. The deadline length check still returns 400 first.
+  - RY is resolved per call, null means no-op, and errors propagate. There is no role branch. The message and body are exact.
+  - Disqualifier met: "nothing written" is read back from the database, and the carry-forward fixture has IOBs and no KPIs and asserts the rule.
+- **ADVISORY (recorded, no rework; not converted to tasks):**
+  1. **Two pool connections per write.** The resolver reads through `DataSource` while the write's transaction holds a connection, so pool exhaustion could stall writes. The fix is to pass `manager` to `resolve()` or resolve before the transaction. Both reviewers raised this. Theoretical; no reproduction.
+  2. The RY read is not locked, so a concurrent admin change could let one in-flight write through under the old RY. Negligible.
+  3. No filter-spec row drives `yearReadOnly(...)` through `kpi-exception.filter.ts`. The HTTP body shape is inferred from the pass-through.
+  4. The create integration rejection asserts only `ConflictException`, not `rule: 'year_read_only'`.
+  5. `setReportingYear` in the tests does not assert `affectedRows === 1`.
+  6. A test title says "passes" where the test expects a 400 after clearing the guard.
+  7. `VERSION_CONFLICT` now carries the year-lock text, including on create.
+- **Not Done / Assumptions (verbatim, implementer):**
+  - I did not run `institutional-kpis.app-boot.e2e-spec.ts` (the `test:e2e` config). It is outside the named consumers, and the integration suites already boot the full module with the new DI.
+  - I did not run the full `npm test` or full `test:integration`, per the concurrency rule; the Leader runs those.
+  - The one existing integration test that wrote to 2025 was edited to set RY to 2025 for its duration. That is a judgment call on a suite outside the brief's scope list.
+- **Requirements covered:** R-KRY-004 (all 5 rows and all 5 scenarios); R-KRY-001 *Unset RY* write side; D-KRY-3, D-KRY-4, D-KRY-8 (write).
+- **Running totals vs budget** (working budget after the tripwire decision: ~1,100 total):
+  - tasks: 4/5 (T-01…T-04)
+  - LOC: server **1,129** (T-01 323 + T-02 252 + T-03 554); client **622** (T-04, raw); docs 3. Total **≈1,754**.
+  - review rounds: 5 verdict rounds (T-03 counted as one round with 2 lens reviewers) against 7
+  - **BUDGET TRIPWIRE FIRED AGAIN:** the total (≈1,754) exceeds the owner's working budget of ~1,100. Tests still dominate: T-03 alone is 505 test lines and 42 production lines. T-05 (read-only editor and HITL) has not started.
+- **Gate:** **STOP — budget tripwire, escalated to the owner.** Not auto-approved.
+

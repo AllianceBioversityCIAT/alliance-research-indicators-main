@@ -120,7 +120,7 @@ Parallel-safe: T-03 (server) with T-04 (client), editing only. T-05 waits for bo
 - **Skills:** `nestjs-expert`, `api-design-principles`, `tdd`
 
 ### T-03 — Write guard on the five write paths
-- **Status:** pending · **Size:** M · **Depends:** T-02 (same package, sequential)
+- **Status:** [x] done (2026-12-03, PASS — see execution.md) · **Size:** M · **Depends:** T-02 (same package, sequential)
 - **Requirements:**
   - R-KRY-004, every row of the table: create → its year; update and delete → the stored year; deadline → its year; carry forward → target Y+1.
   - R-KRY-004 scenarios:

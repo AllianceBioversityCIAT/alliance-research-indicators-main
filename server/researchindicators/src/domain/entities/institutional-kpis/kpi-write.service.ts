@@ -14,7 +14,13 @@ import {
   KpiFieldDiff,
   snapshotChanges,
 } from './kpi-diff.util';
-import { conflict, invalidFields, KpiFieldError, notFound } from './kpi-errors';
+import {
+  conflict,
+  invalidFields,
+  KpiFieldError,
+  notFound,
+  yearReadOnly,
+} from './kpi-errors';
 import { formatKpiCode } from './kpi-code.util';
 import {
   KpiCarryForwardResult,
@@ -26,6 +32,8 @@ import {
   KpiWriteResult,
 } from './kpi-fields.types';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
+import { yearPhase } from './kpi-year-phase.util';
 import {
   KpiCoercion,
   KpiRulesInput,
@@ -168,6 +176,7 @@ export class KpiWriteService {
     private readonly controlLists: ControlListMetadataService,
     private readonly orgStructure: OrgStructureReadService,
     private readonly reportCounts: KpiReportCountRegistry,
+    private readonly reportingYear: KpiReportingYearResolver,
   ) {}
 
   /** K4. */
@@ -175,6 +184,7 @@ export class KpiWriteService {
     return this.dataSource.transaction(async (manager) => {
       const range = await this.lockPortfolio(manager, dto.portfolioId);
       this.assertYearInRange(dto.year, range);
+      await this.assertYearWritable(dto.year);
       const userId = this.currentUser.user_id;
 
       const input = this.inputFromDto(dto);
@@ -277,6 +287,7 @@ export class KpiWriteService {
       )) as RawYearRow[];
       const row = rows[0];
       if (!row) throw notFound(`KPI year ${kpiYearId} not found`);
+      await this.assertYearWritable(num(row.year));
       if (num(row.row_version) !== dto.rowVersion) {
         throw await this.versionConflict(manager, row);
       }
@@ -395,6 +406,7 @@ export class KpiWriteService {
       )) as RawYearRow[];
       const row = rows[0];
       if (!row) throw notFound(`KPI year ${kpiYearId} not found`);
+      await this.assertYearWritable(num(row.year));
       if (num(row.row_version) !== rowVersion) {
         throw await this.versionConflict(manager, row);
       }
@@ -454,6 +466,7 @@ export class KpiWriteService {
         ]);
       }
       const toYear = fromYear + 1;
+      await this.assertYearWritable(toYear);
       const userId = this.currentUser.user_id;
 
       const yearsOf = async (year: number): Promise<number> =>
@@ -657,6 +670,7 @@ export class KpiWriteService {
     return this.dataSource.transaction(async (manager) => {
       const range = await this.lockPortfolio(manager, portfolioId);
       this.assertYearInRange(year, range);
+      await this.assertYearWritable(year);
       const rows = (await manager.query(
         `SELECT id, reporting_deadline FROM institutional_kpi_year_settings
           WHERE portfolio_id = ? AND year = ? FOR UPDATE`,
@@ -1092,6 +1106,20 @@ export class KpiWriteService {
           message: `${field} must be between ${range.start_year} and ${range.end_year}`,
         },
       ]);
+    }
+  }
+
+  // @akili-spec changes/kpi-reporting-year
+  /**
+   * R-KRY-004: a year before the reporting year is read-only. RY is resolved
+   * inside each write (no cache); unset -> no lock; a resolver failure
+   * propagates (500) so no write passes without a known year (D-KRY-8).
+   * No role branch: System Admin is locked too.
+   */
+  private async assertYearWritable(year: number): Promise<void> {
+    const ry = await this.reportingYear.resolve();
+    if (ry !== null && yearPhase(year, ry) === 'past') {
+      throw yearReadOnly(year, ry);
     }
   }
 

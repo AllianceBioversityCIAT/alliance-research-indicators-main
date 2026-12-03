@@ -93,8 +93,10 @@ const ADMIN_FORBIDDEN =
 const WRITE_FORBIDDEN =
   'The caller lacks ODS Admin or System Admin, or authenticated with a machine (app-secret) credential: writes need a signed-in user.';
 
-const VERSION_CONFLICT =
-  'The row version is stale, or a business rule blocks the change (SMT cap, joint reporting seam, reports exist). A 409 with "Another change is in progress, try again" is a lock conflict and is safe to retry.';
+const YEAR_READ_ONLY =
+  'The year is before the reporting year (rule "year_read_only"): past years are read-only for every role, System Admin included. When the reporting year is unset nothing is locked.';
+
+const VERSION_CONFLICT = `The row version is stale, or a business rule blocks the change (SMT cap, joint reporting seam, reports exist). A 409 with "Another change is in progress, try again" is a lock conflict and is safe to retry. ${YEAR_READ_ONLY}`;
 
 @Controller()
 @ApiTags('Institutional KPIs')
@@ -341,6 +343,7 @@ export class InstitutionalKpisController {
   @ApiBadRequestResponse({
     description: 'text is missing, null or longer than 200 characters',
   })
+  @ApiConflictResponse({ description: YEAR_READ_ONLY })
   @ApiNotFoundResponse({ description: 'The portfolio does not exist' })
   @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
   @Roles(SecRolesEnum.ODS_ADMIN, SecRolesEnum.SYSTEM_ADMIN)

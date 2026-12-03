@@ -10,6 +10,7 @@ import { CreateKpiDto } from './dto/create-kpi.dto';
 import { UpdateKpiDto } from './dto/update-kpi.dto';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
 import { KpiRulesService } from './kpi-rules.service';
+import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
 import { KpiWriteService } from './kpi-write.service';
 import { InstitutionalKpi } from './entities/institutional-kpi.entity';
 import { InstitutionalKpiChangeLog } from './entities/institutional-kpi-change-log.entity';
@@ -42,6 +43,12 @@ interface Fixture {
   objectivesByYear?: Record<number, number>;
   /** Reporting deadline: the stored settings row, if any. */
   deadlineRow?: { id: number; reporting_deadline: string | null } | null;
+  /** R-KRY-004: the reporting year the resolver returns (default null = unset, no lock). */
+  reportingYear?: number | null;
+  /** The resolver rejects with this (D-KRY-8). */
+  resolverError?: Error;
+  /** Roles of the caller (the guard must not read them). */
+  roles?: number[];
 }
 
 const yearRow = (over: Record<string, unknown> = {}) => ({
@@ -191,13 +198,20 @@ const build = (fx: Fixture = {}) => {
     ),
   };
   const registry = new KpiReportCountRegistry();
+  const resolver = {
+    resolve: jest.fn(async () => {
+      if (fx.resolverError) throw fx.resolverError;
+      return fx.reportingYear ?? null;
+    }),
+  };
   const service = new KpiWriteService(
     dataSource as never,
-    { user_id: 77 } as never,
+    { user_id: 77, roles: fx.roles ?? [] } as never,
     new KpiRulesService(),
     controlLists as never,
     orgStructure as never,
     registry,
+    resolver as never,
   );
   return {
     service,
@@ -208,6 +222,7 @@ const build = (fx: Fixture = {}) => {
     settingUpdates,
     orgStructure,
     registry,
+    resolver,
     dataSource,
     manager,
     logs: () => inserts.filter((i) => i.entity === InstitutionalKpiChangeLog),
@@ -1004,5 +1019,242 @@ describe('KpiWriteService.setReportingDeadline (R-KPI-017)', () => {
       h.service.setReportingDeadline(2, 2040, 'late'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(h.inserts).toHaveLength(0);
+  });
+});
+
+// @akili-spec changes/kpi-reporting-year
+describe('KpiWriteService year lock (R-KRY-004)', () => {
+  const RY = 2027;
+  const readOnly = async (
+    promise: Promise<unknown>,
+    year: number,
+    ry: number,
+  ) => {
+    const { error, message } = await errorsOf(promise);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message).toEqual({
+      description: `${year} is read-only: years before the reporting year (${ry}) cannot be changed.`,
+      rule: 'year_read_only',
+      year,
+      reportingYear: ry,
+    });
+  };
+  const nothingWritten = (h: ReturnType<typeof build>) => {
+    expect(h.inserts).toEqual([]);
+    expect(h.updates).toEqual([]);
+    expect(h.deletes).toEqual([]);
+    expect(h.settingUpdates).toEqual([]);
+    expect(h.calls.filter((c) => /^\s*INSERT/i.test(c.sql))).toEqual([]);
+  };
+  const carry = {
+    yearsByYear: { 2026: 3, 2027: 0, 2028: 0 } as Record<number, number>,
+    objectivesByYear: { 2027: 2, 2028: 2 } as Record<number, number>,
+  };
+
+  describe('create (dto.year)', () => {
+    it('2026 at RY 2027 is 409 and nothing is written', async () => {
+      const h = build({ reportingYear: RY });
+      await readOnly(h.service.create(create({ year: 2026 })), 2026, RY);
+      nothingWritten(h);
+    });
+    it.each([2027, 2028])('%i at RY 2027 passes', async (year) => {
+      const h = build({ reportingYear: RY });
+      await expect(h.service.create(create({ year }))).resolves.toMatchObject({
+        changed: true,
+      });
+    });
+    it('RY unset passes for 2026', async () => {
+      const h = build({ reportingYear: null });
+      await expect(h.service.create(create())).resolves.toMatchObject({
+        changed: true,
+      });
+    });
+  });
+
+  describe('update (stored year, before the version check)', () => {
+    it('a 2026 row at RY 2027 is 409, nothing changed, no change-log', async () => {
+      const h = build({ reportingYear: RY, yearRow: yearRow({ year: 2026 }) });
+      await readOnly(
+        h.service.update(70, update({ statement: 'New' })),
+        2026,
+        RY,
+      );
+      nothingWritten(h);
+    });
+    it('a STALE version in 2026 reports year_read_only, not a version conflict (D-KRY-3)', async () => {
+      const h = build({ reportingYear: RY, yearRow: yearRow({ year: 2026 }) });
+      await readOnly(
+        h.service.update(70, update({ rowVersion: 1, statement: 'New' })),
+        2026,
+        RY,
+      );
+      nothingWritten(h);
+    });
+    it.each([2027, 2028])('a %i row at RY 2027 passes', async (year) => {
+      const h = build({ reportingYear: RY, yearRow: yearRow({ year }) });
+      await expect(
+        h.service.update(70, update({ statement: 'New' })),
+      ).resolves.toMatchObject({ changed: true });
+    });
+    it('RY unset passes for a 2026 row', async () => {
+      const h = build({
+        reportingYear: null,
+        yearRow: yearRow({ year: 2026 }),
+      });
+      await expect(
+        h.service.update(70, update({ statement: 'New' })),
+      ).resolves.toMatchObject({ changed: true });
+    });
+    it('a missing row stays 404 (the row must exist to know its year)', async () => {
+      await expect(
+        build({ reportingYear: RY, yearRow: null }).service.update(
+          70,
+          update(),
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('delete (stored year, before the version check)', () => {
+    it('a 2026 row at RY 2027 is 409 and nothing is deleted or logged', async () => {
+      const h = build({ reportingYear: RY, yearRow: yearRow({ year: 2026 }) });
+      await readOnly(h.service.delete(70, 3), 2026, RY);
+      nothingWritten(h);
+    });
+    it('a STALE version in 2026 reports year_read_only, not a version conflict', async () => {
+      const h = build({ reportingYear: RY, yearRow: yearRow({ year: 2026 }) });
+      await readOnly(h.service.delete(70, 1), 2026, RY);
+      nothingWritten(h);
+    });
+    it.each([2027, 2028])('a %i row at RY 2027 passes', async (year) => {
+      const h = build({ reportingYear: RY, yearRow: yearRow({ year }) });
+      await expect(h.service.delete(70, 3)).resolves.toMatchObject({ year });
+    });
+    it('RY unset passes for a 2026 row', async () => {
+      const h = build({
+        reportingYear: null,
+        yearRow: yearRow({ year: 2026 }),
+      });
+      await expect(h.service.delete(70, 3)).resolves.toMatchObject({
+        year: 2026,
+      });
+    });
+  });
+
+  describe('carryForward (target fromYear + 1, D-KRY-4)', () => {
+    it('from 2026 at RY 2027 passes: the source year is read, never locked', async () => {
+      const h = build({ reportingYear: RY, ...carry });
+      await expect(h.service.carryForward(2, 2026)).resolves.toMatchObject({
+        fromYear: 2026,
+        toYear: 2027,
+      });
+    });
+    it('from 2026 at RY 2028 is 409 for 2027 and the no-KPIs / IOB / empty-target checks are never reached', async () => {
+      const h = build({ reportingYear: 2028, ...carry });
+      await readOnly(h.service.carryForward(2, 2026), 2027, 2028);
+      expect(
+        h.calls.filter(
+          (c) =>
+            /FROM institutional_objectives/.test(c.sql) ||
+            /FROM institutional_kpi_years/.test(c.sql),
+        ),
+      ).toEqual([]);
+      nothingWritten(h);
+    });
+    it('from 2027 at RY 2027 (target 2028) passes; RY unset passes', async () => {
+      await expect(
+        build({ reportingYear: RY, ...carry }).service.carryForward(2, 2027),
+      ).rejects.toBeInstanceOf(BadRequestException); // 2027 has 0 KPIs: guard passed, existing check reached
+      const h = build({ reportingYear: null, ...carry });
+      await expect(h.service.carryForward(2, 2026)).resolves.toMatchObject({
+        toYear: 2027,
+      });
+    });
+  });
+
+  describe('setReportingDeadline (year)', () => {
+    it('2026 at RY 2027 is 409 and nothing is written', async () => {
+      const h = build({ reportingYear: RY });
+      await readOnly(h.service.setReportingDeadline(2, 2026, 'late'), 2026, RY);
+      nothingWritten(h);
+    });
+    it.each([2027, 2028])('%i at RY 2027 passes', async (year) => {
+      const h = build({ reportingYear: RY });
+      await expect(
+        h.service.setReportingDeadline(2, year, 'ok'),
+      ).resolves.toMatchObject({ changed: true });
+    });
+    it('RY unset passes for 2026', async () => {
+      const h = build({ reportingYear: null });
+      await expect(
+        h.service.setReportingDeadline(2, 2026, 'ok'),
+      ).resolves.toMatchObject({ changed: true });
+    });
+    it('a too-long text in 2026 is still 400 (the length check runs before the guard)', async () => {
+      const h = build({ reportingYear: RY });
+      await expect(
+        h.service.setReportingDeadline(2, 2026, 'x'.repeat(201)),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('resolver failure (D-KRY-8) and role blindness', () => {
+    const boom = new Error('db down');
+    const paths: Array<
+      [string, (h: ReturnType<typeof build>) => Promise<unknown>]
+    > = [
+      ['create', (h) => h.service.create(create({ year: 2027 }))],
+      ['update', (h) => h.service.update(70, update({ statement: 'New' }))],
+      ['delete', (h) => h.service.delete(70, 3)],
+      ['carryForward', (h) => h.service.carryForward(2, 2026)],
+      [
+        'setReportingDeadline',
+        (h) => h.service.setReportingDeadline(2, 2027, 'ok'),
+      ],
+    ];
+    it.each(paths)(
+      '%s rejects with the resolver error and persists nothing',
+      async (_n, run) => {
+        const h = build({
+          resolverError: boom,
+          yearRow: yearRow({ year: 2027 }),
+          ...carry,
+        });
+        await expect(run(h)).rejects.toBe(boom);
+        nothingWritten(h);
+      },
+    );
+    const roleBlind: Array<
+      [string, (h: ReturnType<typeof build>) => Promise<unknown>, number]
+    > = [
+      ['create', (h) => h.service.create(create({ year: 2026 })), 2026],
+      [
+        'update',
+        (h) => h.service.update(70, update({ statement: 'New' })),
+        2026,
+      ],
+      ['delete', (h) => h.service.delete(70, 3), 2026],
+      ['carryForward', (h) => h.service.carryForward(2, 2025), 2026],
+      [
+        'setReportingDeadline',
+        (h) => h.service.setReportingDeadline(2, 2026, 'late'),
+        2026,
+      ],
+    ];
+    it.each(roleBlind)(
+      '%s: a System Admin gets the same 409',
+      async (_n, run, year) => {
+        const h = build({
+          reportingYear: RY,
+          roles: [SecRolesEnum.SYSTEM_ADMIN],
+          portfolio: { id: 2, start_year: 2025, end_year: 2030 },
+          yearRow: yearRow({ year: 2026 }),
+          yearsByYear: { 2025: 3 },
+          objectivesByYear: { 2026: 2 },
+        });
+        await readOnly(run(h), year, RY);
+        nothingWritten(h);
+      },
+    );
   });
 });

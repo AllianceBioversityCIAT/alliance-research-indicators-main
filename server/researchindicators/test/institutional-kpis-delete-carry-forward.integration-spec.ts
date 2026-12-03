@@ -58,10 +58,45 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
   let seam: Record<number, { reports: number; sharedContributions: number }> =
     {};
   let failingProvider = false;
+  // changes/kpi-reporting-year (T-03): the scratch KPI.REPORTING_YEAR row as
+  // found, restored after every test and in afterAll (value AND is_active).
+  const RY_KEY = 'KPI.REPORTING_YEAR';
+  let ryOriginal: { simple_value: string | null; is_active: number } | null =
+    null;
+  const setReportingYear = async (value: string): Promise<void> => {
+    await dataSource.query(
+      'UPDATE app_config SET simple_value = ?, is_active = 1 WHERE `key` = ?',
+      [value, RY_KEY],
+    );
+  };
+  const restoreReportingYear = async (): Promise<void> => {
+    if (!ryOriginal || !dataSource?.isInitialized) return;
+    await dataSource.query(
+      'UPDATE app_config SET simple_value = ?, is_active = ? WHERE `key` = ?',
+      [ryOriginal.simple_value, ryOriginal.is_active, RY_KEY],
+    );
+  };
+  const readOnlyBody = (year: number, ry: number) => ({
+    description: `${year} is read-only: years before the reporting year (${ry}) cannot be changed.`,
+    rule: 'year_read_only',
+    year,
+    reportingYear: ry,
+  });
+  const bodyOf = (error: unknown): Record<string, unknown> =>
+    (
+      (error as ConflictException).getResponse() as {
+        message: Record<string, unknown>;
+      }
+    ).message;
 
   beforeAll(async () => {
     dataSource = await createStfDataSource('institutional-kpis-delete-carry');
     fixtures = new StrategyFrameworkFixtures(dataSource);
+    const [ryRow] = (await dataSource.query(
+      'SELECT simple_value, is_active FROM app_config WHERE `key` = ?',
+      [RY_KEY],
+    )) as Array<{ simple_value: string | null; is_active: number }>;
+    ryOriginal = ryRow ?? null;
 
     @Global()
     @Module({
@@ -107,14 +142,16 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
     staff = rows.map((r) => r.carnet);
   }, 120000);
 
-  afterEach(() => {
+  afterEach(async () => {
     jest.restoreAllMocks();
     seam = {};
     failingProvider = false;
+    await restoreReportingYear();
   });
 
   afterAll(async () => {
     try {
+      await restoreReportingYear();
       const ids = fixtures?.portfolioIds ?? [];
       if (ids.length > 0) {
         const marks = ids.map(() => '?').join(', ');
@@ -1066,5 +1103,100 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
     expect(
       (await logs(w.portfolioId)).filter((l) => l.action === 'deadline'),
     ).toHaveLength(2);
+  });
+
+  // @akili-spec changes/kpi-reporting-year
+  describe('reporting-year lock (R-KRY-004)', () => {
+    it('delete: a 2026 KPI year at RY 2027 is 409 year_read_only (also with a stale version); the row, version and change log are unchanged; 2027 still deletes', async () => {
+      const w = await world('RY-DEL');
+      const k2026 = await create(w);
+      const k2027 = await create(w, { year: 2027 });
+      const before = await stateOf(k2026.kpiYearId);
+      const logsBefore = await logs(w.portfolioId);
+      await setReportingYear('2027');
+
+      const fresh = await rejectionOf(service.delete(k2026.kpiYearId, 1));
+      expect(fresh).toBeInstanceOf(ConflictException);
+      expect(bodyOf(fresh)).toEqual(readOnlyBody(2026, 2027));
+      const stale = await rejectionOf(service.delete(k2026.kpiYearId, 99));
+      expect(bodyOf(stale)).toEqual(readOnlyBody(2026, 2027));
+
+      expect(await stateOf(k2026.kpiYearId)).toEqual(before);
+      expect(Number((await stateOf(k2026.kpiYearId)).row.row_version)).toBe(1);
+      expect(await logs(w.portfolioId)).toEqual(logsBefore);
+
+      await expect(service.delete(k2027.kpiYearId, 1)).resolves.toMatchObject({
+        year: 2027,
+      });
+    });
+
+    it('deadline: a 2026 deadline at RY 2027 is 409 and the stored text and change log are unchanged; 2027 saves; a too-long text in 2026 stays 400; the 2026 deadline still reads', async () => {
+      const w = await world('RY-DEADLINE');
+      await service.setReportingDeadline(w.portfolioId, 2026, 'kept');
+      const logsBefore = await logs(w.portfolioId);
+      await setReportingYear('2027');
+
+      const error = await rejectionOf(
+        service.setReportingDeadline(w.portfolioId, 2026, 'changed'),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(bodyOf(error)).toEqual(readOnlyBody(2026, 2027));
+      await expect(
+        service.setReportingDeadline(w.portfolioId, 2026, 'x'.repeat(201)),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(await reader.getReportingDeadline(w.portfolioId, 2026)).toBe(
+        'kept',
+      );
+      expect(await logs(w.portfolioId)).toEqual(logsBefore);
+
+      await expect(
+        service.setReportingDeadline(w.portfolioId, 2027, 'March 2028'),
+      ).resolves.toMatchObject({ changed: true });
+    });
+
+    it('carry forward: 2026 -> 2027 at RY 2027 succeeds (the source year is only read)', async () => {
+      const w = await world('RY-CF-OK');
+      await fullKpi(w);
+      await setReportingYear('2027');
+      await expect(
+        service.carryForward(w.portfolioId, 2026),
+      ).resolves.toMatchObject({ fromYear: 2026, toYear: 2027 });
+      expect(await yearCount(w, 2027)).toBe(1);
+    });
+
+    it('carry forward: 2026 -> 2027 at RY 2028 is 409 year_read_only for 2027 (not the target-not-empty rule); nothing is written', async () => {
+      // The default world has IOBs for 2027 and no KPIs there, so the existing
+      // 409 rules would pass: only the lock can reject this call.
+      const w = await world('RY-CF-LOCK');
+      const kpi = await fullKpi(w);
+      const before = await stateOf(kpi.kpiYearId);
+      const logsBefore = await logs(w.portfolioId);
+      expect(await yearCount(w, 2027)).toBe(0);
+      await setReportingYear('2028');
+
+      const error = await rejectionOf(
+        service.carryForward(w.portfolioId, 2026),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(bodyOf(error)).toEqual(readOnlyBody(2027, 2028));
+      expect(await yearCount(w, 2027)).toBe(0);
+      expect(await childCount(w, 2027)).toBe(0);
+      expect(await stateOf(kpi.kpiYearId)).toEqual(before);
+      expect(await logs(w.portfolioId)).toEqual(logsBefore);
+    });
+
+    it('reads of a past year keep working at RY 2027 (service layer; the HTTP 200 is not reached here)', async () => {
+      const w = await world('RY-READ');
+      const kpi = await create(w);
+      await setReportingYear('2027');
+      await expect(reader.getDetail(kpi.kpiYearId)).resolves.toBeDefined();
+      await expect(
+        reader.getYearList(w.portfolioId, 2026),
+      ).resolves.toBeDefined();
+      await expect(
+        reader.getHistory(w.portfolioId, 2026),
+      ).resolves.toBeDefined();
+      await expect(reader.readYear(w.portfolioId, 2026)).resolves.toBeDefined();
+    });
   });
 });
