@@ -1,6 +1,7 @@
 import { PfmChipEnum } from '../enum/pfm-chip.enum';
 import { PfmPrmsStatusEnum } from '../enum/pfm-prms-status.enum';
 import { PfmScopeEnum } from '../enum/pfm-scope.enum';
+import { PfmSyncedStatusEnum } from '../enum/pfm-synced-status.enum';
 import type {
   PfmContributingProjectRow,
   PfmProjectDelegate,
@@ -162,6 +163,71 @@ export const buildSyncedByType = (
   return [...byId.values()].sort(
     (a, b) => b.synced - a.synced || a.name.localeCompare(b.name),
   );
+};
+
+export interface PfmSyncedFilters {
+  /** Primary SP code: same rule as `buildSpCoverage` (primary only, out of scope excluded). */
+  sp?: string;
+  /** Indicator id: same rule as `buildSyncedByType`. */
+  type?: number;
+  /** PRMS review status: same count as the matching `pipeline.stages` value. */
+  status?: PfmSyncedStatusEnum;
+  /** Case-insensitive substring over code (with and without platform), title, project code and name. */
+  search?: string;
+}
+
+const SYNCED_STATUS_TO_PRMS: Record<PfmSyncedStatusEnum, PfmPrmsStatusEnum> = {
+  [PfmSyncedStatusEnum.APPROVED]: PfmPrmsStatusEnum.APPROVED,
+  [PfmSyncedStatusEnum.PENDING_REVIEW]: PfmPrmsStatusEnum.PENDING_REVIEW,
+  [PfmSyncedStatusEnum.REJECTED]: PfmPrmsStatusEnum.REJECTED,
+};
+
+const matchesSyncedSearch = (
+  { row }: PfmDerivedMonitoredRow,
+  needle: string,
+): boolean =>
+  [
+    `${row.platform_code}-${row.result_official_code}`,
+    `${row.platform_code} ${row.result_official_code}`,
+    String(row.result_official_code),
+    row.title,
+    row.project_code,
+    row.project_name,
+  ].some((text) => text?.toLowerCase().includes(needle));
+
+/**
+ * Stats tab list "Results sent to CGIAR": rows already in PRMS (any review status), the same
+ * set as the In-PRMS stages. Each filter reuses the rule of the card that offers it, so the
+ * number a user clicks equals the list total it opens. Sorted newest update first (null last),
+ * then official code desc.
+ */
+export const buildSyncedResults = (
+  rows: PfmDerivedMonitoredRow[],
+  f: PfmSyncedFilters,
+): PfmDerivedMonitoredRow[] => {
+  const needle = f.search?.trim().toLowerCase();
+  return rows
+    .filter(
+      ({ row, d }) =>
+        d.prmsStatus !== PfmPrmsStatusEnum.NOT_SENT &&
+        (!f.sp ||
+          (!d.isOutOfScope &&
+            !!row.primary_sp &&
+            row.primary_sp.code === f.sp)) &&
+        (f.type == null || row.indicator_id === f.type) &&
+        (!f.status || d.prmsStatus === SYNCED_STATUS_TO_PRMS[f.status]),
+    )
+    .filter((r) => !needle || matchesSyncedSearch(r, needle))
+    .sort((a, b) => {
+      const ta = a.row.updated_at?.getTime();
+      const tb = b.row.updated_at?.getTime();
+      if (ta !== tb) {
+        if (ta == null) return 1;
+        if (tb == null) return -1;
+        return tb - ta;
+      }
+      return b.row.result_official_code - a.row.result_official_code;
+    });
 };
 
 /** A contributing project of the scope and how many monitored results it has (coverage stage 1). */
