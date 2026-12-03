@@ -2,6 +2,11 @@
 
 > **Answer first.** STAR pushes a result to PRMS **by itself**, in the background, at two moments: right after approval creates the result's version, and when the CGIAR Portfolio Contribution section is saved complete on that version. The push **always goes out from the version, never from the live row**. The manual Sync button becomes an admin-only retry. No new sync engine: the existing `ResultPrmsSyncService.sync()` is reused behind a server-side trigger that resolves the version itself.
 
+> **Superseded in part (2026-12-03, Judgment Day F-10).** `requirements.md` and `design.md` are the source of truth. Corrections:
+> - **Flow C is wrong.** A result rejected by PRMS is resent through **Update + re-approval**, not by saving the synced version (owner decision 2026-12-03; the synced version stays read-only).
+> - **R-1 is resolved.** `dev` was merged into this branch at `b2f541386`, so `prms_resubmittable` / `PrmsPushStatus` are present.
+> - **Call sites:** there is **one** approval hook (workflow `changeStatus`, which covers both client approval transitions) plus **one** save hook in `BilateralController`, not "both approval sites" / "three call sites".
+
 ## 1. Document Control
 
 | Field | Value |

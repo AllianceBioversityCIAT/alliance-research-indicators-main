@@ -37,13 +37,14 @@ STAR sends a result to PRMS **automatically, in the background**, when one of tw
 - Pushing to PRMS needs a click on **PRMS SYNC** in the result sidebar (`result-sidebar.component.ts` → `onPrmsSync`, `POST results/:code/prms-sync`).
 - The server allows `CONTRIBUTOR`, `CENTER_ADMIN`, `SYSTEM_ADMIN` + result owner (`result-prms-sync.controller.ts` → `sync()` `@Roles`).
 - The server pushes whatever row `ResultsUtil` resolved: the version when the request has `reportYear`, the live row otherwise (`results.util.ts` → `setup`). No gate entry checks `is_snapshot` (`eligibility/sync-gate.ts` → `SYNC_GATE_ENTRIES`).
-- Every approval, including a PI submitting their own result straight to Approved, runs through `POST results/status/workflow/change-status/:code/to-status/6`. The `createSnapshot` workflow function runs inside that transaction (`result-status-workflow.service.ts` → `changeStatus`; migrations `1768337872380`, `1768594523277` → `function_name: createSnapshot`). The response carries no data (`data: result` where `changeStatus` resolves `undefined`).
+- Every client approval, including a PI submitting their own result straight to Approved, runs through `POST results/status/workflow/change-status/:code/to-status/6`. The `createSnapshot` workflow function runs inside that transaction (`result-status-workflow.service.ts` → `changeStatus`; migrations `1768337872380`, `1768594523277` → `function_name: createSnapshot`). The response carries no data (`data: result` where `changeStatus` resolves `undefined`).
 - After a push PRMS accepted, `is_synced_to_prms` stays TRUE on that version. The section becomes read-only and saving it returns 409 (`bilateral.service.ts` → `updateAlignment` `ConflictException('Result is already synced to PRMS')`). Re-approval re-creates the version with `is_synced_to_prms = 0` (archived `prms-pending-review-lock` requirements §context, citing `SP_versioning`'s column list).
-- Once a result is approved, the client hides the live version and shows the version, so Pool Funding filled after approval is filled on the version. `UNVERIFIED — confirm at source before relying on it` (user-stated 2026-12-03; settled by T-05).
+- After an approval from the review modal, the client navigates to the newest version (`submit-result-content.component.ts:383-390`). The sidebar **Approve** action does not (`result-sidebar.component.ts:689-706`), so a later save there resolves the live row. This spec closes that gap (R-PAS-003, design DD-8).
+- Two server-only approval paths also create versions and are **not** auto-pushed: legacy `PATCH results/green-checks/change/status` and bulk `ResultsService.customStatus`. No STAR client screen calls them (design P-16).
 
 **In scope:** server trigger at approval and at section save, a version-only gate entry, narrowed Sync roles, the trigger flag on two responses; client button visibility, confirmation copy and a status refresh after an auto-push.
 
-**Not changing:** payload builders, homologations, the Normalizer client, the decision webhook, version creation (`SP_versioning` / `SP_delete_result_version`), the TIP sync push, bulk/legacy `green-checks/change/status`.
+**Not changing:** payload builders, homologations, the Normalizer client, the decision webhook, version creation (`SP_versioning` / `SP_delete_result_version`), the TIP sync push. Bulk/legacy approvals (`green-checks/change/status`, `customStatus`) keep working and are not auto-pushed.
 
 ## 4. Stakeholders / Personas
 
@@ -128,6 +129,12 @@ The system SHALL start a background push when the CGIAR Portfolio Contribution s
 - WHEN it succeeds
 - THEN no push starts and `prms_sync_triggered: false`
 
+#### Scenario: Sidebar Approve lands on the version
+- GIVEN a user approves from the result sidebar **Approve** action
+- WHEN the approval succeeds
+- THEN the client navigates to the result's newest version (`?version=<year>`), as the review modal already does
+- AND IT MUST make a later section save on that screen resolve the version, not the live row
+
 #### Scenario: Save on a result that is not Approved
 - GIVEN a version or live row whose status is not Approved
 - WHEN the section is saved complete
@@ -169,7 +176,13 @@ The system SHALL let only Center Admins and System Admins trigger a manual PRMS 
 - GIVEN any user who is not a Center Admin or System Admin
 - WHEN they open an approved result
 - THEN the Sync button is not rendered
-- AND for an admin it renders with today's enable rules (version, approved, green, contributing, not already synced)
+- AND for an admin it renders with today's enable rules (approved, green, contributing, not already synced) **plus a new one: the version is being viewed**
+
+#### Scenario: Admin on the live row
+- GIVEN a Center Admin viewing an approved result without `?version` (live row)
+- WHEN the sidebar renders
+- THEN the Sync button is disabled with the tooltip *"Open the approved version of this result to sync it to PRMS."*
+- BUT it must NOT stay enabled and then fail with the `must_be_version` 409
 
 ### R-PAS-006 — Confirmation messages
 
@@ -177,13 +190,13 @@ The client SHALL tell the user when an action sent the result to CGIAR, based on
 
 #### Scenario: Approval that triggered a push
 - GIVEN an approval whose response has `prms_sync_triggered: true`
-- WHEN the confirmation shows (review modal **and** sidebar Approve action)
+- WHEN the confirmation shows (review modal global alert **and** sidebar Approve toast)
 - THEN the title is **RESULT APPROVED** and the message is *"The result was approved successfully and its information was sent to CGIAR."*
 
 #### Scenario: Approval with no push
 - GIVEN `prms_sync_triggered` is `false` or absent
 - WHEN the confirmation shows
-- THEN today's message is kept: *"The result was approved successfully."* (review modal) / *"The result has been approved successfully."* (sidebar)
+- THEN today's title and message are kept: **RESULT APPROVED** / *"The result was approved successfully."* (review modal); `Result approved` / *"The result has been approved successfully."* (sidebar toast)
 
 #### Scenario: Save that triggered a push
 - GIVEN a section save whose response has `prms_sync_triggered: true`
@@ -200,6 +213,7 @@ The client SHALL refresh the result's PRMS sync status after an auto-push so the
 - WHEN PRMS accepts the push
 - THEN within the refresh window the sidebar PRMS card shows **Pending review**
 - AND if PRMS rejects or the transport fails, the card shows the outcome the history records (rejection reason, or not synchronized)
+- AND the refresh window covers the Normalizer's 30 s transport ceiling (every 5 s, up to 40 s)
 - BUT it must NOT poll indefinitely: refresh stops after the window or once a new history entry appears
 
 ## 6. Non-Functional Requirements
@@ -249,7 +263,7 @@ The client SHALL refresh the result's PRMS sync status after an auto-push so the
 
 | # | Question | Owner | Target |
 |---|---|---|---|
-| OQ-1 | Refresh window for R-PAS-007 (proposed: up to 3 refetches, 5 s apart) | D. Casañas | design gate |
+| OQ-1 | ~~Refresh window for R-PAS-007~~ — resolved: every 5 s for up to 40 s (Judgment Day F-7) | D. Casañas | closed 2026-12-03 |
 
 ## 11. Sign-off
 
