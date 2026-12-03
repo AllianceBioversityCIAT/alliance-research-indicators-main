@@ -297,7 +297,7 @@ None.
 
 | Measure | Estimate |
 |---|---|
-| Tasks | 5 |
+| Tasks | 5 (re-counted at Phase 3: **6**, because the services and the wiring were split into T-04 and T-05; same LOC, +1 review round) |
 | LOC | ≈ 2,800: about 950 production + migration, about 1,850 tests (round 1 adds the environment scope, the cycle guard, the startup sweep and the awaited emit) |
 | Review rounds | ≈ 9 |
 
