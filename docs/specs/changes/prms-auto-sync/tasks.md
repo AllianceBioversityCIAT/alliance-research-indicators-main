@@ -2,7 +2,7 @@
 
 - **Module:** results (PRMS sync)
 - **Spec id:** 2026-12-prms-auto-sync
-- **Status:** not-started
+- **Status:** in-progress
 - **Owner:** David Casañas (ARI)
 - **Linked requirements:** ./requirements.md
 - **Linked design:** ./design.md (Judgment Day APPROVED, ./judgment.md)
@@ -124,10 +124,10 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Design refs:** §5.3, DD-7, P-18, P-19
 - **Files touched (intended):** `server/researchindicators/src/domain/entities/bilateral/bilateral.controller.ts` (+ `bilateral.controller.spec.ts`); `bilateral.module.ts` (import `ResultPrmsSyncModule`); Swagger optional `prms_sync_triggered` on the PATCH response. **`bilateral.service.ts` is NOT touched.**
 - **Scope:** after `bilateralService.updateAlignment` resolves, call `triggerAfterCommit({ code, year: report_year_id, savedRowIsVersion: is_snapshot, actingUserId: request.user.sec_user_id })` from the `ResultsUtil` row. Set `prms_sync_triggered` on the PATCH `data` only.
-- **Tests:** `?reportYear` request (version row) → `savedRowIsVersion: true` (closes P-19). Live row → `false`. Field present on PATCH; GET response unchanged (deep-equal against the pre-change shape). Trigger resolving `false` gives the field `false` with the rest identical. Service rejecting gives no trigger call. A DI/scope test: `BilateralService` resolves as a singleton (no REQUEST-scoped dependency added; inspect `Reflect.getMetadata`/module instance identity across two requests).
-- **Falsifier:** inject the trigger into `BilateralService` instead → the singleton test goes red. Set the field inside `buildAlignment` → "GET unchanged" goes red.
-- **Red run:** to observe at baseline as step 1 (new field/trigger tests fail; the singleton test is green at baseline. Prove it can fail by temporarily injecting `CurrentUserUtil` into the service, then revert).
-- **Disqualifier:** a mocked module where everything is a plain object cannot show scope changes. The singleton test must build the real Nest testing module for `BilateralModule`'s providers or assert on the provider scope metadata.
+- **Tests:** `?reportYear` request (version row) → `savedRowIsVersion: true` (closes P-19). Live row → `false`. Field present on PATCH; GET response unchanged (deep-equal against the pre-change shape). Trigger resolving `false` gives the field `false` with the rest identical. Service rejecting gives no trigger call. A DI/scope test on the real module: no **new** request-scoped direct dependency enters `BilateralService` (amended 2026-12-03, owner-approved: it is already transitively request-scoped through 4 indicator handlers, so "resolves as a singleton" cannot hold; P-18).
+- **Falsifier:** inject the trigger into `BilateralService` instead → the scope test goes red. Set the field inside `buildAlignment` → "GET unchanged" goes red.
+- **Red run:** to observe at baseline as step 1 (new field/trigger tests fail; the scope test is green at baseline. Prove it can fail by temporarily injecting `CurrentUserUtil` into the service, then revert).
+- **Disqualifier:** a mocked module where everything is a plain object cannot show scope changes. The scope test must build the real Nest testing module for `BilateralModule`'s providers or assert on the provider scope metadata.
 - **Consumers:** `bilateral.controller.spec.ts`, client `pool-funding-alignment.component.ts` (PATCH consumer), `bilateral.service.ts` non-request consumers listed in P-18 (must be unaffected).
 - **Done criteria:** green; falsifiers observed; full server suite green; build green.
 - **Review:** `full` — DI scope hazard (JD F-1).
@@ -224,3 +224,4 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 |---|---|---|---|---|---|
 | RB-1 | 2026-12-03 | `prms-sync.e2e-spec` may need env (TEST DB) to run | Report as a gap if it cannot run; never as a pass | Leader | open |
 | RB-2 | 2026-12-03 | Branch now contains `dev` (merge `b2f541386`); PR diff to `main` will include dev's commits | Owner decides the PR target (`dev` recommended) | D. Casañas | open |
+| RB-3 | 2026-12-03 | `BilateralService` is already transitively request-scoped (4 indicator handlers → `CurrentUserUtil`), contradicting its own "SINGLETON-SCOPED BY DESIGN" header (`bilateral.service.ts:147-157`); whether the v2/results breakage that header predicts is happening is unknown | Separate follow-up outside this spec (owner, 2026-12-03); T-06 pins "no new edge" meanwhile | D. Casañas | open |

@@ -375,3 +375,15 @@
 - **Running totals (raised budget ~1,450 LOC / ~15 rounds):** tasks 6/9; LOC ≈ 1,365 (T-06: 330 ins / 17 del); review rounds 9. Within the raised budget, but close to the LOC ceiling with the two client tasks still to go.
 - **Gate:** spec tension stop (see below), not auto-approved.
 
+## Spec tension + budget gate: after T-06 (2026-12-03)
+
+- **Owner decision on P-18:** *"Amend + open ticket"*.
+- **Execute-time spec edits (each states what is actually true and does not change any approved requirement):**
+  - `design.md` §15 **P-18** now reads: "must not gain a **new** request-scoped dependency". It is already transitively request-scoped through 4 indicator handlers.
+  - The correction-closure sweep removed every stale "singleton" claim in `design.md`: §1, the §3 sequence note, §3.1 save-hook row, §5.3, §10 Bilateral bullet and §15 blast-radius line.
+  - `tasks.md` T-06 Tests, Falsifier, Red run and Disqualifier now say "scope test" / "no new request-scoped direct dependency".
+  - **RB-3** was added to the `tasks.md` risks log. It tracks the stale `bilateral.service.ts:147-157` header and whether the v2/results breakage that header predicts is really happening, as a follow-up outside this spec.
+  - These sections will be carried to the next Reviewer as named conformance checks.
+- **Owner decision on budget:** *"Continue, ~1,800 LOC"*. The budget is raised to **~1,800 LOC / ~19 review rounds**. Running: ≈ 1,365 LOC, 9 rounds. Execution continues with T-07.
+- **Not yet done (owner-approved, needs the owner):** opening the RB-3 ticket in Jira. Nothing was created automatically.
+
