@@ -15,7 +15,7 @@ import { KpiFiltersComponent } from './components/kpi-filters/kpi-filters.compon
 import { KpiSummaryCardsComponent } from './components/kpi-summary-cards/kpi-summary-cards.component';
 import { KpiTableComponent } from './components/kpi-table/kpi-table.component';
 import { indicatorAccentMap, kpiExportColumns, kpiExportUnits, toKpiExportRow } from './kpi-list.util';
-import { KpiSetupStateService } from './kpi-setup-state.service';
+import { KpiSetupStateService, isYearReadOnlyConflict } from './kpi-setup-state.service';
 
 // @akili-spec institutional-performance/institutional-indicators T-14, T-15, T-17 — design §6.2; R-KPI-014, R-KPI-016, R-KPI-017, R-KPI-018, R-KPI-024.
 // Page: header, deadline row, cards, and the list card (find row with Portfolio and Year, filters, table).
@@ -69,6 +69,12 @@ export default class KpiSetupComponent implements OnInit {
     if (this.state.nextYear() === null) return `${year} is the last year of this portfolio`;
     if (this.state.rows().length === 0) return `${year} has no KPIs to carry forward`;
     return null;
+  });
+
+  /** The server's phase of the next year, read from `years[]` and never computed (NFR-KRY-001). */
+  readonly nextYearIsPast = computed(() => {
+    const next = this.state.nextYear();
+    return next !== null && this.state.years().find(row => row.year === next)?.phase === 'past';
   });
 
   onDeadlineInput(value: string): void {
@@ -130,6 +136,8 @@ export default class KpiSetupComponent implements OnInit {
             detail: frameworkErrorOf(response?.errorDetail)
           });
         }
+        // @akili-spec changes/kpi-reporting-year T-04 — the reporting year moved under an open page: catch the phases up, no reload.
+        if (isYearReadOnlyConflict(response)) void this.state.refreshContext();
         return;
       }
       const { copied, withoutObjective } = response.data;

@@ -22,28 +22,33 @@
           (onClick)="state.openYearHistory()"
           data-testid="history-button">
         </p-button>
-        <span [attr.title]="carryForwardBlock()" data-testid="carry-forward-wrap">
+        <!-- @akili-spec changes/kpi-reporting-year T-04 — design §7.2: its target is nextYear(); the phase is read from years[], never computed. -->
+        @if (!nextYearIsPast()) {
+          <span [attr.title]="carryForwardBlock()" data-testid="carry-forward-wrap">
+            <p-button
+              [label]="state.nextYear() === null ? 'Carry forward' : 'Carry forward to ' + state.nextYear()"
+              icon="pi pi-copy !text-[12px]"
+              severity="secondary"
+              size="small"
+              styleClass="!rounded-[9px] !text-[13px]"
+              [disabled]="state.loading() || carrying() || carryForwardBlock() !== null"
+              (onClick)="carryForward(state.year()!)"
+              data-testid="carry-forward-button">
+            </p-button>
+          </span>
+        }
+        @if (!state.readOnly()) {
           <p-button
-            [label]="state.nextYear() === null ? 'Carry forward' : 'Carry forward to ' + state.nextYear()"
-            icon="pi pi-copy !text-[12px]"
-            severity="secondary"
+            label="Add KPI"
+            icon="pi pi-plus !text-[12px]"
+            severity="info"
             size="small"
             styleClass="!rounded-[9px] !text-[13px]"
-            [disabled]="state.loading() || carrying() || carryForwardBlock() !== null"
-            (onClick)="carryForward(state.year()!)"
-            data-testid="carry-forward-button">
+            [disabled]="state.loading() || state.year() === null || state.view() === 'editor'"
+            (onClick)="state.openEditor(null)"
+            data-testid="add-kpi-header">
           </p-button>
-        </span>
-        <p-button
-          label="Add KPI"
-          icon="pi pi-plus !text-[12px]"
-          severity="info"
-          size="small"
-          styleClass="!rounded-[9px] !text-[13px]"
-          [disabled]="state.loading() || state.year() === null || state.view() === 'editor'"
-          (onClick)="state.openEditor(null)"
-          data-testid="add-kpi-header">
-        </p-button>
+        }
         <p-button
           label="Export .xlsx"
           icon="pi pi-file-excel !text-[12px]"
@@ -62,28 +67,55 @@
     }
 
     @if (state.frameworkContext() && state.year() !== null) {
-      <div class="kpi-setup__deadline-row" data-testid="deadline-row">
-        <label for="kpiDeadline" class="kpi-setup__deadline-label">
-          <i class="pi pi-calendar" aria-hidden="true"></i>Reporting deadline {{ state.year() }}
-        </label>
-        <input
-          id="kpiDeadline"
-          pInputText
-          type="text"
-          class="kpi-setup__deadline-input"
-          maxlength="200"
-          [value]="state.deadlineDraft()"
-          (input)="onDeadlineInput($any($event.target).value)"
-          (blur)="state.saveDeadline()"
-          (keydown.enter)="state.saveDeadline()"
-          [disabled]="state.loading()"
-          [readOnly]="state.deadlineSaving()"
-          aria-describedby="kpiDeadlineHint"
-          data-testid="deadline-input" />
-        <span id="kpiDeadlineHint" class="kpi-setup__deadline-hint" data-testid="deadline-hint">Shown to departments in Report KPIs</span>
-        @if (state.deadlineError(); as message) {
-          <p class="ods-field__message kpi-setup__deadline-error" role="alert" data-testid="deadline-error">{{ message }}</p>
+      <div class="kpi-setup__deadline-card" data-testid="deadline-card">
+        <!-- @akili-spec changes/kpi-reporting-year T-04 — R-KRY-005, design §7.2. Text carries the phase, colour only supports it (NFR-KRY-003). -->
+        @if (state.yearPhase(); as phase) {
+          <div class="kpi-setup__phase" [attr.data-phase]="phase" data-testid="year-phase">
+            <p class="kpi-setup__phase-chip" data-testid="year-phase-chip">
+              <strong>{{ state.year() }}</strong
+              >{{ ' ' }}
+              <span class="kpi-setup__phase-label"
+                >· {{ phase === 'reporting' ? 'Reporting year' : phase === 'planning' ? 'Planning' : 'Read-only' }}</span
+              >
+            </p>
+            @if (phase === 'reporting') {
+              <p class="kpi-setup__phase-note kpi-setup__phase-note--reporting" data-testid="year-phase-banner">
+                <i class="pi pi-lock-open" aria-hidden="true"></i>
+                <span
+                  >{{ state.year() }} is the reporting year: departments report against these definitions and targets. Earlier years are
+                  read-only.</span
+                >
+              </p>
+            } @else if (phase === 'past') {
+              <p class="kpi-setup__phase-note" data-testid="year-phase-note">
+                {{ state.year() }} is before the reporting year ({{ state.reportingYear() }}). Its KPIs can be viewed and exported, not changed.
+              </p>
+            }
+          </div>
         }
+        <div class="kpi-setup__deadline-row" data-testid="deadline-row">
+          <label for="kpiDeadline" class="kpi-setup__deadline-label">
+            <i class="pi pi-calendar" aria-hidden="true"></i>Reporting deadline {{ state.year() }}
+          </label>
+          <input
+            id="kpiDeadline"
+            pInputText
+            type="text"
+            class="kpi-setup__deadline-input"
+            maxlength="200"
+            [value]="state.deadlineDraft()"
+            (input)="onDeadlineInput($any($event.target).value)"
+            (blur)="state.saveDeadline()"
+            (keydown.enter)="state.saveDeadline()"
+            [disabled]="state.loading()"
+            [readOnly]="state.deadlineSaving() || state.readOnly()"
+            aria-describedby="kpiDeadlineHint"
+            data-testid="deadline-input" />
+          <span id="kpiDeadlineHint" class="kpi-setup__deadline-hint" data-testid="deadline-hint">Shown to departments in Report KPIs</span>
+          @if (state.deadlineError(); as message) {
+            <p class="ods-field__message kpi-setup__deadline-error" role="alert" data-testid="deadline-error">{{ message }}</p>
+          }
+        </div>
       </div>
     }
 
@@ -170,26 +202,30 @@
               <div class="kpi-setup__empty" role="status" data-testid="empty-year">
                 <p class="m-0">No KPIs for {{ state.year() }} yet.</p>
                 @if (state.previousYear(); as previous) {
+                  @if (!state.readOnly()) {
+                    <p-button
+                      [label]="'Carry forward from ' + previous"
+                      icon="pi pi-copy !text-[12px]"
+                      severity="secondary"
+                      size="small"
+                      styleClass="!rounded-[9px] !text-[13px]"
+                      [disabled]="carrying()"
+                      (onClick)="carryForward(previous)"
+                      data-testid="empty-carry-forward">
+                    </p-button>
+                  }
+                }
+                @if (!state.readOnly()) {
                   <p-button
-                    [label]="'Carry forward from ' + previous"
-                    icon="pi pi-copy !text-[12px]"
-                    severity="secondary"
+                    label="Add KPI"
+                    icon="pi pi-plus !text-[12px]"
+                    severity="info"
                     size="small"
                     styleClass="!rounded-[9px] !text-[13px]"
-                    [disabled]="carrying()"
-                    (onClick)="carryForward(previous)"
-                    data-testid="empty-carry-forward">
+                    (onClick)="state.openEditor(null)"
+                    data-testid="empty-add-kpi">
                   </p-button>
                 }
-                <p-button
-                  label="Add KPI"
-                  icon="pi pi-plus !text-[12px]"
-                  severity="info"
-                  size="small"
-                  styleClass="!rounded-[9px] !text-[13px]"
-                  (onClick)="state.openEditor(null)"
-                  data-testid="empty-add-kpi">
-                </p-button>
               </div>
             } @else if (state.filteredRows().length === 0) {
               <div class="kpi-setup__empty" role="status" data-testid="no-match">

@@ -176,7 +176,7 @@ Parallel-safe: T-03 (server) with T-04 (client), editing only. T-05 waits for bo
 ### Phase B — Client
 
 ### T-04 — Client contract, state, phase strip, list read-only
-- **Status:** pending · **Size:** M · **Depends:** T-02
+- **Status:** [x] done (2026-12-03, PASS — see execution.md) · **Size:** M · **Depends:** T-02
 - **Requirements:**
   - R-KRY-003 *Opens on RY*: the client uses the server's `defaultYear` and computes nothing.
   - R-KRY-005: the full table (four phase rows including "none"), *Reporting year* (chip, green banner, lock-open icon), and *Switching years* ("without a page reload").

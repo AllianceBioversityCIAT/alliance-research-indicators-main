@@ -148,3 +148,76 @@
 - **Cause:** test volume, which is accepted.
 - **Next:** T-03 (server) and T-04 (client) are dispatched in parallel. This is cross-package editing only, as tasks.md §1 says is parallel-safe. Each worker runs only its scoped suites, and the Leader re-runs the full suites after both report.
 
+### T-04 — Client contract, state, phase strip, list read-only — **PASS** (2026-12-03)
+
+- **Attempts:** 1 · **Package:** client
+- **Ran in parallel with:** T-03 (server). Editing only. Each worker ran its scoped suites; the Leader ran the full suites after both reported.
+- **Skills:** `angular-developer`, `ui-ux-pro-max`, `tdd` (as in the task) · **Effort:** medium-high
+- **Runtime events:** none
+- **Spawns:**
+  - implementer (sonnet): 40 calls, 175,389 tokens; ended partial (assumptions only, no owed items)
+  - reviewer (opus): 18 calls, 105,233 tokens; ended complete
+- **Files changed** (`client/research-indicators/src/app/`):
+  - `shared/interfaces/institutional-kpis.interface.ts`
+  - In `pages/platform/pages/administration/ods-admin/kpi-setup/`:
+    - `kpi-setup-state.service.ts` (+ spec)
+    - `kpi-setup.component.{ts,html,scss}` (+ spec)
+    - `kpi-setup-list.component.spec.ts`
+  - Size: 546+/76−. About 54 of the deletions are prettier re-indenting the html; with whitespace ignored it is 493+/23−.
+- **Red first.** Before the no-op stubs existed, the run failed with a TypeError, which was not counted as red. The reds after the stubs:
+  - state: `Expected: 2027, Received: null`
+  - state: `Expected: "planning", Received: null`
+  - refreshContext: `Expected: true, Received: false`
+  - saveDeadline 409: `Expected calls: 1, Received 0`
+  - page: `Expected "2026 · Reporting year", Received undefined`
+  - page: Add KPI and carry-forward still rendered
+  - page: `GET_InstitutionalKpiContext Expected 2 Received 1`
+- **Falsifiers:**
+  - (a) `readOnly = year < reportingYear`: 2 red, the inverted-fixture rows in both the state and page specs.
+  - (b) `refreshContext` via `loadPortfolio`: 5 red, including `Expected "typed, not saved"`, the in-flight read, silent-on-failure, and context reads `Expected 1 Received 2`.
+  - (c) Dropping the `readOnly` guard on `empty-carry-forward`: 1 red, the "past year with no KPIs" row.
+  - (d) Optional `phase?`: no compile red, as predicted. That is why the field is required and the build is the gate.
+  - Wrong shape `phase: 'closed'`: `kpi-setup.component.spec.ts(37,29): error TS2322`.
+- **Implementer verification:**
+  - kpi-setup specs: 12 suites / 500 tests
+  - `ng build`: exit 0
+  - `npm run lint -- --quiet`: pass
+  - tsc on the touched files: 0 errors
+- **Evidence re-run (Leader inline, after T-03 reported, tree quiet): VERIFIED**
+  - full client `npm test -- --silent`: 426 suites / 9987 tests
+  - `npm run lint -- --quiet`: "All files pass linting."
+  - `tsc -p tsconfig.spec.json --noEmit`: 943 errors, all pre-existing, 0 in `kpi-setup` or `institutional-kpis.interface`
+  - `ng build`: exit 0
+- **Consumers:** 6 files from `grep -rl "KpiContext\|GET_InstitutionalKpiContext" src`, matching the Leader's count. `api.service.ts` needed no change, and no `testing/*.mock.ts` builds a `KpiContext`.
+- **Reviewer: PASS (opus).**
+  - No year comparison was added. `nextYearIsPast` reads the phase from `years[]`.
+  - `refreshContext()` touches only `years` and `reportingYear`, is silent on failure, and is portfolio-change safe.
+  - 409 detection matches the real envelope. `ConflictException({message:{…rule}})` becomes `GlobalExceptions` `errors`, which becomes the client's `errorDetail.errors.rule`.
+  - Copy strings match R-KRY-005 word for word. The icon is `aria-hidden`.
+  - Only `--ac-*` tokens are used, and each exists in light and dark.
+  - The strip is absent when the phase is null. The deadline is readonly in a past year. History and Export stay enabled.
+  - KZ-015 is met: the year switch happens after the first render.
+- **ADVISORY (recorded, no rework):**
+  1. **Dark mode contrast is below AA**, computed from the hex values in `colors.scss` but not rendered. Green-100 #3a5a41 on green-700 #0d1812 is about 2.3:1, and navy #7c9cb9 behind white-1 #e5e5e5 is about 2.3:1. Light mode is fine (green pair about 9:1). This goes to the T-05 HITL as a dark-theme screenshot for the owner to decide.
+  2. `isYearReadOnlyConflict` also accepts `errorDetail.rule`, which this server never sends. It is defensive; drop it or comment it.
+  3. The past note reads `state.reportingYear()` directly. A `past` phase with a null RY is unreachable from the server.
+- **Not Done / Assumptions (verbatim, implementer):**
+  - I found no existing SMT badge token pair in the kpi-setup SCSS (only `--ac-green-400` borders), so I picked the green-100/green-700 pair for the reporting tone. Token names are for the reviewer or T-05 HITL to confirm; the look is not judged by jsdom.
+  - I kept the existing disabled-with-reason behaviour for `carryForwardBlock()`. Only the next-year-past case hides the header carry-forward, per the brief's scope.
+  - The call sites in the editor (`kpi-editor.component.ts`) are outside T-04's scope and not touched.
+  - `npx prettier --write` on the spec files re-indented the `kpi-setup.component.html` `@if` blocks, which explains the 54 deleted lines in that file.
+- **Requirements covered:**
+  - R-KRY-003 (client uses `defaultYear`)
+  - R-KRY-005: table, *Reporting year*, *Switching years*
+  - R-KRY-006: *List in a past year*, and the state half of *RY moves while the editor is open*
+  - NFR-KRY-001, NFR-KRY-003 (tokens, text, `aria-hidden`); the look is deferred to the T-05 HITL
+- **Decisions:**
+  - Reporting tone uses `--ac-green-100`/`--ac-green-700`. The SMT badge pair named in design §7.2 does not exist as a bg/fg pair.
+  - Year block uses `--ac-pfm-accent-navy`/`--ac-white-1`, as in the mock.
+- **Running totals vs budget** (working budget after the tripwire decision: ~1,100):
+  - tasks: 3/5 closed (T-01, T-02, T-04)
+  - LOC: server 575 committed, plus T-03 pending. Client 622 (546+76) raw, or 516 with whitespace ignored.
+  - review rounds: 3 so far, with T-03's two parallel lens reviewers pending
+  - Client 516 already exceeds the client share (~300) of the working budget. The whole-spec working budget is reassessed at T-03 finalize.
+- **Gate:** continue (owner's standing direction).
+

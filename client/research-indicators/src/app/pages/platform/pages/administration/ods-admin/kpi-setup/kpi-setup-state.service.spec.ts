@@ -37,12 +37,14 @@ const KPI_CONTEXT: KpiContext = {
   startYear: 2026,
   endYear: 2030,
   defaultYear: 2026,
+  // RY 2027: 2026 is past, 2027 is the reporting year, the rest are planning (three phases, so a year switch can be told apart).
+  reportingYear: 2027,
   years: [
-    { year: 2026, count: 67 },
-    { year: 2027, count: 0 },
-    { year: 2028, count: 1 },
-    { year: 2029, count: 0 },
-    { year: 2030, count: 0 }
+    { year: 2026, count: 67, phase: 'past' },
+    { year: 2027, count: 0, phase: 'reporting' },
+    { year: 2028, count: 1, phase: 'planning' },
+    { year: 2029, count: 0, phase: 'planning' },
+    { year: 2030, count: 0, phase: 'planning' }
   ]
 };
 
@@ -123,9 +125,10 @@ describe('KpiSetupStateService', () => {
       ok({
         ...KPI_CONTEXT,
         defaultYear: 2020,
+        reportingYear: null,
         years: [
-          { year: 2020, count: 3 },
-          { year: 2021, count: 0 }
+          { year: 2020, count: 3, phase: null },
+          { year: 2021, count: 0, phase: null }
         ]
       })
     );
@@ -141,6 +144,111 @@ describe('KpiSetupStateService', () => {
     await service.load();
     expect(service.loadError()).toBe('Portfolio not found');
     expect(service.loading()).toBe(false);
+  });
+
+  // @akili-spec changes/kpi-reporting-year T-04 — R-KRY-003, R-KRY-005, R-KRY-006 (state half), NFR-KRY-001.
+  // KZ-017: mocked K0 responses; whether the real server sends these phases is the server specs' proof.
+  describe('year phase and read-only (changes/kpi-reporting-year T-04)', () => {
+    it('follows the selected year across a year switch: past, then reporting, then planning', async () => {
+      await service.load();
+      expect(service.reportingYear()).toBe(2027);
+      expect(service.yearPhase()).toBe('past');
+      expect(service.readOnly()).toBe(true);
+      await service.selectYear(2027);
+      expect(service.yearPhase()).toBe('reporting');
+      expect(service.readOnly()).toBe(false);
+      await service.selectYear(2028);
+      expect(service.yearPhase()).toBe('planning');
+      expect(service.readOnly()).toBe(false);
+    });
+
+    it('takes the phase the server sends and never compares years (a year below RY marked planning is not read-only)', async () => {
+      api.GET_InstitutionalKpiContext.mockResolvedValue(
+        ok({ ...KPI_CONTEXT, years: KPI_CONTEXT.years.map(row => (row.year === 2026 ? { ...row, phase: 'planning' } : row)) })
+      );
+      await service.load();
+      expect(service.year()).toBe(2026);
+      expect(service.yearPhase()).toBe('planning');
+      expect(service.readOnly()).toBe(false);
+    });
+
+    it('has no phase and is not read-only when the reporting year is unset', async () => {
+      api.GET_InstitutionalKpiContext.mockResolvedValue(
+        ok({ ...KPI_CONTEXT, reportingYear: null, years: KPI_CONTEXT.years.map(row => ({ ...row, phase: null })) })
+      );
+      await service.load();
+      expect(service.reportingYear()).toBeNull();
+      expect(service.yearPhase()).toBeNull();
+      expect(service.readOnly()).toBe(false);
+    });
+
+    describe('refreshContext', () => {
+      const MOVED: KpiContext = {
+        ...KPI_CONTEXT,
+        reportingYear: 2026,
+        years: KPI_CONTEXT.years.map(row => ({ ...row, phase: row.year === 2026 ? 'reporting' : 'planning' }))
+      } as KpiContext;
+
+      it('updates years and the reporting year, so the selected year changes phase, and touches nothing else', async () => {
+        await service.load();
+        service.deadlineDraft.set('typed, not saved');
+        const rows = service.rows();
+        const cards = service.cards();
+        const deadline = service.deadline();
+        const yearReads = api.GET_InstitutionalKpiYear.mock.calls.length;
+        const frameworkReads = api.GET_StrategyFramework.mock.calls.length;
+        expect(service.readOnly()).toBe(true);
+        api.GET_InstitutionalKpiContext.mockResolvedValue(ok(MOVED));
+        await service.refreshContext();
+        expect(service.reportingYear()).toBe(2026);
+        expect(service.years().map(row => row.phase)).toEqual(['reporting', 'planning', 'planning', 'planning', 'planning']);
+        expect(service.yearPhase()).toBe('reporting');
+        expect(service.readOnly()).toBe(false);
+        expect(service.rows()).toBe(rows);
+        expect(service.cards()).toBe(cards);
+        expect(service.deadline()).toBe(deadline);
+        expect(service.deadlineDraft()).toBe('typed, not saved');
+        expect(service.loading()).toBe(false);
+        expect(service.year()).toBe(2026);
+        expect(api.GET_InstitutionalKpiYear.mock.calls.length).toBe(yearReads);
+        expect(api.GET_StrategyFramework.mock.calls.length).toBe(frameworkReads);
+        expect(api.GET_InstitutionalKpiContext).toHaveBeenLastCalledWith(2);
+      });
+
+      it('does not touch loading or drop a year read that is in flight', async () => {
+        await service.load();
+        let resolve: (value: MainResponse<ReturnType<typeof yearView>>) => void = () => undefined;
+        api.GET_InstitutionalKpiYear.mockReturnValue(new Promise(done => (resolve = done)));
+        const switching = service.selectYear(2028);
+        expect(service.loading()).toBe(true);
+        api.GET_InstitutionalKpiContext.mockResolvedValue(ok(MOVED));
+        await service.refreshContext();
+        expect(service.loading()).toBe(true);
+        resolve(ok(yearView(2028, 'June 2028', [])));
+        await switching;
+        expect(service.loading()).toBe(false);
+        expect(service.deadline()).toBe('June 2028');
+        expect(service.loadError()).toBeNull();
+      });
+
+      it.each([
+        ['an unsuccessful response', () => Promise.resolve(failed(500, { description: 'down' }))],
+        ['a rejected request', () => Promise.reject(new Error('network'))]
+      ])('stays silent on %s: nothing is replaced and no error is shown', async (_name, answer) => {
+        await service.load();
+        const years = service.years();
+        api.GET_InstitutionalKpiContext.mockImplementation(answer);
+        await expect(service.refreshContext()).resolves.toBeUndefined();
+        expect(service.years()).toBe(years);
+        expect(service.reportingYear()).toBe(2027);
+        expect(service.loadError()).toBeNull();
+      });
+
+      it('does nothing before a portfolio is known', async () => {
+        await service.refreshContext();
+        expect(api.GET_InstitutionalKpiContext).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('saveDeadline', () => {
@@ -188,6 +296,34 @@ describe('KpiSetupStateService', () => {
       expect(service.deadlineDraft()).toBe('March 2027');
       expect(service.deadline()).toBe('end of February 2027 (to be confirmed)');
       expect(service.deadlineSaving()).toBe(false);
+    });
+
+    it('on a 409 year_read_only refreshes the context, keeps the draft and shows the server message', async () => {
+      const refresh = jest.spyOn(service, 'refreshContext');
+      api.PUT_InstitutionalKpiDeadline.mockResolvedValue(
+        failed(409, {
+          description: 'ConflictException',
+          errors: {
+            description: '2026 is read-only: years before the reporting year (2027) cannot be changed.',
+            rule: 'year_read_only',
+            year: 2026,
+            reportingYear: 2027
+          }
+        })
+      );
+      service.deadlineDraft.set('March 2027');
+      await service.saveDeadline();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(service.deadlineDraft()).toBe('March 2027');
+      expect(service.deadlineError()).toBe('2026 is read-only: years before the reporting year (2027) cannot be changed.');
+    });
+
+    it('does not refresh the context on a 409 that is not year_read_only', async () => {
+      const refresh = jest.spyOn(service, 'refreshContext');
+      api.PUT_InstitutionalKpiDeadline.mockResolvedValue(failed(409, { description: 'Another change is in progress, try again' }));
+      service.deadlineDraft.set('March 2027');
+      await service.saveDeadline();
+      expect(refresh).not.toHaveBeenCalled();
     });
 
     it('drops the response of a save that finished after the year changed', async () => {

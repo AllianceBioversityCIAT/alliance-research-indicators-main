@@ -7,16 +7,84 @@
   width: 100%;
 }
 
-// One row inside a card (as in the mock, same look as the list card): icon + bold label, the input, the helper inline (wraps on a narrow page).
+// One white card holds the phase strip (R-KRY-005) above the deadline row (as in the mock, same look as the list card).
+.kpi-setup__deadline-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+// Phase strip: the chip (year block + phase label) and, under it, the banner (reporting) or the note (past).
+.kpi-setup__phase {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.kpi-setup__phase-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  background: var(--ac-pfm-accent-navy);
+  color: var(--ac-white-1);
+
+  strong {
+    font-size: 16px;
+    font-weight: 700;
+  }
+}
+
+// Label pill: green for the reporting year (the tokens of the success banner), neutral grey otherwise.
+.kpi-setup__phase-label {
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--ac-grey-200);
+  color: var(--ac-grey-800);
+}
+
+[data-phase='reporting'] .kpi-setup__phase-label {
+  background: var(--ac-green-100);
+  color: var(--ac-green-700);
+}
+
+.kpi-setup__phase-note {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--ac-grey-100);
+  color: var(--ac-grey-700);
+
+  i {
+    font-size: 16px;
+  }
+}
+
+.kpi-setup__phase-note--reporting {
+  background: var(--ac-green-100);
+  color: var(--ac-green-700);
+}
+
 .kpi-setup__deadline-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 16px 20px;
-  border: 1px solid var(--ac-grey-300);
-  border-radius: 12px;
-  background: var(--ac-white-1);
 }
 
 .kpi-setup__deadline-label {

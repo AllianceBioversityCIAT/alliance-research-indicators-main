@@ -1,10 +1,14 @@
 // @akili-spec institutional-performance/institutional-indicators T-14, T-15 — design §4 (K0, K1, K9).
 // Wire shapes of /api/institutional-kpis. T-17 adds delete, carry forward and history (K6-K8).
 
-/** One portfolio year with its KPI count (K0 `years`). */
+/** The server's verdict on a year against the reporting year; null when no reporting year is set (R-KRY-001). The client never derives it. */
+export type KpiYearPhase = 'past' | 'reporting' | 'planning';
+
+/** One portfolio year with its KPI count and phase (K0 `years`). */
 export interface KpiYearCount {
   year: number;
   count: number;
+  phase: KpiYearPhase | null;
 }
 
 /** K0. One row per portfolio year. `defaultYear` is the server's pick (current year when in range, else the first). */
@@ -14,6 +18,8 @@ export interface KpiContext {
   endYear: number;
   years: KpiYearCount[];
   defaultYear: number;
+  /** The reporting year (RY) the server holds; null when unset. */
+  reportingYear: number | null;
 }
 
 export type KpiTargetMode = 'ORGANIZATION' | 'BY_UNIT';

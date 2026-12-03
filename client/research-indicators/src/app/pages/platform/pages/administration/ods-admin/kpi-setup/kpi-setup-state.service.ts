@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { FrameworkContext, FrameworkContextPortfolio, FrameworkView } from '@shared/interfaces/strategy-framework.interface';
-import { KpiCards, KpiListRow, KpiYearCount, KpiYearView } from '@shared/interfaces/institutional-kpis.interface';
+import { KpiCards, KpiListRow, KpiYearCount, KpiYearPhase, KpiYearView } from '@shared/interfaces/institutional-kpis.interface';
 import { ApiService } from '@shared/services/api.service';
 import { frameworkErrorOf } from '../framework/utils/framework-error.util';
 import {
@@ -30,6 +30,13 @@ export function kpiYearLabel(year: number, count: number): string {
   return `${year} · ${count} ${count === 1 ? 'KPI' : 'KPIs'}`;
 }
 
+/** A write refused because its year is before the reporting year: `409` carrying `rule: 'year_read_only'` (R-KRY-004). */
+export function isYearReadOnlyConflict(response: { status?: number; errorDetail?: unknown } | null | undefined): boolean {
+  if (response?.status !== 409) return false;
+  const body = response.errorDetail as { rule?: unknown; errors?: { rule?: unknown } } | null | undefined;
+  return body?.errors?.rule === 'year_read_only' || body?.rule === 'year_read_only';
+}
+
 function portfolioLabel(portfolio: FrameworkContextPortfolio): string {
   const range = `${portfolio.name} · ${portfolio.startYear}–${portfolio.endYear}`;
   return portfolio.configured ? range : `${range} (not configured)`;
@@ -47,6 +54,11 @@ export class KpiSetupStateService {
   readonly portfolioId = signal<number | null>(null);
   readonly years = signal<KpiYearCount[]>([]);
   readonly year = signal<number | null>(null);
+  readonly reportingYear = signal<number | null>(null);
+  /** The selected year's phase as the server sent it; null when the reporting year is unset. Never derived here (NFR-KRY-001). */
+  readonly yearPhase = computed<KpiYearPhase | null>(() => this.years().find(row => row.year === this.year())?.phase ?? null);
+  /** Past years can be viewed and exported, not changed (R-KRY-006). */
+  readonly readOnly = computed(() => this.yearPhase() === 'past');
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
 
@@ -180,6 +192,27 @@ export class KpiSetupStateService {
     }
   }
 
+  // @akili-spec changes/kpi-reporting-year T-04 — design §7.1; R-KRY-006 (RY moves while the editor is open).
+  /**
+   * Re-reads only K0 and replaces `years` and `reportingYear`, so the chip and read-only mode catch up with a reporting
+   * year changed elsewhere. It must not use the loaders (`loadPortfolio`, `loadDeadline`, `reloadYear`): they overwrite
+   * the rows, the deadline and its draft, and bump `loadToken`. Silent on failure: the 409 that triggered it already told the user.
+   */
+  async refreshContext(): Promise<void> {
+    const portfolioId = this.portfolioId();
+    if (portfolioId === null) return;
+    try {
+      const response = await this.api.GET_InstitutionalKpiContext(portfolioId);
+      // The portfolio changed while the read was in flight: those phases belong to another view.
+      if (portfolioId !== this.portfolioId()) return;
+      if (!response?.successfulRequest || !response.data) return;
+      this.years.set(response.data.years);
+      this.reportingYear.set(response.data.reportingYear);
+    } catch {
+      // Silent by design.
+    }
+  }
+
   patchFilters(patch: Partial<KpiFilters>): void {
     this.filters.update(current => ({ ...current, ...patch }));
   }
@@ -261,6 +294,7 @@ export class KpiSetupStateService {
       if (portfolioId !== this.portfolioId() || year !== this.year()) return;
       if (!response?.successfulRequest || !response.data) {
         if (response?.status !== 401) this.deadlineError.set(frameworkErrorOf(response?.errorDetail));
+        if (isYearReadOnlyConflict(response)) void this.refreshContext();
         return;
       }
       this.deadline.set(response.data.text);
@@ -288,8 +322,9 @@ export class KpiSetupStateService {
     }
     // The tree only feeds the area and indicator filters: without it they fall back to what the rows hold.
     this.framework.set(framework?.successfulRequest && framework.data ? framework.data : null);
-    const { years, defaultYear } = response.data;
+    const { years, defaultYear, reportingYear } = response.data;
     this.years.set(years);
+    this.reportingYear.set(reportingYear);
     const kept = this.year();
     const year = kept !== null && years.some(row => row.year === kept) ? kept : (defaultYear ?? years[0]?.year ?? null);
     this.year.set(year);
