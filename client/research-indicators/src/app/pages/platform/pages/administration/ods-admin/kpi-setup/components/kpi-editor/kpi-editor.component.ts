@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { map } from 'rxjs';
@@ -44,7 +44,7 @@ import {
 } from '../../kpi-editor.util';
 import { isByUnitAvailable, kpiCompleteness, resolveKpiRules, sumUnitTargets } from '../../kpi-rules';
 import { KpiRulesState, KpiValueRef } from '../../kpi-rules.types';
-import { KpiSetupStateService } from '../../kpi-setup-state.service';
+import { KpiSetupStateService, isYearReadOnlyConflict } from '../../kpi-setup-state.service';
 import { KpiHistoryDialogComponent, KpiHistoryRequest } from '../kpi-history-dialog/kpi-history-dialog.component';
 import { KpiSegmentedComponent, KpiSegmentedOption } from '../kpi-segmented/kpi-segmented.component';
 import { KpiTargetRow, KpiTargetSectionComponent } from '../kpi-target-section/kpi-target-section.component';
@@ -144,6 +144,21 @@ export class KpiEditorComponent implements OnInit {
   private readonly opened = signal<string | null>(null);
   private loadToken = 0;
   private saveInFlight = false;
+  private wasReadOnly = false;
+
+  constructor() {
+    // @akili-spec changes/kpi-reporting-year T-05 — R-KRY-006, design §7.3, P-11, J-1.
+    // Only the control's own state disables a formControlName control: a `[disabled]` input is overwritten by Forms (setUpControl).
+    // `enable()` runs only on a true -> false change, so a normal editor is never touched and a mid-edit flip keeps the typed values.
+    effect(() => {
+      const readOnly = this.state.readOnly();
+      untracked(() => {
+        if (readOnly) this.form.disable();
+        else if (this.wasReadOnly) this.form.enable();
+        this.wasReadOnly = readOnly;
+      });
+    });
+  }
 
   readonly year = computed(() => this.state.year() ?? 0);
   readonly portfolioId = computed(() => this.state.portfolioId());
@@ -558,6 +573,11 @@ export class KpiEditorComponent implements OnInit {
   // ---- leaving ----
 
   leave(): void {
+    // Read-only: nothing can be edited, so there is nothing to discard (an early return would leave back and Close dead).
+    if (this.state.readOnly()) {
+      this.state.closeEditor();
+      return;
+    }
     guardDiscard(this.actions, this.dirty(), this.code() === '' ? 'the new KPI' : this.code(), () => this.state.closeEditor());
   }
 
@@ -591,6 +611,8 @@ export class KpiEditorComponent implements OnInit {
   }
 
   async save(): Promise<void> {
+    // Enter still fires (ngSubmit) on a disabled form.
+    if (this.state.readOnly()) return;
     const portfolioId = this.portfolioId();
     const year = this.state.year();
     const indicatorId = this.form.controls.indicatorId.value;
@@ -637,6 +659,8 @@ export class KpiEditorComponent implements OnInit {
   }
 
   private onSaveFailure(response: MainResponse<unknown> | undefined): void {
+    // The reporting year moved under the open editor: the message shows below as for any 409, the editor and the input stay, the phase catches up.
+    if (isYearReadOnlyConflict(response)) void this.state.refreshContext();
     const conflict = response?.status === 409 ? conflictOf(response.errorDetail) : null;
     if (conflict?.field === 'rowVersion') {
       this.actions.showGlobalAlert({

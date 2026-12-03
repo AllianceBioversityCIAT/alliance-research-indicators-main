@@ -16,6 +16,15 @@ export class KpiContextYearDto {
 
   @ApiProperty({ type: Number, description: 'KPI years of that year (JD-3)' })
   count!: number;
+
+  @ApiProperty({
+    type: String,
+    enum: ['past', 'reporting', 'planning'],
+    nullable: true,
+    description:
+      'Phase relative to the reporting year; null when the reporting year is unset',
+  })
+  phase!: 'past' | 'reporting' | 'planning' | null;
 }
 
 export class KpiContextDto {
@@ -33,9 +42,17 @@ export class KpiContextDto {
 
   @ApiProperty({
     type: Number,
-    description: 'The current year when in range, else the first year',
+    description:
+      'The reporting year when in range, else the current year when in range, else the first year',
   })
   defaultYear!: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'KPI reporting year (app_config); null when unset or unusable',
+  })
+  reportingYear!: number | null;
 }
 
 export class KpiValueDto {

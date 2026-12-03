@@ -8,6 +8,7 @@ import { StrategyFrameworkModule } from '../strategy-framework/strategy-framewor
 import { InstitutionalKpisModule } from './institutional-kpis.module';
 import { InstitutionalKpisController } from './institutional-kpis.controller';
 import { KpiReadService } from './kpi-read.service';
+import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 
 /**
  * T-05 (docs/specs/institutional-performance/institutional-indicators),
@@ -54,6 +55,15 @@ describe('InstitutionalKpisModule wiring (T-05, KZ-017)', () => {
     );
     expect(Reflect.getMetadata('exports', InstitutionalKpisModule)).toContain(
       KpiReadService,
+    );
+  });
+
+  it('provides and exports the singleton reporting-year resolver (changes/kpi-reporting-year T-01)', () => {
+    expect(Reflect.getMetadata('providers', InstitutionalKpisModule)).toContain(
+      KpiReportingYearResolver,
+    );
+    expect(Reflect.getMetadata('exports', InstitutionalKpisModule)).toContain(
+      KpiReportingYearResolver,
     );
   });
 

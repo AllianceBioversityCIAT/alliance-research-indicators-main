@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Select } from 'primeng/select';
 import { ControlListValue } from '@shared/interfaces/control-lists.interface';
-import { KpiYearDetail } from '@shared/interfaces/institutional-kpis.interface';
+import { KpiYearDetail, KpiYearPhase } from '@shared/interfaces/institutional-kpis.interface';
 import { MainResponse } from '@shared/interfaces/responses.interface';
 import { ActionsService } from '@shared/services/actions.service';
 import { ApiService } from '@shared/services/api.service';
@@ -19,7 +19,8 @@ import {
   person,
   renameValues,
   unitView,
-  LEVEL_TACTICAL_VIEW
+  LEVEL_TACTICAL_VIEW,
+  YES_NO_META
 } from '../../../../../../../../testing/kpi-editor.fixtures';
 import { FRAMEWORK_VIEW, yearView } from '../../../../../../../../testing/kpi-list.fixtures';
 import { KpiSetupStateService } from '../../kpi-setup-state.service';
@@ -41,6 +42,10 @@ interface MountOptions {
   lists?: Record<string, ControlListValue[]>;
   indicatorFilter?: number | null;
   indicatorSmt?: { indicatorId: number; smtCount: number }[];
+  /** The selected year's phase as the server sends it (T-05). Omitted: no phase, so not read-only. */
+  phase?: KpiYearPhase;
+  /** Runs after the component exists and before its first render, to observe what the first render does. */
+  beforeRender?: (component: KpiEditorComponent) => void;
 }
 
 describe('KpiEditorComponent (T-16)', () => {
@@ -112,9 +117,11 @@ describe('KpiEditorComponent (T-16)', () => {
     state.year.set(2026);
     state.framework.set(FRAMEWORK_VIEW);
     state.indicatorSmt.set(options.indicatorSmt ?? []);
+    if (options.phase) state.years.set([{ year: 2026, count: 1, phase: options.phase }]);
     state.filters.set({ ...state.filters(), indicatorId: options.indicatorFilter ?? null });
     state.openEditor(detail === null ? null : detail.id);
     fixture = TestBed.createComponent(KpiEditorComponent);
+    options.beforeRender?.(fixture.componentInstance);
     fixture.detectChanges();
     await flush();
   };
@@ -886,6 +893,289 @@ describe('KpiEditorComponent (T-16)', () => {
     expect(pressed(all('level-option')[1])).toBe('true');
     expect(pressed(el('smt-no'))).toBe('true');
     expect(disabled(el('smt-yes'))).toBe(true);
+  });
+
+  // @akili-spec changes/kpi-reporting-year T-05 — R-KRY-006 (editor in a past year, RY moves while the editor is open), design §7.3, P-8, P-11, P-12.
+  // The real editor, real p-select and p-autoComplete: a property that lives in the DOM is asserted on the DOM (KZ-001).
+  // KZ-017: jsdom has no layout, so the fieldset reset (grid does not shift) and the look of a disabled control go to the owner's native run.
+  describe('read-only year (T-05)', () => {
+    // p-select's overlay reads window.matchMedia, which jsdom lacks: without it no select can ever open, and "stays shut" would be inert.
+    beforeAll(() => {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: (query: string) => ({
+          matches: false,
+          media: query,
+          onchange: null,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          dispatchEvent: () => false
+        })
+      });
+    });
+    const YES_NO_BY_UNIT = { ...YES_NO_META, allows_unit_targets: true };
+    const lists = (): Record<string, ControlListValue[]> => ({
+      ...LISTS_BY_KEY,
+      'kpi.unit_of_measure': [listValue(23, 'Yes/No', YES_NO_BY_UNIT)]
+    });
+    const yesNoUnit = { ...UNIT_PERCENT_VIEW, id: 23, metadata: YES_NO_BY_UNIT };
+    // Yes/No, one organization target: the editor's own target select (ngModel) is rendered next to the 4 formControlName selects.
+    const organizationDetail = () => kpiDetail({ unit: yesNoUnit, targetValue: 1 });
+    // Yes/No by unit: the target section's select (ngModel) is rendered, one per contributing unit.
+    const byUnitDetail = () =>
+      kpiDetail({ unit: yesNoUnit, targetMode: 'BY_UNIT', targetValue: 1, units: [unitView(1, 'Africa', 1), unitView(2, 'Americas', 0)] });
+    const SELECTS = ['field-indicator', 'field-objective', 'field-unit', 'field-target-select', 'field-frequency'];
+    const form = () => fixture.componentInstance.form;
+    const formValue = () => JSON.stringify(form().getRawValue());
+    const overlayOpen = () => document.body.querySelectorAll('.p-select-overlay').length > 0;
+    /** Clicks the select's own box, as a person does, and reports whether its panel opened. */
+    const clickSelect = async (node: HTMLElement | null | undefined): Promise<boolean> => {
+      const box = node?.matches('.p-select') ? node : (node?.querySelector('.p-select') as HTMLElement);
+      box.click();
+      await flush();
+      const opened = overlayOpen();
+      document.querySelectorAll('.p-select-overlay').forEach(overlay => overlay.remove());
+      return opened;
+    };
+    const targetSectionSelects = () => all('unit-target-input');
+    // KZ-017: jsdom also stops a click inside a disabled fieldset, which a browser does not do for a div role=combobox (P-8). So the click
+    // alone cannot tell the fieldset from the select's own bind; the select's own flag is what a browser acts on, and is read here too.
+    const flags = (testIds: string[]) => Object.fromEntries(testIds.map(id => [id, select(id).disabled]));
+    const targetSectionFlags = () =>
+      fixture.debugElement.queryAll(By.css('[data-testid="unit-target-input"]')).map(node => (node.componentInstance as Select).disabled);
+    const nativeFields = () =>
+      ['field-statement', 'field-calculation', 'field-baseline', 'field-data-source', 'field-evidence', 'field-comments'].map(
+        id => el(id) as HTMLInputElement
+      );
+    const searchInputs = () =>
+      ['kpiOwnerPicker', 'kpiCustodianPicker', 'kpiUnits'].map(id => fixture.nativeElement.querySelector(`#${id}`) as HTMLInputElement);
+    const sectionButtons = () => Array.from(fixture.nativeElement.querySelectorAll('fieldset button')) as HTMLButtonElement[];
+    const pastYears = (): { year: number; count: number; phase: KpiYearPhase }[] => [{ year: 2026, count: 1, phase: 'past' }];
+    const reportingYears = (): { year: number; count: number; phase: KpiYearPhase }[] => [{ year: 2026, count: 1, phase: 'reporting' }];
+    const conflict409 = () =>
+      failure(409, {
+        description: 'ConflictException',
+        errors: {
+          description: '2026 is read-only: years before the reporting year (2027) cannot be changed.',
+          rule: 'year_read_only',
+          year: 2026,
+          reportingYear: 2027
+        }
+      });
+
+    describe('the enabled case (proves the helper can open what it claims stays shut)', () => {
+      it('opens every select with a click when the year is the reporting year', async () => {
+        await mount({ detail: organizationDetail(), lists: lists(), phase: 'reporting' });
+        expect(state.readOnly()).toBe(false);
+        for (const id of SELECTS) expect([id, await clickSelect(el(id))]).toEqual([id, true]);
+        expect(Object.values(flags(SELECTS))).toEqual([false, false, false, false, false]);
+      });
+
+      it('opens the target section select of a Yes/No by-unit KPI', async () => {
+        await mount({ detail: byUnitDetail(), lists: lists(), phase: 'reporting' });
+        const selects = targetSectionSelects();
+        expect(selects).toHaveLength(2);
+        for (const select of selects) expect(await clickSelect(select)).toBe(true);
+        expect(targetSectionFlags()).toEqual([false, false]);
+      });
+
+      it('keeps every control enabled, shows Save and Delete and the Cancel label', async () => {
+        await mount({ phase: 'reporting' });
+        expect(form().disabled).toBe(false);
+        expect(nativeFields().every(field => !field.matches(':disabled'))).toBe(true);
+        expect(searchInputs().every(field => !field.matches(':disabled'))).toBe(true);
+        expect((fixture.nativeElement.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+        // Some buttons are off by their own rule (a segment that a Tactical level rules out); the fieldset adds nothing.
+        expect(sectionButtons().some(button => !button.matches(':disabled'))).toBe(true);
+        expect(disabled(all('direction-option')[0])).toBe(false);
+        expect(el('editor-save')).not.toBeNull();
+        expect(el('editor-delete')).not.toBeNull();
+        expect(text('editor-cancel')).toBe('Cancel');
+      });
+
+      it('opens the Browse dialog of the unit picker', async () => {
+        await mount({ phase: 'reporting' });
+        await press(el('unit-browse'));
+        expect(document.body.querySelector('.p-dialog')).not.toBeNull();
+      });
+    });
+
+    describe('a past year (R-KRY-006 editor)', () => {
+      it('opens none of the 5 editor selects, and no form value changes', async () => {
+        await mount({ detail: organizationDetail(), lists: lists(), phase: 'past' });
+        expect(state.readOnly()).toBe(true);
+        const before = formValue();
+        const opened: Record<string, boolean> = {};
+        for (const id of SELECTS) opened[id] = await clickSelect(el(id));
+        expect(opened).toEqual({
+          'field-indicator': false,
+          'field-objective': false,
+          'field-unit': false,
+          'field-target-select': false,
+          'field-frequency': false
+        });
+        expect(flags(SELECTS)).toEqual({
+          'field-indicator': true,
+          'field-objective': true,
+          'field-unit': true,
+          'field-target-select': true,
+          'field-frequency': true
+        });
+        expect(formValue()).toBe(before);
+      });
+
+      it('opens none of the target section selects of a Yes/No by-unit KPI', async () => {
+        await mount({ detail: byUnitDetail(), lists: lists(), phase: 'past' });
+        const selects = targetSectionSelects();
+        expect(selects).toHaveLength(2);
+        const before = formValue();
+        for (const select of selects) expect(await clickSelect(select)).toBe(false);
+        expect(targetSectionFlags()).toEqual([true, true]);
+        expect(formValue()).toBe(before);
+      });
+
+      it('disables the text fields, the search boxes, the segmented controls and every button inside the sections', async () => {
+        await mount({ phase: 'past' });
+        expect(nativeFields().map(field => field.matches(':disabled'))).toEqual([true, true, true, true, true, true]);
+        expect(searchInputs().map(field => field.matches(':disabled'))).toEqual([true, true, true]);
+        const buttons = sectionButtons();
+        expect(buttons.length).toBeGreaterThan(0);
+        expect(buttons.filter(button => !button.matches(':disabled')).map(button => button.getAttribute('data-testid'))).toEqual([]);
+      });
+
+      it('does not open the Browse dialog', async () => {
+        await mount({ phase: 'past' });
+        await press(el('unit-browse'));
+        expect(document.body.querySelector('.p-dialog')).toBeNull();
+      });
+
+      it('hides Save and Delete and reads Close; back, History and Close stay enabled', async () => {
+        await mount({ phase: 'past' });
+        expect(el('editor-save')).toBeNull();
+        expect(el('editor-delete')).toBeNull();
+        expect(text('editor-cancel')).toBe('Close');
+        expect((el('editor-cancel') as HTMLButtonElement).disabled).toBe(false);
+        expect((el('editor-history') as HTMLButtonElement).disabled).toBe(false);
+        expect(el('editor-back')?.querySelector('button')?.disabled).toBe(false);
+      });
+
+      it('History opens the dialog', async () => {
+        await mount({ phase: 'past' });
+        await press(el('editor-history'));
+        expect(document.body.querySelector('.p-dialog-title')?.textContent?.trim()).toBe('History · KPI-007 · 2026');
+      });
+
+      it('Close and back leave the editor at once, with no prompt', async () => {
+        await mount({ phase: 'past' });
+        await press(el('editor-cancel'));
+        expect(state.view()).toBe('list');
+        expect(actions.showGlobalAlert).not.toHaveBeenCalled();
+
+        await mount({ phase: 'past' });
+        await press(el('editor-back'));
+        expect(state.view()).toBe('list');
+        expect(actions.showGlobalAlert).not.toHaveBeenCalled();
+      });
+
+      it('Enter in a field does not call the save API', async () => {
+        await mount({ phase: 'past' });
+        el('editor-form')?.dispatchEvent(new Event('submit'));
+        await flush();
+        expect(api['PATCH_InstitutionalKpi']).not.toHaveBeenCalled();
+        expect(api['POST_InstitutionalKpi']).not.toHaveBeenCalled();
+      });
+
+      it('a normal editor still saves on Enter (the guard is not inert)', async () => {
+        await mount({ phase: 'reporting' });
+        el('editor-form')?.dispatchEvent(new Event('submit'));
+        await flush();
+        expect(api['PATCH_InstitutionalKpi']).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('the year turns read-only while the editor is open (KZ-015: the transition, not the end state)', () => {
+      it('disables the form without a prompt on Close, and keeps what was typed on screen', async () => {
+        await mount({ phase: 'reporting' });
+        await type('field-statement', 'Typed before the flip');
+        expect(el('editor-save')).not.toBeNull();
+
+        state.years.set(pastYears());
+        await flush();
+
+        expect(state.readOnly()).toBe(true);
+        expect(form().disabled).toBe(true);
+        expect(inputValue('field-statement')).toBe('Typed before the flip');
+        expect(el('editor-save')).toBeNull();
+        expect(text('editor-cancel')).toBe('Close');
+
+        await press(el('editor-cancel'));
+        expect(actions.showGlobalAlert).not.toHaveBeenCalled();
+        expect(state.view()).toBe('list');
+      });
+
+      it('enables the form again, only on the change back from read-only', async () => {
+        let enable: jest.SpyInstance | undefined;
+        await mount({
+          phase: 'reporting',
+          beforeRender: component => {
+            enable = jest.spyOn(component.form, 'enable');
+          }
+        });
+        expect(enable).not.toHaveBeenCalled();
+
+        state.years.set(pastYears());
+        await flush();
+        expect(form().disabled).toBe(true);
+        expect(enable).not.toHaveBeenCalled();
+
+        state.years.set(reportingYears());
+        await flush();
+        expect(enable).toHaveBeenCalledTimes(1);
+        expect(form().disabled).toBe(false);
+        expect(el('editor-save')).not.toBeNull();
+        expect(el('field-statement')?.matches(':disabled')).toBe(false);
+      });
+
+      it('shows the server message of a 409 year_read_only on save, stays open, keeps the input and reads the context again', async () => {
+        await mount({ phase: 'reporting' });
+        const refresh = jest.spyOn(state, 'refreshContext').mockResolvedValue();
+        api['PATCH_InstitutionalKpi'].mockResolvedValueOnce(conflict409());
+        await type('field-statement', 'Typed in a year that just closed');
+        await press(el('editor-save'));
+
+        expect(text('editor-form-error')).toBe('2026 is read-only: years before the reporting year (2027) cannot be changed.');
+        expect(state.view()).toBe('editor');
+        expect(inputValue('field-statement')).toBe('Typed in a year that just closed');
+        expect(refresh).toHaveBeenCalledTimes(1);
+      });
+
+      it('does the same on a 409 year_read_only on delete', async () => {
+        await mount({ phase: 'reporting' });
+        const refresh = jest.spyOn(state, 'refreshContext').mockResolvedValue();
+        api['DELETE_InstitutionalKpi'].mockResolvedValueOnce(conflict409());
+        await press(el('editor-delete'));
+        await actions.showGlobalAlert.mock.calls[0][0].confirmCallback.event();
+        await flush();
+
+        expect(text('editor-form-error')).toBe('2026 is read-only: years before the reporting year (2027) cannot be changed.');
+        expect(state.view()).toBe('editor');
+        expect(refresh).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not read the context again on a 409 that is not year_read_only', async () => {
+        await mount({ phase: 'reporting' });
+        const refresh = jest.spyOn(state, 'refreshContext').mockResolvedValue();
+        api['PATCH_InstitutionalKpi'].mockResolvedValueOnce(
+          failure(409, { description: 'ConflictException', errors: { description: 'Another change is in progress, try again', retryable: true } })
+        );
+        await type('field-statement', 'Mine');
+        await press(el('editor-save'));
+        expect(refresh).not.toHaveBeenCalled();
+      });
+    });
   });
 
   function disabledSave(): boolean {

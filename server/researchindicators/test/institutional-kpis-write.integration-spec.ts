@@ -13,6 +13,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ControlListMetadataService } from '../src/domain/entities/control-lists/control-list-metadata.service';
 import { InstitutionalKpisModule } from '../src/domain/entities/institutional-kpis/institutional-kpis.module';
+import { KpiReadService } from '../src/domain/entities/institutional-kpis/kpi-read.service';
 import { KpiWriteService } from '../src/domain/entities/institutional-kpis/kpi-write.service';
 import { CreateKpiDto } from '../src/domain/entities/institutional-kpis/dto/create-kpi.dto';
 import { UpdateKpiDto } from '../src/domain/entities/institutional-kpis/dto/update-kpi.dto';
@@ -52,12 +53,37 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
   let fixtures: StrategyFrameworkFixtures;
   let moduleRef: TestingModule;
   let service: KpiWriteService;
+  let reader: KpiReadService;
   let metadata: ControlListMetadataService;
+
+  // changes/kpi-reporting-year (T-03): the scratch KPI.REPORTING_YEAR row as
+  // found, restored after every test and in afterAll (value AND is_active).
+  const RY_KEY = 'KPI.REPORTING_YEAR';
+  let ryOriginal: { simple_value: string | null; is_active: number } | null =
+    null;
+  const setReportingYear = async (value: string): Promise<void> => {
+    await dataSource.query(
+      'UPDATE app_config SET simple_value = ?, is_active = 1 WHERE `key` = ?',
+      [value, RY_KEY],
+    );
+  };
+  const restoreReportingYear = async (): Promise<void> => {
+    if (!ryOriginal || !dataSource?.isInitialized) return;
+    await dataSource.query(
+      'UPDATE app_config SET simple_value = ?, is_active = ? WHERE `key` = ?',
+      [ryOriginal.simple_value, ryOriginal.is_active, RY_KEY],
+    );
+  };
   let staff: string[] = [];
 
   beforeAll(async () => {
     dataSource = await createStfDataSource('institutional-kpis-write');
     fixtures = new StrategyFrameworkFixtures(dataSource);
+    const [ryRow] = (await dataSource.query(
+      'SELECT simple_value, is_active FROM app_config WHERE `key` = ?',
+      [RY_KEY],
+    )) as Array<{ simple_value: string | null; is_active: number }>;
+    ryOriginal = ryRow ?? null;
 
     @Global()
     @Module({
@@ -89,6 +115,7 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
       .compile();
     await moduleRef.init();
     service = moduleRef.get(KpiWriteService, { strict: false });
+    reader = moduleRef.get(KpiReadService, { strict: false });
     metadata = moduleRef.get(ControlListMetadataService, { strict: false });
     const rows = (await dataSource.query(
       'SELECT carnet FROM alliance_user_staff WHERE is_active = 1 ORDER BY carnet LIMIT 3',
@@ -96,10 +123,14 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
     staff = rows.map((r) => r.carnet);
   }, 120000);
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await restoreReportingYear();
+  });
 
   afterAll(async () => {
     try {
+      await restoreReportingYear();
       const ids = fixtures?.portfolioIds ?? [];
       if (ids.length > 0) {
         const marks = ids.map(() => '?').join(', ');
@@ -613,6 +644,10 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
       'UPDATE portfolios SET start_year = 2025 WHERE id = ?',
       [w.portfolioId],
     );
+    // changes/kpi-reporting-year: the stored year is now 2025, before the scratch
+    // reporting year (2026), which the lock would reject. This test is about the
+    // unit structure, not the lock: put the reporting year at 2025 (restored afterEach).
+    await setReportingYear('2025');
     await expect(
       update(kpi.kpiYearId, 1, { units: [{ orgUnitId: 5 }], comments: 'kept' }),
     ).resolves.toMatchObject({ changed: true });
@@ -680,5 +715,88 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
     const all = await logs(w.portfolioId);
     expect(all).toHaveLength(1);
     expect(all[0].action).toBe('create');
+  });
+
+  // @akili-spec changes/kpi-reporting-year
+  it('R-KRY-004: at RY 2027 an update or create in 2026 is 409 year_read_only and NOTHING is written (row, version, change log); 2027 still saves; 2026 reads stay open', async () => {
+    const w = await world('RY-LOCK');
+    const k2026 = await create(w);
+    const k2027 = await create(w, {
+      year: 2027,
+      objectiveId: w.objective2027,
+    });
+    const rowBefore = await yearRow(k2026.kpiYearId);
+    const logsBefore = await logs(w.portfolioId);
+    const count = async (table: string) =>
+      Number(
+        (
+          (await dataSource.query(
+            `SELECT COUNT(*) AS n FROM ${table} WHERE portfolio_id = ?`,
+            [w.portfolioId],
+          )) as Array<{ n: number }>
+        )[0].n,
+      );
+    const kpisBefore = await count('institutional_kpis');
+    const yearsBefore = await count('institutional_kpi_years');
+
+    await setReportingYear('2027');
+
+    const updated = await update(k2026.kpiYearId, 1, {
+      comments: 'blocked',
+    }).catch((e: unknown) => e);
+    expect(updated).toBeInstanceOf(ConflictException);
+    expect(
+      (
+        (updated as ConflictException).getResponse() as {
+          message: Record<string, unknown>;
+        }
+      ).message,
+    ).toEqual({
+      description:
+        '2026 is read-only: years before the reporting year (2027) cannot be changed.',
+      rule: 'year_read_only',
+      year: 2026,
+      reportingYear: 2027,
+    });
+    // A stale version in the past year is still the read-only message (D-KRY-3).
+    const stale = await update(k2026.kpiYearId, 99, {
+      comments: 'stale',
+    }).catch((e: unknown) => e);
+    expect(
+      (
+        (stale as ConflictException).getResponse() as {
+          message: { rule?: string };
+        }
+      ).message.rule,
+    ).toBe('year_read_only');
+    const created = await create(w, { statement: 'late' }).catch(
+      (e: unknown) => e,
+    );
+    expect(created).toBeInstanceOf(ConflictException);
+
+    // Read back: the edited field, the version, the whole row, the log, the counts.
+    const rowAfter = await yearRow(k2026.kpiYearId);
+    expect(rowAfter.comments).toBe(rowBefore.comments);
+    expect(Number(rowAfter.row_version)).toBe(1);
+    expect(rowAfter).toEqual(rowBefore);
+    expect(await logs(w.portfolioId)).toEqual(logsBefore);
+    expect(await count('institutional_kpis')).toBe(kpisBefore);
+    expect(await count('institutional_kpi_years')).toBe(yearsBefore);
+
+    // Reporting year and planning years stay writable.
+    await expect(
+      update(k2027.kpiYearId, 1, { comments: 'ok' }),
+    ).resolves.toMatchObject({ rowVersion: 2 });
+    await expect(create(w, { year: 2028 })).resolves.toMatchObject({
+      changed: true,
+    });
+
+    // Reads of the past year keep working (service layer; the HTTP 200 is not reached here).
+    await expect(reader.getDetail(k2026.kpiYearId)).resolves.toBeDefined();
+    await expect(
+      reader.getYearList(w.portfolioId, 2026),
+    ).resolves.toBeDefined();
+    await expect(reader.getHistory(w.portfolioId, 2026)).resolves.toBeDefined();
+    await expect(reader.readYear(w.portfolioId, 2026)).resolves.toBeDefined();
   });
 });

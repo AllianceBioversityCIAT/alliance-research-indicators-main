@@ -11,6 +11,7 @@ import { InstitutionalKpiYearRepository } from './repositories/institutional-kpi
 import { InstitutionalKpiYearSettingRepository } from './repositories/institutional-kpi-year-setting.repository';
 import { InstitutionalKpiYearUnitRepository } from './repositories/institutional-kpi-year-unit.repository';
 import { KpiReadService } from './kpi-read.service';
+import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
 import { KpiRulesService } from './kpi-rules.service';
 import { KpiWriteService } from './kpi-write.service';
@@ -45,6 +46,7 @@ import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
     KpiReportCountRegistry,
     KpiWriteService,
     KpiReadService,
+    KpiReportingYearResolver,
     KpiFrameworkUsageProvider,
     KpiControlListUsageProvider,
     KpiOrgUnitUsageProvider,
@@ -57,6 +59,7 @@ import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
     KpiReportCountRegistry,
     KpiWriteService,
     KpiReadService,
+    KpiReportingYearResolver,
   ],
 })
 export class InstitutionalKpisModule {}

@@ -33,6 +33,13 @@ export const conflict = (
   extra: Record<string, unknown> = {},
 ) => new ConflictException({ message: { description, ...extra } });
 
+/** `409` of the reporting-year lock (R-KRY-004): a write into a year before the reporting year. */
+export const yearReadOnly = (year: number, reportingYear: number) =>
+  conflict(
+    `${year} is read-only: years before the reporting year (${reportingYear}) cannot be changed.`,
+    { rule: 'year_read_only', year, reportingYear },
+  );
+
 export const notFound = (description: string, field?: string) =>
   new NotFoundException({
     message: field !== undefined ? { description, field } : { description },

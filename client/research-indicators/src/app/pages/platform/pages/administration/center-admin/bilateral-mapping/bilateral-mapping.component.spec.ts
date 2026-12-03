@@ -2610,6 +2610,14 @@ describe('BilateralMappingComponent', () => {
       expect(mockActions.showToast).not.toHaveBeenCalled();
     });
 
+    it('deactivate failure without a message shows the generic save error', async () => {
+      mockService.deactivate.mockResolvedValue({ ok: false, status: 500, message: '' });
+      await component['applyStatusChange']({ id: 9, agreementId: 'A9', target: 'deactivate', justification: 'Closed' });
+      expect(mockService.deactivate).toHaveBeenCalledWith(9, 'Closed');
+      expect(component.saveError()).toBe('An error occurred. Please try again.');
+      expect(component.saving()).toBe(false);
+    });
+
     it('handleUpdate returns early without an editing id or snapshot', async () => {
       await component['handleUpdate']();
       expect(mockService.update).not.toHaveBeenCalled();

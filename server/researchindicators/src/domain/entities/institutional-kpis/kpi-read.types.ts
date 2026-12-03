@@ -1,15 +1,24 @@
 // @akili-spec institutional-performance/institutional-indicators
 import { KpiChangeAction, KpiTargetMode } from './institutional-kpis.types';
+import { KpiYearPhase } from './kpi-year-phase.util';
 
 /** K0 (design 4): the year selector of the setup page. */
 export interface KpiContext {
   currentYear: number;
   startYear: number;
   endYear: number;
-  /** One row per portfolio year; `count` = KPI years of that year (JD-3). */
-  years: Array<{ year: number; count: number }>;
-  /** The current year when it is in range, else the first year. */
+  /**
+   * One row per portfolio year; `count` = KPI years of that year (JD-3);
+   * `phase` is relative to the reporting year, `null` when it is unset.
+   */
+  years: Array<{ year: number; count: number; phase: KpiYearPhase | null }>;
+  /**
+   * The reporting year when it is in range, else the current year when it is
+   * in range, else the first year (R-KRY-003).
+   */
   defaultYear: number;
+  /** The KPI reporting year (`app_config`); `null` when unset or unusable. */
+  reportingYear: number | null;
 }
 
 /** One control-list value with its typed metadata (design 4, K2). */

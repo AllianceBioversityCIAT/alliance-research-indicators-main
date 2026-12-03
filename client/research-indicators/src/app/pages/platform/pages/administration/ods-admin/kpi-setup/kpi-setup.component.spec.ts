@@ -31,9 +31,10 @@ const KPI_CONTEXT: KpiContext = {
   startYear: 2026,
   endYear: 2030,
   defaultYear: 2026,
+  reportingYear: 2026,
   years: [
-    { year: 2026, count: 67 },
-    { year: 2027, count: 0 }
+    { year: 2026, count: 67, phase: 'reporting' },
+    { year: 2027, count: 0, phase: 'planning' }
   ]
 };
 

@@ -20,6 +20,7 @@ import {
 import { KpiReadService } from './kpi-read.service';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
 import { KpiRulesService } from './kpi-rules.service';
+import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 import { KpiWriteService } from './kpi-write.service';
 
 /**
@@ -776,6 +777,7 @@ describe('InstitutionalKpisController audit user (T-11 pointer 9)', () => {
         { provide: ControlListMetadataService, useValue: {} },
         { provide: OrgStructureReadService, useValue: {} },
         { provide: KpiReportCountRegistry, useValue: {} },
+        { provide: KpiReportingYearResolver, useValue: {} },
         {
           provide: KpiReadService,
           useValue: { getDetail: jest.fn().mockResolvedValue({ id: 14 }) },

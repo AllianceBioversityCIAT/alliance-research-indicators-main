@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Select } from 'primeng/select';
-import { KpiChangeEntry, KpiContext, KpiYearDetail, KpiYearView } from '@shared/interfaces/institutional-kpis.interface';
+import { KpiChangeEntry, KpiContext, KpiYearCount, KpiYearDetail, KpiYearView } from '@shared/interfaces/institutional-kpis.interface';
 import { FrameworkContext } from '@shared/interfaces/strategy-framework.interface';
 import { MainResponse } from '@shared/interfaces/responses.interface';
 import { ActionsService } from '@shared/services/actions.service';
@@ -34,9 +34,10 @@ const KPI_CONTEXT: KpiContext = {
   startYear: 2026,
   endYear: 2030,
   defaultYear: 2026,
+  reportingYear: 2026,
   years: [
-    { year: 2026, count: 4 },
-    { year: 2027, count: 0 }
+    { year: 2026, count: 4, phase: 'reporting' },
+    { year: 2027, count: 0, phase: 'planning' }
   ]
 };
 
@@ -602,7 +603,14 @@ describe('KpiSetupComponent list (T-15)', () => {
   });
 
   describe('carry forward (T-17, R-KPI-016, R-KPI-018)', () => {
-    const lastYear: KpiContext = { currentYear: 2026, startYear: 2026, endYear: 2026, defaultYear: 2026, years: [{ year: 2026, count: 4 }] };
+    const lastYear: KpiContext = {
+      currentYear: 2026,
+      startYear: 2026,
+      endYear: 2026,
+      defaultYear: 2026,
+      reportingYear: 2026,
+      years: [{ year: 2026, count: 4, phase: 'reporting' }]
+    };
     const conflict = (description: string) => ({
       status: 409,
       successfulRequest: false,
@@ -687,6 +695,178 @@ describe('KpiSetupComponent list (T-15)', () => {
       await mount(viewOf([]));
       expect(el('empty-year')).not.toBeNull();
       expect(el('empty-carry-forward')).toBeNull();
+    });
+  });
+
+  // @akili-spec changes/kpi-reporting-year T-04 — R-KRY-003, R-KRY-005, R-KRY-006 (list), NFR-KRY-001, NFR-KRY-003.
+  // KZ-017: jsdom proves text, presence and state only. The chip and banner look, placement and contrast go to the T-05 HITL.
+  describe('year phase and read-only (changes/kpi-reporting-year T-04)', () => {
+    const context = (reportingYear: number | null, years: [number, number, KpiYearCount['phase']][], defaultYear = years[0][0]): KpiContext => ({
+      currentYear: 2026,
+      startYear: years[0][0],
+      endYear: years[years.length - 1][0],
+      defaultYear,
+      reportingYear,
+      years: years.map(([year, count, phase]) => ({ year, count, phase }))
+    });
+    const deadlineInputReadOnly = () => (el('deadline-input') as HTMLInputElement).readOnly;
+    const text = (testId: string) => el(testId)?.textContent?.replace(/\s+/g, ' ').trim();
+    const conflict = (rule?: string) => ({
+      status: 409,
+      successfulRequest: false,
+      errorDetail: {
+        description: 'ConflictException',
+        errors: { description: '2027 is read-only: years before the reporting year (2028) cannot be changed.', ...(rule ? { rule } : {}) }
+      }
+    });
+    // RY 2027: 2026 past (4 KPIs), 2027 reporting (empty), 2028 planning.
+    const MOVING = context(2027, [
+      [2026, 4, 'past'],
+      [2027, 0, 'reporting'],
+      [2028, 0, 'planning']
+    ]);
+
+    it('reporting year: shows the chip, the green banner with the lock-open icon, and no past note', async () => {
+      await mount();
+      expect(text('year-phase-chip')).toBe('2026 · Reporting year');
+      expect(text('year-phase-banner')).toBe(
+        '2026 is the reporting year: departments report against these definitions and targets. Earlier years are read-only.'
+      );
+      expect(el('year-phase-banner')?.querySelector('i.pi-lock-open')?.getAttribute('aria-hidden')).toBe('true');
+      expect(el('year-phase-note')).toBeNull();
+    });
+
+    it('switching the year after the first render changes the chip to Planning and removes the banner, without a reload', async () => {
+      await mount();
+      const loads = api['GET_StrategyFrameworkContext'].mock.calls.length;
+      api['GET_InstitutionalKpiYear'].mockResolvedValue(ok(yearView(2027, null, [kpiRow({ code: 'KPI-9' })])));
+      await choose('year-select', 2027);
+      expect(text('year-phase-chip')).toBe('2027 · Planning');
+      expect(el('year-phase-banner')).toBeNull();
+      expect(el('year-phase-note')).toBeNull();
+      expect(api['GET_StrategyFrameworkContext'].mock.calls.length).toBe(loads);
+    });
+
+    it('past year: shows the chip and the grey note naming the reporting year', async () => {
+      await mount(viewOf(), MOVING);
+      expect(text('year-phase-chip')).toBe('2026 · Read-only');
+      expect(text('year-phase-note')).toBe('2026 is before the reporting year (2027). Its KPIs can be viewed and exported, not changed.');
+      expect(el('year-phase-banner')).toBeNull();
+    });
+
+    it('shows no strip when the reporting year is unset', async () => {
+      await mount(
+        viewOf(),
+        context(null, [
+          [2026, 4, null],
+          [2027, 0, null]
+        ])
+      );
+      expect(el('year-phase-chip')).toBeNull();
+      expect(el('year-phase-banner')).toBeNull();
+      expect(el('year-phase-note')).toBeNull();
+      expect(el('deadline-row')).not.toBeNull();
+    });
+
+    it('renders the phase it receives and never compares years: a year below RY marked planning shows Planning and stays editable', async () => {
+      await mount(
+        viewOf(),
+        context(2027, [
+          [2026, 4, 'planning'],
+          [2027, 0, 'reporting']
+        ])
+      );
+      expect(text('year-phase-chip')).toBe('2026 · Planning');
+      expect(el('year-phase-note')).toBeNull();
+      expect(el('add-kpi-header')).not.toBeNull();
+      expect(deadlineInputReadOnly()).toBe(false);
+    });
+
+    it('past year: hides Add KPI in the header, keeps History and Export enabled, and makes the deadline read-only', async () => {
+      await mount(viewOf(), MOVING);
+      expect(el('add-kpi-header')).toBeNull();
+      expect(button('history-button').disabled).toBe(false);
+      expect(button('export-button').disabled).toBe(false);
+      expect(deadlineInputReadOnly()).toBe(true);
+    });
+
+    it('a year that is not past keeps Add KPI and an editable deadline', async () => {
+      await mount();
+      expect(el('add-kpi-header')).not.toBeNull();
+      expect(deadlineInputReadOnly()).toBe(false);
+    });
+
+    it('past year with no KPIs: the empty state offers neither Add KPI nor Carry forward from the year before', async () => {
+      // 2026 has KPIs, 2027 is empty: the empty-year offer would carry 2026 into 2027, which is past.
+      await mount(
+        viewOf(),
+        context(2028, [
+          [2026, 4, 'past'],
+          [2027, 0, 'past'],
+          [2028, 0, 'reporting']
+        ])
+      );
+      api['GET_InstitutionalKpiYear'].mockResolvedValue(ok(yearView(2027, null, [])));
+      await choose('year-select', 2027);
+      expect(el('empty-year')).not.toBeNull();
+      expect(el('empty-add-kpi')).toBeNull();
+      expect(el('empty-carry-forward')).toBeNull();
+    });
+
+    it('an empty year that is not past still offers Add KPI and Carry forward from the year before', async () => {
+      await mount(viewOf(), MOVING);
+      api['GET_InstitutionalKpiYear'].mockResolvedValue(ok(yearView(2027, null, [])));
+      await choose('year-select', 2027);
+      expect(el('empty-add-kpi')).not.toBeNull();
+      expect(el('empty-carry-forward')).not.toBeNull();
+    });
+
+    it('hides the header Carry forward when the phase of the next year is past, and shows it when that phase is planning', async () => {
+      // The selected year is planning here on purpose: only the next year's own phase can hide the button.
+      await mount(
+        viewOf(),
+        context(2028, [
+          [2026, 4, 'planning'],
+          [2027, 0, 'past'],
+          [2028, 0, 'reporting']
+        ])
+      );
+      expect(el('carry-forward-button')).toBeNull();
+      await mount(
+        viewOf(),
+        context(2026, [
+          [2026, 4, 'reporting'],
+          [2027, 0, 'planning']
+        ])
+      );
+      expect(el('carry-forward-button')).not.toBeNull();
+    });
+
+    it('a 409 year_read_only on carry forward reads the context again, without reloading the list or the deadline', async () => {
+      await mount();
+      api['POST_InstitutionalKpiCarryForward'].mockResolvedValue(conflict('year_read_only'));
+      api['GET_InstitutionalKpiContext'].mockResolvedValue(
+        ok(
+          context(2028, [
+            [2026, 4, 'past'],
+            [2027, 0, 'past'],
+            [2028, 0, 'reporting']
+          ])
+        )
+      );
+      const contextReads = api['GET_InstitutionalKpiContext'].mock.calls.length;
+      const yearReads = api['GET_InstitutionalKpiYear'].mock.calls.length;
+      button('carry-forward-button').click();
+      await flush();
+      expect(toast).toHaveBeenCalledWith({
+        severity: 'error',
+        summary: 'Carry forward blocked',
+        detail: '2027 is read-only: years before the reporting year (2028) cannot be changed.'
+      });
+      expect(api['GET_InstitutionalKpiContext'].mock.calls.length).toBe(contextReads + 1);
+      expect(api['GET_InstitutionalKpiYear'].mock.calls.length).toBe(yearReads);
+      expect(text('year-phase-chip')).toBe('2026 · Read-only');
+      expect(el('add-kpi-header')).toBeNull();
     });
   });
 
