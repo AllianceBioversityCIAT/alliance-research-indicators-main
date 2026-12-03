@@ -47,6 +47,31 @@
 
 Confirmed severe: 1 (C-1) · disputed severity: 1 (C-2) · confirmed warnings: 5 · suspect: 12 (1 severe) · contradictions in substance: 0.
 
+## Round 1 correction
+
+The owner chose (2026-12-03): **broad fix**; C-2 → block within the cycle (weekly 6 days, biweekly 13); S-1 → quarter-hour send times. Applied by the orchestrator in `68ab6edc7`: C-1 … C-7, S-1 … S-12.
+
+## Re-judgment 1 (scoped: ledger + delta `570833488..68ab6edc7`)
+
+- **Verdicts:** A **FAIL** · B **PASS**.
+- **Ledger:** both judges mark every ID resolved, except C-2, which Judge A marks **partial**.
+
+**Fix-caused findings:**
+
+| ID | Severity | Judges | Finding | Orchestrator check |
+|---|---|---|---|---|
+| R-A-1 | **severe** | A | The cycle-guard window `[slot − N, slot)` misses a run that started **after** the new slot. Moving the send time earlier on a day that already ran sends a second digest | Reasoning confirmed |
+| R-A-2 / R-B-1 | warning | A, B | `runs.close` and the interrupted sweep are not conditional on `RUNNING`. A sweep can be overwritten (both judges). A: the awaited emit has no timeout and stalls during an outage | `client-rmq.js:176-184` (10.4.15) re-read: the promise settles only in the `sendToQueue` callback |
+| R-A-3 / R-B-2 | warning | A, B | requirements §1 "Not changing" still lists `MessageMicroservice`; the design's change list omits `EnvAppConfigUtil` | Confirmed |
+| R-B-3 | warning | B | The glossary "Due slot" names only the biweekly rule | Confirmed |
+| R-A-4 / R-B-5 | suggestion | A, B | "10 other modules" should be 5 | Confirmed |
+| R-B-4 | suggestion | B | The startup warning repeats per restart and can be false after a config change | Accepted as a heuristic |
+| R-A-5 | suggestion | A | A tick firing early at 23:45 misses the slot | Confirmed |
+
+## Round 2 correction (final bounded round)
+
+The re-judgment failed before round two, so the parent launched the final round. Applied: R-A-1 (open-ended guard window "started since `slot − N`", with a new scenario and tests); R-A-2 (30 s send timeout, conditional close and sweep, premise P-19); R-A-3; R-B-3; R-A-4; R-B-4 (requirement relaxed to "at startup", heuristic noted); R-A-5 (minute-floor comparison, an early-fire test).
+
 ## Status
 
-Waiting for the owner's decision on the round-one correction.
+Waiting for the final scoped re-judgment (round 2).

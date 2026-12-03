@@ -51,7 +51,7 @@ Each email, whether sent or failed, becomes one **append-only log row** that hol
 
 **Surface:** no STAR client screen changes. The four parameters and the test address are `app_config` rows on the existing STAR Parameters page (`/administration/configuration/variables`).
 
-**Not changing:** child 1's SQL, payload and rules; child 2's template, copy and renderer; `MessageMicroservice`; the STAR Parameters page; the SYSTEM_ADMIN preview endpoint.
+**Not changing:** child 1's SQL, payload and rules; child 2's template, copy and renderer; the existing `MessageMicroservice.sendEmail` (an awaited sibling method is **added**, design DD-14); the STAR Parameters page; the SYSTEM_ADMIN preview endpoint. Additive only: child 1's `PiDigestModule` gains providers and one export, and `EnvAppConfigUtil` gains read methods.
 
 ---
 
@@ -61,7 +61,7 @@ Each email, whether sent or failed, becomes one **append-only log row** that hol
 |---|---|
 | Platform timezone | The IANA zone that the send day and send time are read in (R-PDS-002) |
 | Slot | One scheduled send instant: the configured weekday and time, in the platform timezone, on a given date |
-| Due slot | The most recent slot at or before *now* that has not been run, is still inside its late window, and passes the biweekly rule (R-PDS-002) |
+| Due slot | The most recent slot at or before *now* that has not been run, is still inside its late window, and passes the cycle guard: no run in the same environment started since 6 days (weekly) or 13 days (biweekly) before it (R-PDS-002) |
 | Run | One execution of the digest for one slot. It covers every PI |
 | Run instant | The moment a run starts. It is the `period_end` of every digest in that run |
 | Delivery log row | One row per PI per run, either **Sent** or **Failed** |
@@ -133,8 +133,8 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 |---|---|
 | Slot | Send day + send time, on each calendar week |
 | Late window | A slot can only be run on the **same calendar date** (platform timezone) as the slot. A slot missed for the whole day is **skipped**, with an application log line, and never sent late |
-| Weekly | A slot is due only if **no run** started in the 6 days before it (judgment C-2: a send time or day changed after a run must not send a second digest in the same week) |
-| Biweekly | A slot is due only if **no run** started in the 13 days before it. So the first slot after the digest is enabled runs, and from then on every other week runs |
+| Weekly | A slot is due only if **no run** started since 6 days before it, **including a run that started after the slot time** (judgment C-2, R-A-1: a send time or day changed after a run must not send a second digest in the same week) |
+| Biweekly | A slot is due only if **no run** started since 13 days before it (including after the slot time). So the first slot after the digest is enabled runs, and from then on every other week runs |
 | Before the slot | Nothing runs before the slot time |
 
 #### Scenario: Weekly on time
@@ -151,7 +151,7 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 - GIVEN the server was down all of Monday, and Monday's slot would have been due (enabled before it, weekly/biweekly rule met)
 - WHEN it comes back on Tuesday
 - THEN no run happens for Monday's slot
-- AND the application log records the skipped slot once
+- AND the application log records the skipped slot at startup (a heuristic: a later restart may repeat the line)
 - BUT it must NOT log a skip for a biweekly off-week or for a slot that passed before the digest was enabled
 - BUT it must NOT send Monday's digest on Tuesday
 
@@ -166,6 +166,12 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 - WHEN the admin changes Send time to 10:00 the same day, or Send day to WEDNESDAY
 - THEN no run starts on Monday 10:00 or on Wednesday 9 December
 - AND the next run is the first slot at least 6 days after 7 December 08:00 that matches the new settings
+
+#### Scenario: Send time moved earlier on a day that already ran
+- GIVEN weekly, MONDAY, the Monday 7 December 2026 run started at 10:00
+- WHEN at 11:00 the admin sets Send time to 08:00
+- THEN no run starts that day, although 08:00 is now in the past
+- BUT it must NOT send a second digest for the period `[10:00, 11:00)`
 
 #### Scenario: Timezone and daylight saving
 - GIVEN Send time 08:00 in Europe/Paris
@@ -444,12 +450,12 @@ None. The parameters are edited with the existing `PATCH /api/configuration/:key
 | ID | Decision | Where |
 |---|---|---|
 | OQ-1 | STAR redirects outside Prod itself, whatever the microservice does | R-PDS-008 |
-| OQ-2 | Biweekly: the first slot after enabling runs; then a slot runs only if no run started in the 13 days before it | R-PDS-002 |
+| OQ-2 | Biweekly: the first slot after enabling runs; then a slot runs only if no run started since 13 days before it, including after the slot time | R-PDS-002 |
 | OQ-3 | Keep the generic page and the existing roles; validate values on read | R-PDS-001 |
 | OQ-4 | Platform timezone = `date-format.timezone.iana`, falling back to UTC with a warning | R-PDS-002 |
 | OQ-5 | A PI without an email gets a Failed row | R-PDS-006 |
 | OQ-6 | Do not Bcc `INTERNAL_EMAIL_LIST` | R-PDS-006 (CC rules) |
-| C-2 (judgment) | Weekly also needs no run in the 6 days before the slot; a config change waits for the next cycle (owner, 2026-12-03) | R-PDS-002, R-PDS-003 |
+| C-2 (judgment) | Weekly also needs no run started since 6 days before the slot (including after the slot time, R-A-1); a config change waits for the next cycle (owner, 2026-12-03) | R-PDS-002, R-PDS-003 |
 | S-1 (judgment) | Send time in quarter hours only (owner, 2026-12-03) | R-PDS-001 |
 | OQ-7 (new) | **Late window = the same calendar day.** A slot missed for the whole day is skipped, not sent late. Proposed here; the owner can change it at this gate | R-PDS-002 |
 
