@@ -82,3 +82,44 @@
 - **Running totals (budget tripwire):** tasks 1/9; LOC ≈ 330 (≈ 290 ins / 45 del, excluding the pre-existing `.codegraph/.gitignore` edit) against ~800; review rounds 2/11. **Within budget.** T-01 ran well over its `S` size because of the stale e2e repair. That is recorded here, and the tripwire is not crossed.
 - **Gate:** auto-approved (owner's standing pre-approval for routine progress, 2026-10-06).
 
+### T-02 — Admin-only manual `POST prms-sync`
+
+- **Date:** 2026-12-03 · **Status:** PASS (attempt 1)
+- **Requirements:** R-PAS-005 ("Admin retries", "Non-admin calls the endpoint"); NFR-PAS-004
+- **Implementer:** fresh Claude `akili-implementer` (sonnet). Effort: medium. Skills: `nestjs-expert` (task default) + `api-design-principles` (added: endpoint contract change).
+- **Files changed:** `result-prms-sync.controller.ts` (`sync()` `@Roles(CENTER_ADMIN, SYSTEM_ADMIN)` + Swagger 403); `result-prms-sync.controller.spec.ts` (`mutationRoles` → `postRoles`/`getRoles` + POST/GET metadata test); `test/prms-sync.e2e-spec.ts`.
+- **e2e changes:**
+  - The old "allowed CONTRIBUTOR on the result" case is inverted to denied: 403 on a version request, no log row, Normalizer not called.
+  - New allowed case: CENTER_ADMIN not on the result → 422 `indicator_mappable`, which means guards passed and the gate refused.
+  - `ids.guardVersion` seeded.
+  - `centerAdmin` and `ownerAdmin` identities added.
+  - The 3 existing POST cases move to `ownerAdmin`, with assertions unchanged (they would otherwise 403 under R-PAS-005).
+- **Red at baseline:** new tests run before the controller change: 3 failed. Two are product reds:
+  - Denied: `Expected: 403 / Received: 422`.
+  - Second denied: `Expected length: 0 / Received length: 1 [{"id":164}]` (the first case's leaked row).
+  - The third was a draft `gate_entry_id` assertion the Implementer replaced. Not a product red.
+- **Falsifiers:**
+  1. CONTRIBUTOR back on POST: e2e 2 failed (`403/422`, `length 0`), unit 2 failed.
+  2. CONTRIBUTOR dropped from `getStatus`: unit 3 failed.
+  Both restored.
+- **Implementer verification:** e2e 7/7; unit 11 suites / 238 tests; eslint clean; build green.
+- **Not Done / Assumptions (verbatim summary):**
+  - Claim-concurrency integration spec not run (known pre-existing red).
+  - The allowed case leaves a 422 log row (removed by `afterAll cleanupBand`). The denied cases run earlier and assert zero rows, so a reordering would break them.
+  - Denied 403 is attributed to RolesGuard via falsifier 1.
+  - Unit RolesGuard 403 test unchanged.
+- **Evidence re-run (Leader, inline):** VERIFIED. `npm run test:e2e -- prms-sync` 7/7 passed; `npx jest src/domain/entities/result-prms-sync --silent` 11 suites / 238 tests passed; `npx eslint` (3 files) exit 0; `npm run build` exit 0.
+- **Reviewer (akili-reviewer, opus, fresh context):** **PASS** — *"The T-02 diff conforms to R-PAS-005 … NFR-PAS-004, design §5.5, §8 and the DD-4 reversion challenge … the e2e harness only stubs `JwtMiddleware.use` to set `req.user`, so the real `RolesGuard` and `ResultOwnerGuard` run."*
+  - The 403 is attributable to RolesGuard: the same request was 422 at baseline and is 422 again under falsifier 1.
+  - Moving cases to `ownerAdmin` loses nothing they proved; their assertions are about the gate.
+  - The order dependency can only produce a false red, never a false green.
+- **ADVISORY (recorded, non-gating):**
+  - **Reliability:** zero-row assertions count every row for `CODE.guard`. A per-request delta or a `beforeEach` clear would make them order-independent.
+  - **Readability:** move the 403 description into `PRMS_SYNC_HTTP_DESCRIPTIONS`.
+  - **Readability:** a comment that `ResultOwnerGuard` now admits everyone RolesGuard admits on POST.
+  - **Risk:** no request-level SYSTEM_ADMIN case on POST. Declared gap; metadata pins the role set.
+- **Decisions made:** `api-design-principles` added to the skill set. The plan's "admin not owner passes guards" is asserted as 422-from-the-gate (status ≠ 403 plus explicit gate text).
+- **spawns:** Implementer `not reported by host` (19 calls, 130k tokens), ended complete; Reviewer `not reported by host`, ended complete.
+- **Running totals (budget tripwire):** tasks 2/9; LOC ≈ 440 (T-02: 94 ins / 17 del) of ~800; review rounds 3/11. Within budget.
+- **Gate:** auto-approved (pre-approved for routine progress).
+

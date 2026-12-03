@@ -202,6 +202,10 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
 
   let owner: Actor;
   let deniedContributor: Actor;
+  let centerAdmin: Actor;
+  // R-PAS-005: manual POST is admin-only, so the cases that push use the
+  // owner's identity under CENTER_ADMIN.
+  let ownerAdmin: Actor;
   let currentActor: Actor;
 
   const ids: Record<string, number> = {};
@@ -281,28 +285,59 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
     }
   });
 
-  it('allowed: a CONTRIBUTOR who is on the result passes the owner guard', async () => {
+  // @akili-spec changes/prms-auto-sync
+  // R-PAS-005 / NFR-PAS-004. Every case targets the VERSION (reportYear set), so
+  // a 403 can only come from RolesGuard: a version-free request would be
+  // refused 409 by the must_be_version gate and could be mistaken for it.
+  const syncLogRowsFor = (officialCode: number) =>
+    q<Array<{ id: number }>>(
+      `SELECT id FROM result_prms_sync_log WHERE external_reference = ?`,
+      [String(officialCode)],
+    );
+
+  it('R-PAS-005 denied: a CONTRIBUTOR who IS on the result gets 403 on POST, with no log row', async () => {
+    expect(owner.roles).toEqual([SecRolesEnum.CONTRIBUTOR]);
+
     asActor(owner);
     const res = await request(app.getHttpServer())
-      .post(syncPath(CODE.guard))
+      .post(syncPath(CODE.guard, reportingYear))
       .send();
 
-    expect(res.status).not.toBe(403);
-    expect(res.status).not.toBe(401);
+    expect(res.status).toBe(403);
+    expect(await syncLogRowsFor(CODE.guard)).toHaveLength(0);
     expect(ingestSpy).not.toHaveBeenCalled();
   });
 
-  it('denied: a plain CONTRIBUTOR who is NOT on the result is rejected (never CENTER_ADMIN)', async () => {
+  it('R-PAS-005 denied: a plain CONTRIBUTOR who is NOT on the result is also 403 on POST (never CENTER_ADMIN)', async () => {
     expect(deniedContributor.roles).toEqual([SecRolesEnum.CONTRIBUTOR]);
     expect(deniedContributor.roles).not.toContain(SecRolesEnum.CENTER_ADMIN);
     expect(deniedContributor.roles).not.toContain(SecRolesEnum.SYSTEM_ADMIN);
 
     asActor(deniedContributor);
     const res = await request(app.getHttpServer())
-      .post(syncPath(CODE.guard))
+      .post(syncPath(CODE.guard, reportingYear))
       .send();
 
     expect(res.status).toBe(403);
+    expect(await syncLogRowsFor(CODE.guard)).toHaveLength(0);
+    expect(ingestSpy).not.toHaveBeenCalled();
+  });
+
+  it('R-PAS-005 allowed: a CENTER_ADMIN who is not on the result passes both guards', async () => {
+    asActor(centerAdmin);
+    const res = await request(app.getHttpServer())
+      .post(syncPath(CODE.guard, reportingYear))
+      .send();
+
+    // Passing the guards means "not 403/401". The gate may still refuse the
+    // version afterwards (this one is a Knowledge Product, indicator_mappable),
+    // which proves the request got past the roles and owner guards.
+    expect(res.status).not.toBe(403);
+    expect(res.status).not.toBe(401);
+    expect(res.status).toBe(422);
+    expect(res.body.description).toBe(
+      'Indicator is unmappable to a PRMS type; Knowledge Product and OICR cannot be sent',
+    );
     expect(ingestSpy).not.toHaveBeenCalled();
   });
 
@@ -335,7 +370,7 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
   // earlier by must_be_version. Innovation Use is not here: its gate entry was
   // lifted 2026-09-18 (see sync-gate.ts), so it is no longer refused by STAR.
   it('indicator_id 3, 5 and PRMS policy type 1 are each refused with their own reason', async () => {
-    asActor(owner);
+    asActor(ownerAdmin);
     const kp = await request(app.getHttpServer())
       .post(syncPath(CODE.kp, reportingYear))
       .send();
@@ -372,7 +407,7 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
   // R-PAS-001 "Manual sync on the live row is refused", end to end: an Approved
   // result that DOES have its version, POSTed without reportYear (the live row).
   it('R-PAS-001: a manual push without reportYear resolves the live row and is refused 409 must_be_version, with no log row', async () => {
-    asActor(owner);
+    asActor(ownerAdmin);
     const res = await request(app.getHttpServer())
       .post(syncPath(CODE.liveRow))
       .send();
@@ -399,7 +434,7 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
   });
 
   it('DC-3: a live 207 failed row (bad evidence link) leaves is_synced_to_prms false, records REJECTED_BY_PRMS, and keeps alignment PATCH writable', async () => {
-    asActor(owner);
+    asActor(ownerAdmin);
     // @akili-spec changes/prms-auto-sync: the push goes out from the version.
     const res = await request(app.getHttpServer())
       .post(syncPath(CODE.dc3, reportingYear))
@@ -669,6 +704,14 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
       last_name: PRMS_ACCEPTED_LAST_NAME,
       roles: [SecRolesEnum.CONTRIBUTOR],
     };
+    ownerAdmin = { ...owner, roles: [SecRolesEnum.CENTER_ADMIN] };
+    centerAdmin = {
+      sec_user_id: ids.deniedUser,
+      email: 't14-denied@example.org',
+      first_name: 'T14',
+      last_name: 'Denied',
+      roles: [SecRolesEnum.CENTER_ADMIN],
+    };
     deniedContributor = {
       sec_user_id: ids.deniedUser,
       email: 't14-denied@example.org',
@@ -721,6 +764,19 @@ describe('PRMS sync e2e (T-14, DC-3 + guard matrix)', () => {
       geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
       alignmentYes: false,
     });
+
+    // @akili-spec changes/prms-auto-sync
+    // R-PAS-005: the guard result's VERSION, with the owner on it, so the role
+    // is the only thing that can turn a CONTRIBUTOR away.
+    ids.guardVersion = await insertVersion({
+      officialCode: CODE.guard,
+      indicatorId: IndicatorsEnum.KNOWLEDGE_PRODUCT,
+      title: 'ARI E2E T-14 guard matrix',
+      description: 'Synthetic T-14 guard result. Not a real result.',
+      geoScopeId: ClarisaGeoScopeEnum.THIS_IS_YET_TO_BE_DETERMINED,
+      alignmentYes: true,
+    });
+    await insertLeadContact(ids.guardVersion);
 
     // Refusal cases push from the version, with alignment green so the gate
     // reaches indicator_mappable / policy_type_not_gated.

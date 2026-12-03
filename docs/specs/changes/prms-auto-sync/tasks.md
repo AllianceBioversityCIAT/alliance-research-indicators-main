@@ -68,7 +68,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** above green; e2e run output quoted; `npm run build` green.
 - **Review:** `checklist` — narrow, well-specified role change.
 - **Skills:** `nestjs-expert`
-- **Size:** S · **Status:** todo
+- **Size:** S · **Status:** [x] done (PASS attempt 1, 2026-12-03)
 
 ### T-03 — `sync()` accepts an explicit acting user
 
