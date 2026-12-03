@@ -4,24 +4,28 @@
 - **Requirements:** [`requirements.md`](./requirements.md) (R-PDS-001 … 011, NFR-PDS-001 … 004)
 - **Parent Spec:** [`changes/pi-activity-digest`](../family.md) (row 3)
 - **Depth:** Full · **Approval Mode:** gated
-- **Status:** draft
+- **Judgment Day:** round 1 FAIL (both judges). Round-1 fix applied: C-1 … C-7, S-1 … S-12. See [`judgment.md`](./judgment.md)
+- **Status:** draft, round-1 fix applied, awaiting re-judgment
 - **Last updated:** 2026-12-03
 
 ---
 
 ## Executive Summary
 
-A new `PiDigestCron` is registered in the existing `CronModule`. Every 15 minutes it asks a pure **slot resolver** whether a slot is due. If one is, it **claims** the slot by inserting a row into the new `pi_digest_runs` table; a unique key on the slot means only one claimer wins.
+A new `PiDigestCron` is registered in the existing `CronModule`. Every 15 minutes it asks `PiDigestScheduler` (in `PiDigestModule`) whether a slot is due. A pure **slot resolver** answers, applying the weekly or biweekly cycle guard.
 
-The winner runs `PiDigestDeliveryService`:
+If a slot is due, the scheduler **claims** it by inserting a row into the new `pi_digest_runs` table. The table is unique on `(slot_at, environment)`, so only one claimer per environment wins. The winner runs `PiDigestDeliveryService`:
 1. It reads the parameters once.
-2. It works out each PI's period start from the new `pi_digest_delivery_log`.
-3. It builds the payloads with child 1, grouped so that PIs sharing a start share one call.
-4. It renders them with child 2's `renderMany`.
-5. It builds recipients, redirecting outside Prod.
-6. It sends PI by PI. Each attempt writes one log row, and nothing is ever updated except the run row's closing fields.
+2. It works out each PI's period start from the new append-only `pi_digest_delivery_log`, counting only rows from the same environment.
+3. It builds the payloads with child 1 and renders them with child 2.
+4. It builds the recipients, redirecting outside Prod.
+5. It sends PI by PI through an **awaited** emit. Each attempt writes one log row.
 
-Children 1 and 2, `MessageMicroservice` and the STAR Parameters page are **not changed**.
+**What changes outside the new files:**
+- `PiDigestModule` (child 1) gets new providers and exports.
+- `MessageMicroservice` gets one additive method.
+- `AppConfigSubcategory` and `AppConfigField` get new members.
+- Child 1's and child 2's logic, SQL and template are **not changed**.
 
 ---
 
@@ -30,9 +34,9 @@ Children 1 and 2, `MessageMicroservice` and the STAR Parameters page are **not c
 | Goals | Non-goals |
 |---|---|
 | R-PDS-001 … 011, NFR-PDS-001 … 004 | Retry or resend of Failed rows |
-| No double send under any number of instances | Typed parameter controls or narrower roles (OQ-3) |
-| No change to children 1 and 2 | Retention of the log |
-| | Delivery confirmation (the broker gives none) |
+| At most one run per slot, environment and cycle | Typed parameter controls or narrower roles (OQ-3) |
+| No change to child 1 or child 2 logic | Log retention |
+| | Proof of inbox delivery (a broker that accepts and then drops a message is invisible) |
 
 ---
 
@@ -40,43 +44,57 @@ Children 1 and 2, `MessageMicroservice` and the STAR Parameters page are **not c
 
 ```mermaid
 flowchart TD
-  T["PiDigestCron @Cron every 15 min<br/>(CronModule)"] --> C["PiDigestConfigReader<br/>read + validate 5 params + timezone"]
-  C -->|disabled / invalid| X[log, stop]
-  C --> S["resolveDueSlot (pure)<br/>date-fns-tz"]
+  T["PiDigestCron (CronModule)<br/>@Cron */15 · onApplicationBootstrap"] --> SCH["PiDigestScheduler (PiDigestModule)"]
+  SCH --> C["PiDigestConfigReader<br/>5 params + timezone, validated"]
+  C -->|disabled / invalid| X[stop: invalid logs an error]
+  C --> S["resolveDueSlot (pure)"]
   S -->|none| X
-  S --> B["biweekly check<br/>runs.lastStartedBefore(slot)"]
-  B --> CL["runs.claim(slot)<br/>INSERT, unique slot_at"]
+  S --> G["cycle guard: runs.existsStartedBetween(slot − 6d or 13d, slot, env)"]
+  G -->|run exists| X
+  G --> CL["runs.claim(slot, env)<br/>INSERT, UNIQUE(slot_at, environment)"]
   CL -->|duplicate key| X
   CL --> D["PiDigestDeliveryService.run(run, config)"]
-  D --> P["log.lastSentEnd per carnet"]
-  D --> A["PiDigestService (child 1)<br/>aggregateAll / aggregateForPi"]
+  D --> P["log.lastSentEndByCarnet(env)"]
+  D --> A["PiDigestService (child 1)"]
   D --> R["PiDigestEmailRenderer.renderMany (child 2)"]
-  D --> RC["recipients: delegates query + buildRecipients (pure)"]
-  D --> M["MessageMicroservice.sendEmail"]
+  D --> RC["recipientsRepo + buildRecipients (pure)"]
+  D --> M["MessageMicroservice.sendEmailConfirmed (awaited)"]
   D --> L["log.insert one row per PI"]
-  D --> CR["runs.close(counts, outcome)"]
+  D --> CR["runs.close"]
 ```
 
-**Where the cron lives (P-1):** `ScheduleModule.forRoot` is registered only in `CronModule`, and `AppMicroserviceModule` does not import it. So the cron class goes into `CronModule.providers`, and `CronModule` imports `PiDigestModule`. This follows `SyncProcessLogCron`, which imports `SyncProcessLogModule`.
+### 2.1 Module wiring (judgment C-1, DD-12)
+
+| Module | Change |
+|---|---|
+| `PiDigestModule` (`pi-digest.module.ts`, child 1's file) | **Adds providers:** `PiDigestScheduler`, `PiDigestDeliveryService`, `PiDigestConfigReader`, `PiDigestRunRepository`, `PiDigestDeliveryLogRepository`, `PiDigestRecipientsRepository`, `MessageMicroservice` (provided per module, as in 10 other modules). **Adds export:** `PiDigestScheduler`. The existing providers and the controller are unchanged |
+| `CronModule` | Imports `PiDigestModule`; adds the provider `PiDigestCron` |
+| Global | `AppConfig` and `EnvAppConfigUtil` come from the `@Global` `GlobalUtilsModule`; nothing to import |
+
+`PiDigestModule` is also loaded in the microservice context through `EntitiesModule` (P-16). That is harmless, because nothing in it is a `@Cron` or a startup hook; those live only in `PiDigestCron`, inside `CronModule` (P-1). The one cost is an extra broker client in that process, as with the other modules that provide `MessageMicroservice`.
 
 ---
 
 ## 3. Data model
 
-### 3.1 `pi_digest_runs` (new, one row per claimed slot)
+### 3.1 `pi_digest_runs` (new; one row per claimed slot and environment)
 
 | Column | Type | Notes |
 |---|---|---|
 | `pi_digest_run_id` | bigint PK auto | |
-| `slot_at` | DATETIME(3), **UNIQUE** | The slot instant, **UTC** (DD-4) |
+| `slot_at` | DATETIME(3) | The slot instant, **UTC** (DD-4) |
+| `environment` | varchar(8) | `PROD` or `TEST`, from `ARI_IS_PRODUCTION` at claim time (DD-15) |
 | `frequency` | varchar(16) | `weekly` / `biweekly`, as read at run start |
 | `timezone` | varchar(64) | The IANA zone used |
 | `started_at` | DATETIME(3) UTC | The run instant, which is every PI's `period_end` |
-| `finished_at` | DATETIME(3) UTC, null | Null while running, or if the process died |
-| `status` | varchar(16) | `RUNNING`, `COMPLETED` or `FAILED` |
-| `error_message` | text, null | Run-level failure (R-PDS-009) |
-| `pi_count`, `sent_count`, `failed_count` | int, null | Written when the run closes |
+| `finished_at` | DATETIME(3) UTC, null | |
+| `status` | varchar(16) | `RUNNING`, `COMPLETED`, `FAILED` or `INTERRUPTED` |
+| `error_message` | text, null | |
+| `pi_count`, `sent_count`, `failed_count` | int, null | |
 | audit columns | `AuditableEntity` | `created_by` is null (no request user) |
+
+- `UNIQUE KEY uq_pi_digest_runs_slot_env (slot_at, environment)`
+- `KEY idx_pi_digest_runs_env_started (environment, started_at)`
 
 ### 3.2 `pi_digest_delivery_log` (new, append-only)
 
@@ -84,21 +102,23 @@ flowchart TD
 |---|---|---|
 | `pi_digest_delivery_log_id` | bigint PK auto | |
 | `pi_digest_run_id` | bigint FK to `pi_digest_runs` | |
+| `environment` | varchar(8) | Copied from the run, so the period lookup needs no join |
 | `carnet` | varchar(64) | |
-| `sec_user_id` | bigint, null | From the payload |
-| `period_start`, `period_end` | DATETIME(3) UTC | R-PDS-005 |
-| `sent_at` | DATETIME(3) UTC | When it was handed to the broker, or when it failed |
-| `subject` | varchar(512), null | |
-| `to_emails`, `cc_emails` | json | The addresses actually used |
-| `intended_to_emails`, `intended_cc_emails` | json | The Prod recipients |
+| `sec_user_id` | bigint, null | |
+| `period_start`, `period_end` | DATETIME(3) UTC | The PI's own R-PDS-005 period |
+| `sent_at` | DATETIME(3) UTC | When the broker accepted it, or when it failed |
+| `subject` | varchar(512), null | Null when rendering failed or never happened |
+| `to_emails`, `cc_emails` | json | The addresses actually used (`[]` when nothing was sent) |
+| `intended_to_emails`, `intended_cc_emails` | json | The Prod recipients (`[]` when they could not be computed) |
 | `status` | varchar(16) | `SENT` / `FAILED` |
 | `error_message` | text, null | |
-| `content_snapshot` | json, null | The child-1 payload. Null only when the PI never had one, which does not happen here (every row comes from a payload) |
+| `content_snapshot` | json, **null** | The payload for the PI's own period. **Null** when that payload could not be built: `aggregateForPi` threw, or the PI has a blank email and was not rebuilt (judgment C-5) |
 | audit columns | `AuditableEntity` | |
 
-- **Index:** `(carnet, status, period_end)` serves the last-Sent lookup.
-- **Charset and collation:** `utf8mb4` / `utf8mb4_0900_ai_ci`, the same as the connection (P-14).
-- **No joins to legacy tables:** SQL never joins these tables to legacy tables, so collations cannot clash (child 1 archive §9 #2).
+- `KEY idx_pi_digest_delivery_log_env_carnet (environment, carnet, status, period_end)`
+- `KEY idx_pi_digest_delivery_log_run (pi_digest_run_id)`
+
+**Charset and collation:** `utf8mb4` / `utf8mb4_0900_ai_ci`, the same as the connection (P-14). No SQL joins these tables to legacy tables, some of which are `utf8mb3` (P-8), so collations cannot clash.
 
 ### 3.3 `app_config` rows (migration)
 
@@ -110,123 +130,142 @@ flowchart TD
 | `EMAIL.PI_DIGEST.SEND_TIME` | `08:00` | … / `SEND_TIME` |
 | `EMAIL.PI_DIGEST.TEST_TO_EMAIL` | `''` | … / `TEST_TO_EMAIL` |
 
-Each `description` says the allowed values and that **outside Prod** the test address receives everything. The migration writes **literal strings**, not enum imports (DD-8).
+- **Descriptions:** each `description` states the allowed values (send time in quarter hours) and that, outside Prod, the test address receives everything.
+- **Inserts:** **parameterised** (`?` placeholders), as in migration `1786044600000`, because `orm.config` sets `namedPlaceholders` and the descriptions contain `:` text (judgment S-9, P-17).
+- **Literal strings:** the migration writes literal strings, not enum imports (DD-8).
 
 ---
 
 ## 4. API surface
 
-No new endpoint. The parameters are edited with the existing `PATCH /api/configuration/:key`.
+No new endpoint.
 
 ---
 
 ## 5. Workflows & business rules
 
-### 5.1 Tick (`PiDigestCron.tick`, `@Cron('*/15 * * * *')`)
+### 5.1 Configuration (`PiDigestConfigReader`, judgment S-4, S-7)
 
-1. **Read the config** (`PiDigestConfigReader.read()`).
-   - It returns either `{ ok: false, reasons[] }` or `{ ok: true, config }`.
-   - Normalization, the same for every key: trim, then compare ignoring case.
-   - Accepted values:
-     - **enabled:** `true` / `false`
-     - **frequency:** `weekly` / `biweekly`
-     - **day:** `MONDAY`…`FRIDAY`
-     - **time:** `^([01]\d|2[0-3]):[0-5]\d$`
-   - Any other value is invalid, and so is a missing row.
-   - The timezone comes from `date-format.json_value.timezone.iana`. If it is missing or invalid, use UTC and log a warning (R-PDS-001, R-PDS-002).
-2. **Disabled or invalid:**
-   - Disabled → stop, with no log line at all; it runs every 15 minutes.
-   - Invalid **and** enabled → log one error that names the key and the value, then stop.
-3. **`resolveDueSlot(now, config)`** is a pure function:
-   - Take today's date and ISO weekday in the zone. If the weekday is not the send day, there is no slot.
-   - Otherwise `slot = fromZonedTime('<date>T<HH:mm>:00', zone)`.
-   - Due only if `now ≥ slot`. Because the slot is built from **today's** date in the zone, the late window (same calendar day) holds by construction.
-   - A slot missed for the whole day is never computed on another day. The "skipped" log line comes from step 5.
-4. **Biweekly:** call `runs.existsStartedBetween(slot − 13 days, slot)`. If a run exists, stop.
-5. **Missed-slot log (R-PDS-002, DD-9):** a slot is missed for its whole day only if no tick ran that day, which means the server was down. So the skip can only be observed at the next startup. On module init:
-   - compute the most recent past slot;
-   - if it is outside its late window, has no run row, and the digest is enabled, log one warning that names the slot.
-6. **Claim:** `runs.claim(slot, config, now)` inserts a `RUNNING` row. A duplicate key → return without error (another tick or instance won). This **is** the R-PDS-003 guarantee.
-7. **Run:** call `delivery.run(run, config)` and wait for it inside the tick. An overlapping tick on the same slot loses at the claim.
+**Reading the rows:**
+- New **public** methods on `EnvAppConfigUtil`, one per key, built on the private `tryGetConfig`. That method never throws and never logs (`env-app-config.util.ts:79-99`).
+- A missing row and an `is_active = 0` row both read as **missing**.
 
-### 5.2 Run (`PiDigestDeliveryService.run`)
+**Validation**, after a trim and a case-insensitive comparison:
 
-1. **`end` = `run.started_at`.**
+| Parameter | Valid values |
+|---|---|
+| enabled | `true` / `false` |
+| frequency | `weekly` / `biweekly` |
+| day | `MONDAY`…`FRIDAY` |
+| time | `^([01]\d\|2[0-3]):(00\|15\|30\|45)$` |
+| test address | comma-separated, each part trimmed; blanks dropped. Validation of its format is not required |
+
+**Outcomes:**
+
+| State | Behavior |
+|---|---|
+| enabled `false` | Not running. No log line |
+| enabled missing or invalid | Not running. **One error log per tick** naming the key and the value (R-PDS-001) |
+| enabled `true` and any other value missing or invalid | Not running. One error per tick naming each key and value |
+
+**Timezone:** read from the `date-format` row, `json_value.timezone.iana`, and checked by `Intl.DateTimeFormat`. When it is missing or invalid, the reader uses UTC and logs a warning once per tick.
+
+### 5.2 Tick (`PiDigestCron.tick` → `PiDigestScheduler.tick(now)`)
+
+1. **Config:** `config = reader.read()`. If it is not ok, stop.
+2. **Slot:** `slot = resolveDueSlot(now, config)`. This is pure:
+   - Take today's date and ISO weekday in the zone. If the weekday ≠ the send day, return none.
+   - Otherwise `slot = fromZonedTime('<date>T<HH:mm>:00', zone)`. Due iff `now ≥ slot`.
+   - Send times are quarter hours, so the tick at `HH:mm` **is** the slot's first chance (S-1). The late window, the same calendar day, holds by construction.
+3. **Cycle guard (C-2):** `runs.existsStartedBetween(slot − N days, slot, env)`, with N = 6 for weekly and 13 for biweekly. Any run counts, of any status. If one exists, stop.
+4. **Claim:** `runs.claim(slot, env, config, now)` → INSERT a `RUNNING` row. A duplicate key → stop silently.
+5. **Run:** `delivery.run(run, config)`, awaited inside the tick.
+
+### 5.3 Startup (`PiDigestCron.onApplicationBootstrap` → `PiDigestScheduler.onStartup(now)`)
+
+1. **Interrupted runs (S-8):** close every `RUNNING` row of this environment with `started_at` older than 2 hours → `INTERRUPTED`, `finished_at = now`. This is the run row's closing-field update, which is allowed. Log rows are untouched.
+2. **Missed slot (C-7, DD-9):** compute the most recent past slot for the current config. Warn **once**, naming the slot, only if **all** of these hold:
+   - the slot is outside its late window;
+   - it has no run row;
+   - the cycle guard would have let it run;
+   - the enabled row's `updated_at` is before the slot.
+
+### 5.4 Run (`PiDigestDeliveryService.run`)
+
+The whole body is inside **one run-level try/catch**. Any throw that escapes a per-PI catch closes the run as `FAILED` with the error, logs it, and stops (C-3, R-PDS-009). That includes steps 1–5 and a failure in `runs.close`, which is then logged only.
+
+1. **`end`** = `run.started_at`; `env` = `run.environment`.
 2. **Starts:**
-   - `lastSent = log.lastSentEndByCarnet()`, a map of carnet → max `period_end` where `status = 'SENT'`.
-   - `defaultStart = end − 7 or 14 days`. That is child 1's `defaultPeriod(frequency, end)`, reused.
-3. **Aggregate (DD-2):**
-   - `all = aggregateAll({ start: modeStart, end })`, where `modeStart` is the most common start among `lastSent` values ∪ `defaultStart`. In steady state that is the previous run instant; on the first run, `defaultStart`.
-   - For each PI in `all` whose own start (`lastSent[carnet] ?? defaultStart`) differs from `modeStart`, replace the payload with `aggregateForPi(carnet, { start: ownStart, end })`, **sequentially**.
-   - A throw there is that PI's Failed row (R-PDS-009); every other PI is unaffected.
-4. **Render:** `renderMany(payloads)`.
+   - `lastSent = log.lastSentEndByCarnet(env)` (max `period_end` among `SENT` rows of `env`).
+   - `defaultStart = defaultPeriod(frequency, end).start` (child 1).
+   - **`baseStart`** (C-6, DD-2) = the `started_at` of the most recent run of `env` that wrote at least one `SENT` row; `defaultStart` if there is none. In steady state that is every returning PI's own start.
+3. **Aggregate:**
+   - `all = aggregateAll({ start: baseStart, end })`.
+   - For each PI in `all`, its own start is `lastSent[carnet] ?? defaultStart`.
+   - When the own start differs from `baseStart`:
+     - **Blank `pi.email`** in the `all` payload → no rebuild. A FAILED row is written in step 6 with snapshot null (bounds the permanent-failure path).
+     - Otherwise → `aggregateForPi(carnet, { start: own, end })`, sequentially. A throw → FAILED row with that error and a null snapshot.
+4. **Render:** `renderMany(payloads)`. If it throws (missing template) → the run-level catch.
 5. **Recipients:**
-   - `delegates = recipientsRepo.activeDelegateEmailsByCarnet(carnets)`: one query over all carnets, `pi_delegates.is_active = 1` joined to an active `agresso_contracts` row whose `projectLeadId` is the carnet, and to a `sec_users` row with `is_active = 1`.
-   - `buildRecipients(pi.email, delegates, env)` is pure:
-     - It trims and lower-cases for comparison, de-duplicates, drops blanks, and removes the PI from CC.
-     - It returns `{ intended: {to, cc}, actual: {to, cc} }`. Outside Prod, `actual` is `{ to: testAddresses, cc: [] }`.
-6. **Per PI, in carnet order** (each step in its own try/catch):
+   - `recipientsRepo.activeDelegateEmailsByCarnet(carnets)`: one query joining `pi_delegates.is_active = 1`, `agresso_contracts.is_active = 1` with `projectLeadId IN (carnets)`, and `sec_users.is_active = 1` (DD-10).
+   - `buildRecipients(pi.email, delegates, env, testAddresses)` (pure): normalized de-duplication; blanks dropped; PI removed from CC; returns `{ intended, actual }`. With `env = TEST`, `actual = { to: testAddresses, cc: [] }`.
+6. **Per PI, in carnet order**, each inside its own try/catch:
 
    | Condition | Row |
    |---|---|
+   | Aggregation failed (step 3) | FAILED, that error |
    | Render `ok: false` | FAILED, render error |
    | `pi.email` blank | FAILED, *PI has no email address* |
-   | Outside Prod and no test address | FAILED, *no test address configured* |
-   | Otherwise: `sendEmail({ subject, to, cc, message: { socketFile: Buffer.from(html) } })`, with no Bcc (OQ-6) | SENT; a throw → FAILED with the error |
+   | `TEST` and no test address | FAILED, *no test address configured* |
+   | Otherwise: `await sendEmailConfirmed(...)`, with no Bcc (OQ-6) | SENT; a rejection → FAILED with the error |
 
-   The row is inserted after the outcome is known. **A failed insert is logged and the run continues** (DD-7).
-7. **Close the run:** `runs.close(run, COMPLETED, counts)`.
-8. **Run-level failure:** if step 2, 3 (`aggregateAll`) or 4 (the template is missing, so `renderMany` throws) throws, then `runs.close(run, FAILED, error)`, log an error, and send nothing.
-
-### 5.3 Process death mid-run
-
-The run row stays `RUNNING` with a null `finished_at`, and the slot is **not** retried (R-PDS-003). PIs that already have a SENT row keep it. The others have no row, so their next period starts at their last Sent end (R-PDS-005), and nothing is lost.
+   The row is inserted **after** the outcome. A failed insert is logged as an error naming the carnet and the outcome, and the run continues (DD-7). That leaves the accepted overlap risk (C-4, requirements R-PDS-005 note).
+7. **Close:** `runs.close(run, COMPLETED, counts)`, then the summary log line.
 
 ---
 
 ## 6. Frontend impact
 
-None. The new keys appear on the existing STAR Parameters page under category `EMAIL`.
-
----
+None.
 
 ## 7. Integration impact
 
 | System | Impact |
 |---|---|
-| Message microservice | About 300 emits per run (a measured 304 PIs on Dev), sequential |
-| CI/CD | The Dev pipeline runs `migration:execute` on deploy (root `CLAUDE.md` K-015 correction), so merging creates the tables and rows on Dev. The digest is seeded **off** |
-
----
+| Message microservice | About 300 awaited emits per Prod run, sequential. The new `sendEmailConfirmed` emits **the same message object** as `sendEmail` (same pattern `send`, same shape) and awaits `firstValueFrom(client.emit(...))` (DD-14). `emitToPattern` is not reused, because it `JSON.stringify`s the message (P-18) |
+| CI/CD | The Dev pipeline runs `migration:execute` on deploy (root `CLAUDE.md` K-015 correction). The digest is seeded off |
 
 ## 8. Security & authorization
 
-- **No new endpoint.** Editing the parameters remains SYSTEM_ADMIN + TECHNICAL_SUPPORT (OQ-3, accepted).
-- **Data in the log:** the log holds email addresses and payloads, and no endpoint exposes it. It is readable only in the database.
-- **Non-Prod guard:** the decision is `AppConfig.ARI_IS_PRODUCTION === true`. Anything else counts as non-Prod (fail-safe).
+- **No new endpoint.** Editing remains SYSTEM_ADMIN + TECHNICAL_SUPPORT (OQ-3).
+- **Log contents:** the log holds addresses and payloads, and no endpoint exposes it.
+- **Environment decision:** `AppConfig.ARI_IS_PRODUCTION === true` → `PROD`; anything else → `TEST` (fail-safe). The value is stored on the run, and `TEST` runs never consume a Prod slot or move a Prod period (DD-15, S-3).
+- **Shared Dev database:** every developer's native server is `TEST` and competes for the same Dev slot. Whichever wins sends to the shared test address. At the HITL, the owner keeps only one server running with the digest enabled, or accepts that the winner may be a local process (P-9).
 
 ## 9. Observability
 
-- **Run summary line:** one `LoggerUtil` line per run: `pi-digest run slot=<iso> pis=<n> sent=<n> failed=<n> ms=<n>`.
-- **Errors:** a run-level error; a per-PI failure as `carnet=<c> reason=<code>`, with no email addresses and no body (NFR-PDS-003).
-- **Durable record:** the run and log tables.
+- **Run summary line:** `pi-digest run env=<e> slot=<iso> pis=<n> sent=<n> failed=<n> ms=<n>`.
+- **Errors:** a run-level error; a per-PI failure as `carnet=<c> reason=<code>`, with no addresses and no body (NFR-PDS-003).
+- **Config:** a config error per tick; a timezone fallback warning per tick.
+- **Startup:** the missed-slot warning; one line per run closed as interrupted.
 
 ## 10. Testing strategy
 
 | Level | What | Requirements |
 |---|---|---|
-| Unit (pure) | `PiDigestConfigReader` parsing; `resolveDueSlot` with fixed instants in Europe/Paris and UTC, across the 2026-03-29 and 2026-10-25 DST changes; `buildRecipients` | R-PDS-001, 002, 006, 008 |
-| Unit (service, fakes) | Run flow: assert the actual `EmailBody` objects (KZ-001), failure isolation, run-level failure, disabled path, mode-start grouping | R-PDS-004, 005, 007, 008, 009, 011 |
-| Integration (scratch MySQL, `test/*.integration-spec.ts`) | Two concurrent `claim` calls → exactly one row; `lastSentEndByCarnet` ignores FAILED; the delegate query (revoked, inactive user, two projects, inactive contract); append-only across two runs; DATETIME UTC round-trip | R-PDS-003, 005, 006, 010 |
-| Migration | Run on scratch; `SHOW CREATE TABLE` shows the unique key and the collation | R-PDS-003, 010 |
-| Dev (HITL, owner) | EXPLAIN of child 1's queries; 3 timed runs with the test address; inbox check; snapshot size | NFR-PDS-001, 002, 004; R-PDS-008 |
+| Unit (pure) | Config parsing, including invalid or missing ENABLED and `08:10`. `resolveDueSlot` in Europe/Paris and UTC, with the **Monday** slots on each side of the DST changes (2026-03-23 vs 2026-03-30, 2026-10-19 vs 2026-10-26) (S-10). Cycle-guard window arithmetic. `buildRecipients` | R-PDS-001, 002, 006, 008 |
+| Unit (service, fakes) | Run flow asserting the actual `EmailBody` objects (KZ-001). Failure isolation. A delegate-query throw → run FAILED (C-3). Rejected emit → FAILED and no SENT (S-2). Missing template → run FAILED. `baseStart` selection and the exception path. Blank email → no rebuild | R-PDS-004, 005, 007, 008, 009, 011 |
+| Unit (broker) | `sendEmailConfirmed`: same message object as `sendEmail`; rejects when the client's emit observable errors | R-PDS-009 |
+| Integration (scratch MySQL) | Two concurrent claims → one row. Same slot, two environments → two rows. Cycle guard across statuses. `lastSentEndByCarnet` ignores FAILED and other environments. The delegate query (revoked, inactive user, two projects, inactive contract, utf8mb3 tables). Append-only across two runs. DATETIME UTC round-trip under a non-UTC `TZ`. Interrupted sweep | R-PDS-003, 005, 006, 010, 011 |
+| Migration | Run on scratch; `SHOW CREATE TABLE` shows the unique key, the collation and the nullable snapshot | R-PDS-003, 010 |
+| Dev (HITL, owner) | EXPLAIN of child 1's queries (first step of T-01, read-only). 3 timed full runs plus 3 timed `aggregateForPi` calls. Pool usage during the run (`SHOW PROCESSLIST` count). `MAX(LENGTH(content_snapshot))`. Inbox check. P-9 and P-10 | NFR-PDS-001, 002, 004; R-PDS-008 |
 
 ## 11. Rollout
 
 1. Merge to `dev`. The pipeline applies the migration, with the digest off.
-2. On Dev, the owner sets the test address, the send day and time to the next slot, and enabled = `true`, then checks the inbox and the tables.
-3. **Prod:** only after child 2's OQ-E2 sign-off; the owner applies the migration there.
-4. **Rollback:** set enabled = `false`. The tables stay.
+2. On Dev, the owner sets the test address, a send day and a quarter-hour time just ahead, and enabled = `true`, then checks the inbox and both tables.
+3. **Prod:** only after child 2's OQ-E2 sign-off. The owner applies the migration there.
+4. **Rollback:** set enabled = `false`.
 
 ---
 
@@ -234,51 +273,62 @@ None. The new keys appear on the existing STAR Parameters page under category `E
 
 | DD | Decision | Rejected alternative | Requirement |
 |---|---|---|---|
-| DD-1 | A static `@Cron` every 15 min that computes the due slot (proposal option A) | `SchedulerRegistry` dynamic job: no config-change hook, and it cannot express biweekly | R-PDS-002 |
-| DD-2 | **Mode-start grouping:** one `aggregateAll` for the most common start, plus `aggregateForPi` for the exceptions | One `aggregateForPi` per PI: about 304 calls, each with 7 queries. Adding a carnet-list scope to child 1 would change an archived spec's SQL | R-PDS-005, NFR-PDS-002 |
-| DD-3 | The slot claim is an INSERT on a UNIQUE `slot_at` | Advisory `GET_LOCK` (session-bound and lost on reconnect); in-memory flag (fails with two instances) | R-PDS-003 |
-| DD-4 | Every DATETIME in the two new tables holds **UTC**, written and read by the repository as explicit UTC strings, with no reliance on the driver timezone | TypeORM `Date` round-trip: it is `local`, because `orm.config` sets no `timezone` (P-4), so the value depends on the server's `TZ` | R-PDS-005, 010 |
-| DD-5 | Outside Prod, STAR replaces To and empties CC itself, and stores the intended recipients | Rely on the microservice redirect (UNVERIFIED, P-10) | R-PDS-008 |
-| DD-6 | A missed slot is never sent on a later day | Catch-up on the next day: a stale and surprising email | R-PDS-002 (OQ-7) |
-| DD-7 | A failed log insert does not stop the run; it is logged as an error | Abort the run: one DB hiccup would stop every remaining PI | R-PDS-009 |
-| DD-8 | The migration uses string literals; the runtime uses the new enum values `AppConfigSubcategory.PI_DIGEST` and `AppConfigField.{FREQUENCY,SEND_DAY,SEND_TIME,TEST_TO_EMAIL}` | Importing the enum into the migration: a later enum rename would change what an applied migration means | R-PDS-001 |
-| DD-9 | The missed-slot warning is logged once at module init. That is when "down all day" becomes observable | A periodic check: noise every 15 minutes | R-PDS-002 |
-| DD-10 | CC excludes delegates whose STAR account is inactive (`sec_users.is_active = 0`) | Include them: they cannot sign in to act on anything the digest lists | R-PDS-006 (rule added to requirements) |
-| DD-11 | Sends are sequential, and the only parallelism is child 1's 7-query `Promise.all` inside one aggregation call. So a run holds at most **7 pool connections** at a time | Parallel sends: no gain, because emit is fast | NFR-PDS-001 |
+| DD-1 | A static `@Cron('*/15 * * * *')` that computes the due slot | `SchedulerRegistry` dynamic job: no config-change hook; cannot express biweekly | R-PDS-002 |
+| DD-2 | **Base-start grouping:** one `aggregateAll` from the start of the last run that sent anything, then `aggregateForPi` only for PIs whose own start differs (new, previously failed, or after a crash), except PIs with a blank email. The worst case is measured at the HITL | One `aggregateForPi` per PI (about 304 calls, each running the full-scan `load`); a carnet-list scope in child 1 (changes archived SQL) | R-PDS-005, NFR-PDS-002 |
+| DD-3 | The claim is an INSERT on `UNIQUE(slot_at, environment)` | `GET_LOCK` (session-bound); in-memory flag | R-PDS-003 |
+| DD-4 | Every **explicit** DATETIME column of the two new tables holds UTC, written and read by the repository as explicit UTC strings. The `AuditableEntity` timestamp columns are left to TypeORM and never used for logic (S-11) | TypeORM `Date` round-trip (`local`, P-4) | R-PDS-005, 010 |
+| DD-5 | Outside Prod, STAR replaces To and empties CC itself, and stores the intended recipients | Rely on the microservice (P-10) | R-PDS-008 |
+| DD-6 | A missed slot is never sent on a later day | Catch-up: a stale and surprising email | R-PDS-002 |
+| DD-7 | A failed log insert does not stop the run; it is logged with the carnet and the outcome. The overlap it can cause is an accepted risk (C-4) | A PENDING row before the emit, closed afterwards: breaks append-only for log rows and still leaves a window between emit and update | R-PDS-009 |
+| DD-8 | The migration uses string literals; the runtime uses the new enum members | Enum imports in the migration | R-PDS-001 |
+| DD-9 | The missed-slot warning is logged once at startup, only for a slot that would have run (C-7) | A periodic check | R-PDS-002 |
+| DD-10 | CC excludes delegates with an inactive STAR account | Include them | R-PDS-006 |
+| DD-11 | Sends are sequential. The only parallelism is child 1's 7-query `Promise.all`, so a run holds at most **7 pool connections**, plus 1 for the run's own queries between aggregations. Measured at the HITL | Parallel sends | NFR-PDS-001 |
+| DD-12 | The delivery providers live in `PiDigestModule` (child 1's module file gains providers and one export). The cron and the startup hook live in `PiDigestCron` inside `CronModule` (C-1) | Exporting `PiDigestService` and building delivery in `CronModule`: scatters the feature across two modules | — |
+| DD-13 | The cycle guard (6 or 13 days, any run status) is checked **before** the claim (C-2) | Per-slot only: a config change could send twice in one week | R-PDS-002, 003 |
+| DD-14 | A new `MessageMicroservice.sendEmailConfirmed` awaits the emit, so a rejected emit is FAILED and does not move the period. `sendEmail` and its 21 callers are unchanged (S-2) | Fire-and-forget `sendEmail`: a broker outage would mark every PI SENT and lose their periods | R-PDS-009, 005 |
+| DD-15 | `environment` on run and log rows; the claim key, cycle guard and period lookup are all scoped by it (S-3) | Environment-blind state: a non-Prod process on the Prod DB would steal the Prod slot and move real PIs' periods | R-PDS-003, 005, 008 |
+| DD-16 | Quarter-hour send times, matching the `*/15` tick (S-1) | Any minute plus a "last tick catches up" rule | R-PDS-001 |
 
-**Reversion challenge (Step 2.3):** no DD removes, disables or inverts shipped behavior. Every change is additive, so the challenge does not apply.
+**Reversion challenge (Step 2.3):** no DD removes, disables or inverts shipped behavior. `sendEmailConfirmed` is added beside `sendEmail`. `PiDigestModule` gains providers and loses none.
 
 ## 13. Budget (tripwire)
 
 | Measure | Estimate |
 |---|---|
 | Tasks | 5 |
-| LOC | ≈ 2,400: about 800 production + migration, about 1,600 tests (unit + scratch integration) |
-| Review rounds | ≈ 8 (1–2 per task; T-03 and T-04 are the likely second rounds) |
-
-The depth check: Full matches. Children 1 and 2 ran at 4,720 and 2,610 LOC.
+| LOC | ≈ 2,800: about 950 production + migration, about 1,850 tests (round 1 adds the environment scope, the cycle guard, the startup sweep and the awaited emit) |
+| Review rounds | ≈ 9 |
 
 ## 14. Premise Ledger
 
-**Count:** 15 rows; 11 verified, 4 `UNVERIFIED` (0 High, 4 Low).
-**Blast-radius triggers:** `shared-state` fires (a new value in a shared enum: `AppConfigSubcategory` / `AppConfigField`) → P-13. `consumer` fires (new `EnvAppConfigUtil` reads, child 1/2 symbols consumed as they are) → P-15. `live-path` fires (the user action is "the slot time passes") → P-1.
+**Count:** 18 rows; 14 verified, 4 `UNVERIFIED` (0 High, 4 Low).
+**Blast-radius triggers:**
+- `shared-state` fires: new members in a shared enum, and `PiDigestModule` loaded in two app contexts → P-13, P-16.
+- `consumer` fires: `MessageMicroservice` and `PiDigestModule` change; child 1/2 symbols consumed → P-15, P-18.
+- `live-path` fires: "the slot time passes" → P-1.
 
 | # | Claim | Class | Citation (as run) | Verified at | If false | Settled by |
 |---|---|---|---|---|---|---|
-| P-1 | A `@Cron` runs only in the HTTP app: `ScheduleModule.forRoot` is imported only by `CronModule`, which `AppModule` imports. The microservice module imports neither. Chain: process start → `AppModule` (`app.module.ts:55`) → `CronModule` (`cron.module.ts:13-16`) → providers' `@Cron` | live-path | `grep -n "CronModule\|ScheduleModule" -r src --include='*.module.ts'` → `app.module.ts:33,55`, `cron.module.ts:2,13,19`; `grep -n "Cron\|Schedule" src/app-microservice.module.ts` → 0 hits | f5de05633 | Cron in the wrong module → never fires, or fires twice (High → T-05 wiring) | — |
-| P-2 | The server has no reader of the `date-format` row today; only the client reads it | existence | `grep -rn "date-format" server/researchindicators/src --include='*.ts' \| grep -v "spec\|migrations"` → 0 hits; client `application-configuration-keys.ts:2` | f5de05633 | A reader exists → reuse it instead of a new one (Low, T-02) | — |
-| P-3 | The `date-format` row's `json_value.timezone.iana` is `Europe/Paris` on Dev and Prod | data-env | Seed `1772567839059-insertDateConfig.ts:12-14` (seed value, not live) | — | A different or missing zone → slots fire at another hour; UTC fallback (Low) | **UNVERIFIED — confirm at source before relying on it.** T-01 first step: a read-only Dev query of `app_config` key `date-format` |
-| P-4 | The app DataSource sets no `timezone`, so TypeORM uses `local` | data-env | `orm.config.ts:42-60`: options block with `extra.charset` and no `timezone` key | f5de05633 | A UTC timezone is set → DD-4 still holds (explicit UTC is harmless) (Low) | — |
-| P-5 | `aggregateAll` takes one period for every PI; `aggregateForPi` takes one carnet and throws `NotFoundException` when the carnet leads no contract | location | `pi-digest.service.ts:29-60` | f5de05633 | A per-PI batch exists → DD-2 simplifies (Low) | — |
-| P-6 | `renderMany` isolates a per-payload failure as `{ ok:false }`; a missing template throws before any payload | location | `pi-digest-email.renderer.ts:57-77,87-94` | f5de05633 | No isolation → the run wraps each render itself (Low, T-04) | — |
-| P-7 | `sendEmail` emits to the broker and resolves with no delivery result | location | `message.microservice.ts:24-47` (`this.client.emit('send', …)` at :45) | f5de05633 | Acks exist → "Sent" could mean delivered (Low) | — |
-| P-8 | Delegates: `pi_delegates(project_id = agreement_id, delegate_user_id, is_active)`; `sec_users(email NOT NULL, is_active)` | location | `pi-delegates.repository.ts:358-363`; `pi-digest.repository.ts:214-217`; `baseline.sql:4472,4476` | f5de05633 | Different columns → the T-03 query changes (Low) | — |
-| P-9 | The number of Prod server instances | data-env | `docs/infrastructure.md` OI-1 (hosting not confirmed) | — | Any number is safe because of DD-3; it only matters for log volume (Low) | **UNVERIFIED — confirm at source before relying on it.** Owner, at the T-05 HITL |
-| P-10 | The message microservice does or does not redirect non-Prod mail by `environment` (AC-1396) | data-env | `message.microservice.ts:28` forwards `ARI_MIS_ENV`; the microservice's behavior is outside this repo | — | Either way DD-5 redirects first (Low) | **UNVERIFIED — confirm at source before relying on it.** Not needed for correctness (DD-5). Owner: David Casañas, at the T-05 HITL, by reading the microservice config |
-| P-11 | The largest Dev payload fits comfortably in a MySQL `json` column, and per-run growth is small (about 300 rows a week) | data-env | Not measured | — | A huge payload → compress or trim the snapshot (Low) | **UNVERIFIED — confirm at source before relying on it.** T-05 Dev timing run measures `MAX(LENGTH(content_snapshot))` |
-| P-12 | `date-fns-tz` 3.2.0 is installed and already used in server code | other | `package-lock.json:7232-7233`; used in `green-checks.repository.ts`, `reporting-feedback.service.ts` (`grep -rln "date-fns-tz" src`) | f5de05633 | Missing → add the dependency (Low) | — |
-| P-13 | `AppConfigSubcategory` and `AppConfigField` are read only by `EnvAppConfigUtil` and one migration; nothing iterates over their values, so adding members is safe | shared-state | `grep -rln "AppConfigSubcategory\|AppConfigField" server client --include='*.ts'` → `env-app-config.util.ts`, `1786044600000-insertCapdevBulkNotificationConfig.ts`, the enum file; `grep -rn "Object.values(AppConfig\|keys(AppConfig" src` → 0 | f5de05633 | An iterator exists → check what it does with new members (Low, T-01) | — |
-| P-14 | The connection charset is `utf8mb4_0900_ai_ci`, so new tables created with that collation compare without error 1267 | data-env | `orm.config.ts:60`; child 1 archive §9 #2 | f5de05633 | A mismatch only matters for a join, and §3.2 avoids one (Low) | — |
-| P-15 | Consumers: the new code consumes `PiDigestService.aggregateAll/aggregateForPi`, `PiDigestEmailRenderer.renderMany`, `defaultPeriod`, `MessageMicroservice.sendEmail` and `EnvAppConfigUtil` **unchanged**; the new tables have no reader outside this module | consumer | codegraph callers of `PiDigestService` (controller, module, specs), `PiDigestEmailRenderer` (controller, module, specs); new tables: none exist yet | f5de05633 | A signature change would be needed → it is a change to an archived child; stop and Pivot (Low) | — |
+| P-1 | A `@Cron` runs only in the HTTP app. Chain: `main.ts` `NestFactory.create(AppModule)` → `app.module.ts:55` imports `CronModule` → `cron.module.ts:13` `ScheduleModule.forRoot`. `AppMicroserviceModule` imports neither | live-path | `grep -n "CronModule\|ScheduleModule" -r src --include='*.module.ts'` → `app.module.ts:33,55`, `cron.module.ts:2,13,19`; `grep -n "Cron\|Schedule" src/app-microservice.module.ts` → 0 hits (both judges confirmed) | 570833488 | The cron fires twice, or never (High → T-05) | — |
+| P-2 | The server has no reader of `date-format` today | existence | `grep -rn "date-format" server/researchindicators/src --include='*.ts' \| grep -v "spec\|migrations"` → 0 hits | 570833488 | Reuse it (Low) | — |
+| P-3 | `date-format.json_value.timezone.iana` is `Europe/Paris` on Dev and Prod | data-env | Seed `1772567839059-insertDateConfig.ts:12-14` only | — | Slots at another hour; UTC fallback (Low) | **UNVERIFIED — confirm at source before relying on it.** T-01 first step: read-only Dev query |
+| P-4 | The app DataSource sets no `timezone` (TypeORM `local`) | data-env | `orm.config.ts:42-62`, no `timezone` key (both judges) | 570833488 | DD-4 still holds (Low) | — |
+| P-5 | `aggregateAll` takes one period; `aggregateForPi` throws `NotFoundException` for a non-PI | location | `pi-digest.service.ts:29-60` (throw at :40-42) | 570833488 | DD-2 changes (Low) | — |
+| P-6 | `renderMany` isolates per-payload failures; a missing template throws first | location | `pi-digest-email.renderer.ts:57-77,87-94` | 570833488 | The run wraps the renders itself (Low) | — |
+| P-7 | `sendEmail` calls `this.client.emit('send', object)` without awaiting it | location | `message.microservice.ts:24-47`, emit at :45 | 570833488 | Already awaited → DD-14 is unnecessary (Low) | — |
+| P-8 | `pi_delegates(project_id = agreement_id, delegate_user_id, is_active)`; `sec_users(email NOT NULL, is_active)`, `utf8mb3` | location | `pi-delegates.repository.ts:358-363`; `pi-digest.repository.ts:214-217`; `baseline.sql:4472,4476,4484` | 570833488 | The T-03 query changes (Low) | — |
+| P-9 | How many Prod and Dev server processes run against each database | data-env | `docs/infrastructure.md:276` (OI-1 open) | — | Any number is safe by DD-3/DD-15; on Dev it decides who sends (Low) | **UNVERIFIED — confirm at source before relying on it.** Owner, at the T-05 HITL |
+| P-10 | Whether the message microservice redirects non-Prod mail by `environment` | data-env | `message.microservice.ts:28` forwards `ARI_MIS_ENV`; the behavior is outside the repo | — | Irrelevant to correctness (DD-5) (Low) | **UNVERIFIED — confirm at source before relying on it.** Owner, at the T-05 HITL |
+| P-11 | The largest payload is small enough that per-run growth does not matter | data-env | Not measured | — | Trim the snapshot (Low) | **UNVERIFIED — confirm at source before relying on it.** T-05 HITL: `MAX(LENGTH(content_snapshot))` |
+| P-12 | `date-fns-tz` 3.2.0 is installed and used | other | `package-lock.json:7232-7233`; used in `green-checks.repository.ts:13`, `reporting-feedback.service.ts:7` | 570833488 | Add the dependency (Low) | — |
+| P-13 | `AppConfigSubcategory` and `AppConfigField` are read by `EnvAppConfigUtil` and one migration; nothing iterates over their values | shared-state | `grep -rln "AppConfigSubcategory\|AppConfigField" server client --include='*.ts'` → 3 files; `grep -rn "Object.values(AppConfig\|keys(AppConfig" src` → 0 | 570833488 | Check the iterator (Low) | — |
+| P-14 | The connection charset is `utf8mb4_0900_ai_ci` | data-env | `orm.config.ts:60` | 570833488 | Only a join would care (Low) | — |
+| P-15 | `PiDigestModule` provides `PiDigestService`, `PiDigestRepository` and `PiDigestEmailRenderer`, and exports only the renderer. The new providers placed **inside** it inject them without an export change. Its other consumers are `EntitiesModule` and the controller | consumer | `pi-digest.module.ts:12-16` (re-read in round 1; both judges); codegraph callers of `PiDigestService`: controller, module, specs | 570833488 | DD-12 changes (Low) | — |
+| P-16 | `PiDigestModule` is loaded in the microservice context too, through `EntitiesModule` | shared-state | `app-microservice.module.ts:19-28` imports `EntitiesModule` (Judge A, round 1); `entities.module.ts` registers `PiDigestModule` (child 1 archive §6) | 570833488 | No effect: no cron or hook lives in `PiDigestModule` (Low) | — |
+| P-17 | `orm.config` sets `namedPlaceholders`; the existing app_config seed uses `?` parameters | data-env | `orm.config.ts:59` (Judge B); `1786044600000-insertCapdevBulkNotificationConfig.ts:24-33` | 570833488 | No constraint on literals (Low) | — |
+| P-18 | `emitToPattern` awaits with `firstValueFrom` but `JSON.stringify`s the message, so it cannot carry `sendEmail`'s object payload unchanged. `client` is `protected` in `BrokerConnectionBase` | consumer | `broker-base.connection.ts:12,28-42` (re-read in round 1) | 570833488 | Reuse `emitToPattern` (Low) | — |
 
-Hand-off: the `UNVERIFIED` rows P-3 (T-01), and P-9, P-10 and P-11 (T-05), are settled as the first step of their owning task. The P-15 consumers go into the `Consumers` field of T-04.
+**Not a row (outside the dependence test):** whether `firstValueFrom(client.emit(...))` rejects on a real RabbitMQ outage. DD-14 is no worse than today either way, so a false claim changes no decision. It is checked at the HITL only if the owner can stop the broker.
+
+Hand-off: P-3 (T-01), and P-9, P-10 and P-11 (T-05 HITL), are each settled as the first step of their task. The consumers in P-15, P-16 and P-18 go into the `Consumers` fields of T-01 (`PiDigestModule` wiring) and T-04 (`MessageMicroservice`).

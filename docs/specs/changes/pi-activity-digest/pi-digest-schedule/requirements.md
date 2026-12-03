@@ -93,7 +93,7 @@ The system SHALL read four digest parameters from `app_config`. A migration seed
 | Digest enabled | `true` / `false` | `false` |
 | Digest frequency | `weekly` / `biweekly` | `weekly` |
 | Send day | `MONDAY` … `FRIDAY` | `MONDAY` |
-| Send time | `HH:mm`, 24-hour clock, `00:00`–`23:59` | `08:00` |
+| Send time | `HH:mm`, 24-hour clock, **quarter hours only** (`:00`, `:15`, `:30`, `:45`), `00:00`–`23:45` (judgment S-1: a minute between two ticks could never be reached) | `08:00` |
 
 A **fifth** parameter, the **test address** (one address, or several comma-separated), is seeded **empty**. It is used outside Prod (R-PDS-008).
 
@@ -114,7 +114,14 @@ A **fifth** parameter, the **test address** (one address, or several comma-separ
 #### Scenario: One normalization rule for every parameter
 - GIVEN Send day is `monday` (lower case) or ` MONDAY ` (with spaces)
 - THEN it is accepted as `MONDAY`, because every parameter value is trimmed and compared ignoring case
-- BUT it must NOT accept anything else loosely: `Mon`, `8:00` (one-digit hour) and `yes` are invalid
+- BUT it must NOT accept anything else loosely: `Mon`, `8:00` (one-digit hour), `08:10` (not a quarter hour) and `yes` are invalid
+
+#### Scenario: Enabled flag invalid or missing
+- GIVEN the Digest enabled row is missing, inactive, or holds `yes`
+- WHEN a tick happens
+- THEN no run starts
+- AND the application log names the key and the value (or *missing*) as an error
+- BUT it must NOT treat the digest as enabled
 
 > **Who can edit (OQ-3, accepted deviation from AC-1828):** AC-1828 says *only System Admin can view and edit*. The existing page and endpoint also allow Technical Support, and reading a single key needs no authentication (§1). This spec **accepts** that. Narrowing the roles or adding typed controls is a follow-up.
 
@@ -126,7 +133,7 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 |---|---|
 | Slot | Send day + send time, on each calendar week |
 | Late window | A slot can only be run on the **same calendar date** (platform timezone) as the slot. A slot missed for the whole day is **skipped**, with an application log line, and never sent late |
-| Weekly | Every slot is a candidate |
+| Weekly | A slot is due only if **no run** started in the 6 days before it (judgment C-2: a send time or day changed after a run must not send a second digest in the same week) |
 | Biweekly | A slot is due only if **no run** started in the 13 days before it. So the first slot after the digest is enabled runs, and from then on every other week runs |
 | Before the slot | Nothing runs before the slot time |
 
@@ -141,17 +148,24 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 - THEN the Monday 08:00 slot runs once
 
 #### Scenario: Server down the whole day
-- GIVEN the server was down all of Monday
+- GIVEN the server was down all of Monday, and Monday's slot would have been due (enabled before it, weekly/biweekly rule met)
 - WHEN it comes back on Tuesday
 - THEN no run happens for Monday's slot
-- AND the application log records the skipped slot
+- AND the application log records the skipped slot once
+- BUT it must NOT log a skip for a biweekly off-week or for a slot that passed before the digest was enabled
 - BUT it must NOT send Monday's digest on Tuesday
 
 #### Scenario: Biweekly
-- GIVEN biweekly, and the last run started on Monday 1 December
-- WHEN Monday 8 December 08:00 comes
+- GIVEN biweekly, and the last run started on Monday 7 December 2026
+- WHEN Monday 14 December 2026 08:00 comes
 - THEN no run starts
-- AND on Monday 15 December 08:00 a run starts
+- AND on Monday 21 December 2026 08:00 a run starts
+
+#### Scenario: Send time changed after the week's run
+- GIVEN weekly, a run started on Monday 7 December 2026 at 08:00
+- WHEN the admin changes Send time to 10:00 the same day, or Send day to WEDNESDAY
+- THEN no run starts on Monday 10:00 or on Wednesday 9 December
+- AND the next run is the first slot at least 6 days after 7 December 08:00 that matches the new settings
 
 #### Scenario: Timezone and daylight saving
 - GIVEN Send time 08:00 in Europe/Paris
@@ -167,7 +181,7 @@ The system SHALL check for a due slot at least every **15 minutes**. All dates a
 
 ### R-PDS-003 — A slot runs at most once
 
-The system SHALL start **at most one run per slot**, whatever the number of ticks, restarts or server instances.
+The system SHALL start **at most one run per slot and environment** (Prod or non-Prod, R-PDS-008), whatever the number of ticks, restarts or server instances. Together with the weekly and biweekly rules of R-PDS-002, that also means at most one run per cycle.
 
 #### Scenario: Two ticks on the same slot
 - GIVEN a run for Monday 08:00 has started (finished or not)
@@ -177,12 +191,17 @@ The system SHALL start **at most one run per slot**, whatever the number of tick
 #### Scenario: Two instances on the same tick
 - GIVEN two server instances check the same due slot at the same moment
 - THEN exactly one of them starts the run
-- AND IT MUST be guaranteed by the database (a unique key on the slot), not by timing or an in-memory flag
+- AND IT MUST be guaranteed by the database (a unique key on the slot and environment), not by timing or an in-memory flag
 
 #### Scenario: A run that failed to start is not retried
 - GIVEN a run for a slot started and then failed as a whole (R-PDS-009)
 - WHEN later ticks happen on the same day
 - THEN the slot is not run again
+
+#### Scenario: A non-Prod process on the Prod database
+- GIVEN a process whose `ARI_IS_PRODUCTION` is not `true` points at the Prod database
+- THEN its runs are recorded as non-Prod, redirected (R-PDS-008), and do not consume the Prod slot
+- AND IT MUST NOT move any PI's period for the Prod digest (R-PDS-005)
 
 ### R-PDS-004 — Disabled sends nothing
 
@@ -204,13 +223,15 @@ For every PI in a run, the system SHALL use the period `[start, end)`:
 | Bound | Value |
 |---|---|
 | `end` | The run instant (the same for every PI in the run) |
-| `start` | The `period_end` of that PI's most recent **Sent** delivery log row |
+| `start` | The `period_end` of that PI's most recent **Sent** delivery log row **written in the same environment** (Prod or non-Prod) |
 | `start`, first digest | `end` minus 7 days (weekly) or 14 days (biweekly), using the frequency of **this** run |
 
 #### Scenario: Consecutive digests leave no gap and no overlap
 - GIVEN PI P has a Sent row with `period_end = T1`
 - WHEN the next run at T2 builds P's digest
 - THEN P's period is exactly `[T1, T2)`
+
+> **Accepted limit (judgment C-4):** if the process dies, or the log insert fails, after the broker accepted an email, that email has no Sent row. The PI's next digest then repeats that period. The design reports the failed insert in the log; it does not prevent the repeat.
 
 #### Scenario: A failed digest does not move the start
 - GIVEN P's last row is Failed, and the Sent row before it ended at T0
@@ -306,7 +327,7 @@ When `ARI_IS_PRODUCTION` is not `true`:
 - THEN that PI gets a Failed row with the render error and no email
 
 #### Scenario: The run cannot start
-- GIVEN the aggregation throws, or the template is missing
+- GIVEN the aggregation throws, the template is missing, the delegate lookup throws, or any other step outside a single PI's send throws
 - THEN no email is sent
 - AND the application log records the run failure and its error
 - AND the slot is recorded as attempted, so it is not retried (R-PDS-003)
@@ -326,7 +347,8 @@ Every attempt SHALL write one row with:
 | Intended To, intended CC | The Prod recipients (equal to To/CC in Prod) |
 | Status | `SENT` or `FAILED` |
 | Error message | When Failed |
-| Content snapshot | The child-1 payload, as JSON, that the email was built from |
+| Content snapshot | The child-1 payload, as JSON, that the email was built from. Empty only when no payload for the PI's own period could be built (its aggregation threw, or the PI has no email address so it was not rebuilt) |
+| Environment | Prod or non-Prod, the deciding flag at run time |
 | Run | The run it belongs to |
 
 #### Scenario: Append-only
@@ -345,7 +367,8 @@ Every attempt SHALL write one row with:
 Each run SHALL be recorded with:
 - its slot
 - its start time and end time
-- its outcome: completed, or failed to start, with the error
+- its environment (Prod or non-Prod)
+- its outcome: completed, or failed, with the error. A run still marked running long after it started (the process died) is closed as **interrupted** at the next startup
 - its Sent and Failed counts
 
 The application log carries one summary line per run, with the slot, the PI count, Sent, Failed and the duration.
@@ -355,22 +378,22 @@ The application log carries one summary line per run, with the slot, the PI coun
 ## 5. Non-Functional Requirements
 
 ### NFR-PDS-001 — Database load
-A run SHALL hold no more connections from the pool than the design states, and that number is measured. It uses the application DataSource, so the `utf8mb4_0900_ai_ci` collation applies (child 1, archive §9 #2–#3). Child 1's full-scan queries get an EXPLAIN on Dev before the job is enabled (archive §9 #1).
+A run SHALL hold no more connections from the pool than the design states, and that number is measured at the Dev HITL. It uses the application DataSource, so the `utf8mb4_0900_ai_ci` collation applies (child 1, archive §9 #2–#3). Child 1's full-scan queries get an EXPLAIN on Dev before the job is enabled (archive §9 #1).
 
 ### NFR-PDS-002 — Run duration
-A run for all PIs on Dev (304 PIs, as measured by child 1) SHALL finish in **under 10 minutes**, measured three times. This is well under the 15-minute tick, so a run never overlaps the next tick of the same slot. R-PDS-003 makes overlap harmless anyway.
+A run for all PIs on Dev (304 PIs, as measured by child 1) SHALL finish in **under 10 minutes**, measured three times. The cost of one per-PI aggregation is also measured, so the worst case of the per-PI path is known (judgment C-6). This is well under the 15-minute tick, so a run never overlaps the next tick of the same slot. R-PDS-003 makes overlap harmless anyway.
 
 ### NFR-PDS-003 — No secrets in logs
 Application logs name PIs by carnet. They SHALL NOT contain email bodies or tokens. Addresses appear only in the delivery log table.
 
 ### NFR-PDS-004 — Snapshot size
-The design SHALL measure the largest Dev payload and size the snapshot column for it with headroom. Retention is out of scope; growth per run is recorded in the design.
+The largest Dev payload SHALL be measured **before the digest is enabled** (at the Dev HITL; deviation from "in the design", judgment S-5, because measuring needs the running app). A MySQL `json` column holds up to 1 GB, so the measurement checks growth, not fit. Retention is out of scope.
 
 ---
 
 ## 6. Data requirements
 
-- **New:** a run table (one row per slot, unique on the slot) and a delivery log table (one row per PI per run). Both are append-only for the digest process, apart from the run row's closing fields.
+- **New:** a run table (one row per slot and environment, unique on both) and a delivery log table (one row per PI per run). Both are append-only for the digest process, apart from the run row's closing fields.
 - **New `app_config` rows:** the four parameters and the test address.
 - **Read only:** `pi_delegates`, `sec_users`, the `date-format` row, and child 1's tables.
 
@@ -390,10 +413,11 @@ None. The parameters are edited with the existing `PATCH /api/configuration/:key
 | Defect class | Gate |
 |---|---|
 | Wrong slot or timezone math (DST, late window, biweekly) | Unit tests on a pure slot function with fixed instants in two zones and across the DST change. A falsifier names the input that goes red |
-| Double send (ticks, restarts, two instances) | An integration test against scratch MySQL: two concurrent claims on one slot, exactly one wins (KZ-001: a mocked repository cannot show a unique key) |
+| Double send (ticks, restarts, two instances, a config change inside the cycle) | An integration test against scratch MySQL: two concurrent claims on one slot, exactly one wins (KZ-001: a mocked repository cannot show a unique key) |
 | Period gap or overlap | An integration test with scratch MySQL: Sent, then Failed, then a run; assert the start |
 | Real people emailed outside Prod | A unit test on the actual `EmailBody` passed to `sendEmail` (KZ-001: assert the argument, not that the mock was called) **plus** the HITL on Dev, where the owner checks the test inbox and that no PI got mail |
 | Wrong CC (duplicates, revoked, missing) | An integration test with scratch MySQL fixtures for each R-PDS-006 rule (KZ-002: read the real `pi_delegates` table) |
+| Emit failure recorded as Sent | A unit test with a broker client whose emit errors: the row is FAILED and the period does not move |
 | One failure stops the batch | A unit test: throw on the second of three; assert 3 rows and 2 sends |
 | A log row is mutated | An integration test: two runs, compare the first run's rows |
 | Migration defect (types, collation, unique key) | Migration run on scratch, then `SHOW CREATE TABLE`. The owner applies it on Dev (never the agent) |
@@ -412,6 +436,7 @@ None. The parameters are edited with the existing `PATCH /api/configuration/:key
 | R-3 | "Sent" is not delivered (§2) |
 | R-4 | Anyone can read `GET /api/configuration/:key` without logging in, so the test address is readable. That is acceptable for a QA mailbox |
 | A-1 | The platform timezone is the `date-format` row (§1, UNVERIFIED; owned by the design's Premise Ledger) |
+| R-5 | **Emit is now awaited** (design DD-14), so a broker that rejects the message gives a Failed row. A broker that accepts and then drops the message is still invisible (R-3) |
 | A-2 | Child 1's batch takes **one** period for all PIs (`pi-digest.service.ts:46`). Per-PI periods (R-PDS-005) therefore need either one aggregation call per PI or grouping PIs by start. The design chooses one and measures it (NFR-PDS-002) |
 
 ## 11. Open questions — resolved at proposal approval (2026-12-03)
@@ -424,6 +449,8 @@ None. The parameters are edited with the existing `PATCH /api/configuration/:key
 | OQ-4 | Platform timezone = `date-format.timezone.iana`, falling back to UTC with a warning | R-PDS-002 |
 | OQ-5 | A PI without an email gets a Failed row | R-PDS-006 |
 | OQ-6 | Do not Bcc `INTERNAL_EMAIL_LIST` | R-PDS-006 (CC rules) |
+| C-2 (judgment) | Weekly also needs no run in the 6 days before the slot; a config change waits for the next cycle (owner, 2026-12-03) | R-PDS-002, R-PDS-003 |
+| S-1 (judgment) | Send time in quarter hours only (owner, 2026-12-03) | R-PDS-001 |
 | OQ-7 (new) | **Late window = the same calendar day.** A slot missed for the whole day is skipped, not sent late. Proposed here; the owner can change it at this gate | R-PDS-002 |
 
 ## 12. Requirement ID Index
