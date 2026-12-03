@@ -141,3 +141,10 @@
   - **BUDGET TRIPWIRE FIRED:** server LOC (575) exceeds the tripwire (~375 = ~250 + 50 %), and the server total alone already exceeds the whole-spec ~550. The cause is test volume: about 70 % of the added lines are specs and integration tests. Production code is roughly 110 lines across T-01 and T-02. T-03 (the write guard on 5 paths, with unit and integration tests) has not started.
 - **Gate:** **STOP — budget tripwire, escalated to the owner.** Not auto-approved.
 
+#### Budget tripwire decision (2026-12-03)
+
+- **Owner answer:** "Continue as specified".
+- **New working budget:** ~1,100 LOC total (server ~800 after T-03; client ~300). Review rounds stay at 7.
+- **Cause:** test volume, which is accepted.
+- **Next:** T-03 (server) and T-04 (client) are dispatched in parallel. This is cross-package editing only, as tasks.md §1 says is parallel-safe. Each worker runs only its scoped suites, and the Leader re-runs the full suites after both report.
+
