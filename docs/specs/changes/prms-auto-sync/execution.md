@@ -281,3 +281,97 @@
 - **Running totals (budget, raised by owner to ~1,450 LOC and ~15 rounds):** tasks 5/9; LOC ≈ 1,020 (T-05: 154 ins / 2 del); review rounds 7. Within the raised budget.
 - **Gate:** auto-approved (pre-approved for routine progress).
 
+### T-06 — Save hook in `BilateralController.updateAlignment`
+
+- **Date:** 2026-12-03 · **Status:** PASS (attempt 2)
+- **Requirements:** R-PAS-003 (four save scenarios); R-PAS-004
+- **Skills:** `nestjs-expert`, `tdd` (task defaults) · **Effort:** xhigh (attempt 1); held xhigh for attempt 2 (**effort ceiling: held xhigh**). The owner's standing rule keeps the same worker through FAIL, so there is no tier escalation.
+
+#### Attempt 1
+
+- **Implementer:** fresh Claude `akili-implementer` (sonnet).
+- **Files changed** (all under `src/domain/entities/bilateral/`):
+  - `bilateral.controller.ts`: injects the trigger; hook after the service resolves; local `.catch(() => false)`; PATCH Swagger type `UpdateAlignmentResponse`.
+  - `bilateral.module.ts`: imports `ResultPrmsSyncModule`.
+  - `dto/update-pool-funding-alignment.dto.ts`: `UpdateAlignmentResponse extends AlignmentResponse` with optional `prms_sync_triggered`.
+  - `bilateral.controller.spec.ts`: 8 new tests; the existing PATCH Swagger test adapted to `prototype instanceof AlignmentResponse`.
+  - `bilateral.service.scope.spec.ts`: new.
+  - `bilateral.service.ts`: untouched.
+- **Findings:**
+  - The controller was already request-scoped (it injects `ResultsUtil` → `@Inject(REQUEST)`), so the trigger adds no scope change.
+  - The user id `request.user?.sec_user_id` on `RequestWithUser` matches the design.
+  - The code comes from `row.result_official_code` (a number), not `resultsUtil.resultCode` (a string).
+- **Red at baseline:** 6 failed. The version case was 0 calls against 1; the live case `Number of calls: 0`; order received only `"service"`; the false and rejecting cases were missing the field; Swagger was missing `:prms_sync_triggered`. The singleton test was green at baseline.
+- **Falsifiers:**
+  - (1) `currentUserUtil: CurrentUserUtil` added to the `BilateralService` constructor → scope spec identity failure. Restored, git-clean.
+  - (2) Field spread inside `buildAlignment` (a first TS2353 compile error was not counted) → `bilateral.service.spec.ts` › getAlignment deep-equal `+ "prms_sync_triggered": false`. Restored.
+- **Implementer verification:** `npm test -- --silent` 556 suites / 7193 tests; eslint clean; build exit 0.
+- **Evidence re-run (Leader, inline): VERIFIED.**
+  - `npx jest src/domain/entities/bilateral src/domain/entities/result-prms-sync --silent`: 35 suites / 747 tests passed.
+  - `npm run test:e2e -- prms-sync`: 7/7 (real `AppModule` boot; DC-3 PATCHes the alignment).
+  - eslint exit 0; build exit 0.
+  - `npm run test:e2e -- pooled-funding-monitor.app-boot`: 3 failed, all on its own precondition guard `refusing: <db>.results holds N rows` (it requires an empty scratch DB). This is an environment precondition, not T-06; the Reviewer agrees.
+- **Reviewer (akili-reviewer, opus, fresh): FAIL** (verbatim):
+  > 1. **Discovered Issue:** `bilateral.service.scope.spec.ts` gives every constructor parameter except a fixed list (`[CurrentUserUtil, ResultsUtil]`) a stub of `{ provide: t, useValue: {} }`. In Nest a value provider is always static. So any new parameter not on that list resolves as a singleton, whatever the real class depends on.
+  >    - **Failure scenario:** someone adds `private readonly trigger: PrmsAutoSyncTrigger` to the `BilateralService` constructor. The trigger is request-scoped through `ResultPrmsSyncService`. Test 1 stubs the trigger with `{}`, so `get`, `resolve` and `resolve` still return the same instance: green. Test 2 checks only the two listed classes: green. In production `BilateralService` becomes REQUEST-scoped and breaks the non-request consumers listed in P-18.
+  >    - The implementer's falsifier worked only because it used `CurrentUserUtil`, one of the two hard-coded classes … I reasoned this from Nest's value-provider semantics; I cannot run code, so I have not seen this red myself (KZ-014).
+  >    - **Violated Rule:** tasks.md T-06 **Falsifier** "inject the trigger into `BilateralService` instead → the singleton test goes red"; **Disqualifier** "a mocked module where everything is a plain object cannot show scope changes… must build the real Nest testing module for `BilateralModule`'s providers"; **Done criteria** "falsifiers observed".
+  >    - **Remediation Suggestion:** make the test judge the scope of the real dependency tree. (a) Compile `Test.createTestingModule({ imports: [BilateralModule] })`, override only the infrastructure leaves (`DataSource`, TypeORM repositories, transport clients) with `overrideProvider`, then assert `moduleRef.get(BilateralService)` does not throw and returns the same instance across two `resolve` calls. Or (b) add to the existing `prms-sync` e2e, which boots the real `AppModule`, an assertion that `app.get(BilateralService)` resolves statically. Then observe falsifier 1 exactly as worded (inject `PrmsAutoSyncTrigger`) going red, and record the output.
+- **ADVISORY:**
+  - **Risk:** the PATCH `@ApiResponse` description still says "Response ≡ GET for the same state (R-BIL-096)", which is now false for PATCH.
+  - **Reliability:** `bigint` `result_official_code` may arrive as a string; it is safe here because it is a bound param.
+  - **Readability:** the redundant `.catch` stays.
+  - **Audit focus 2–4 all pass:** GET is unchanged at runtime; no committed save path returns 500; `savedRowIsVersion` comes from the row the save was written to.
+- **Leader adjudication:** in scope. The task's own falsifier, worded "inject the trigger", was never observed, and the test cannot observe it. This is the FAIL that `Review: full` exists for. Remediation is left to the Implementer: option (a), option (b), or both.
+
+#### Attempt 2
+
+- **Implementer:** the same Claude context, resumed by message (the worker was kept through the FAIL). Effort xhigh (held at the ceiling). Skills: `nestjs-expert`, `tdd`, plus `systematic-debugging` (added).
+- **Files changed:**
+  - `bilateral.service.scope.spec.ts`: rewritten.
+  - `bilateral.controller.ts`: PATCH `@ApiResponse` description phrase only (`[advisory-grade]`).
+  - The other T-06 files are unchanged since attempt 1. `bilateral.service.ts` is untouched. The temporary probe specs were deleted.
+- **Scope-spec design (option a, hybrid):**
+  - Builds `Test.createTestingModule({ imports: [InertDatabaseModule, GlobalUtilsModule, SocketModule, BilateralModule] })`.
+  - Everything is real except `DataSource` and `EntityManager`, which are inert deep Proxies.
+  - Reads `BilateralService`'s direct dependency wrappers (`INSTANCE_METADATA_SYMBOL`) and checks each with Nest's own `isDependencyTreeStatic()`.
+  - Fails on any non-static direct dependency outside an allow-list of 4 pre-existing handlers.
+  - A vacuity guard asserts that the dependency list was actually read.
+  - Option (b), an assertion in the AppModule e2e, was rejected: the unit test already exercises the real tree and runs under `npm test`.
+- **Finding (Implementer, verified at source by the Reviewer): the P-18 premise is false today.** `BilateralService` is already transitively request-scoped at baseline.
+  - Its four direct handler dependencies (`CapacitySharing…`, `InnovationDevelopment…`, `KnowledgeProduct…`, `PolicyChangeBilateralIndicatorTypeHandler`) inject services that inject REQUEST-scoped `CurrentUserUtil`: `result-capacity-sharing.service.ts:62`, `result-innovation-dev.service.ts:52`, `result-knowledge-product.service.ts:16`, `result-policy-change.service.ts:41`.
+  - A plain "is singleton" assertion therefore cannot pass against today's tree. The test pins the defensible invariant instead: **no NEW request-scoped edge into `BilateralService`**.
+- **Falsifiers:**
+  - (1) **Exactly as worded:** `private readonly prmsAutoSyncTrigger: PrmsAutoSyncTrigger` was added. Grep confirmed it at `:54` and `:183`. There was no DI cycle and no boot error. Result:
+    `✕ no direct dependency is request-scoped except the pre-existing handlers … - Array [] + Array [ "PrmsAutoSyncTrigger", ]`
+    Restored; the service is git-clean and `grep -c` returns 0.
+  - (1b) The `CurrentUserUtil` variant gave `+ Array [ "CurrentUserUtil", ]`. Restored.
+  - (2) The `buildAlignment` falsifier from attempt 1 still stands.
+- **Implementer verification:** `npm test -- --silent` gave 556 suites / 7193 tests; eslint clean; build exit 0.
+- **Evidence re-run (Leader, inline): VERIFIED.**
+  - `npx jest src/domain/entities/bilateral src/domain/entities/result-prms-sync --silent`: 35 suites / 747 tests passed.
+  - Scope spec alone: 2/2 passed.
+  - eslint exit 0; build exit 0; no leftover probe files.
+- **Reviewer (akili-reviewer, opus, same context as attempt 1): PASS.**
+  - *"The rework closes my attempt-1 issue. Nest now compiles the real `BilateralModule` … and Nest itself judges scope with `isDependencyTreeStatic()`."*
+  - The P-18 finding was confirmed at source.
+  - The allow-list is a legitimate narrowing: scope is binary, so a new edge inside an already non-static handler cannot change `BilateralService`'s scope.
+  - DD-7 still holds.
+  - The inert Proxy cannot mask scope, because scope comes from metadata.
+  - *"This is a spec tension for the owner, not a T-06 defect."*
+- **ADVISORY:**
+  - **Risk:** amend P-18 and the T-06 test wording. Ask the owner whether the `bilateral.service.ts:147-157` header and the v2/results breakage it predicts need their own ticket.
+  - **Readability:** the controller comment "singleton by design, P-18" repeats the false premise. Reword it after the owner rules.
+  - **Reliability:** this depends on Nest internals. The vacuity guard fails loudly on a Nest upgrade.
+- **Final status:** **PASS** on attempt 2 (1 FAIL consumed).
+- **Requirements covered:** R-PAS-003 (save on version → trigger with `savedRowIsVersion: true`; live → `false`; not Approved/incomplete → skipped by the trigger's gate); R-PAS-004 (a rejecting trigger leaves the response with `false`, never a 500).
+- **Decisions made:**
+  - `systematic-debugging` was added on attempt 2.
+  - Remediation option (a) was chosen.
+  - **Spec tension raised to the owner at this gate** (P-18 / T-06 wording; see below).
+- **spawns:**
+  - Implementer: `not reported by host` (attempt 1: 26 calls / 141k tokens; attempt 2: 24 calls / 181k tokens), ended complete.
+  - Reviewer: `not reported by host` (attempt 1: 11 calls / 80k tokens, ended fail; attempt 2: ended complete).
+- **Running totals (raised budget ~1,450 LOC / ~15 rounds):** tasks 6/9; LOC ≈ 1,365 (T-06: 330 ins / 17 del); review rounds 9. Within the raised budget, but close to the LOC ceiling with the two client tasks still to go.
+- **Gate:** spec tension stop (see below), not auto-approved.
+

@@ -132,7 +132,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** green; falsifiers observed; full server suite green; build green.
 - **Review:** `full` — DI scope hazard (JD F-1).
 - **Skills:** `nestjs-expert`, `tdd`
-- **Size:** M · **Status:** todo
+- **Size:** M · **Status:** [x] done (PASS attempt 2, 2026-12-03)
 
 ### T-07 — Client: trigger flag, confirmation copy, land on the version
 

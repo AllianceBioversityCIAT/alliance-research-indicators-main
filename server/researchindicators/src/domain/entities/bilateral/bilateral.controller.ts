@@ -41,8 +41,10 @@ import { ListIndicatorsQueryDto } from './dto/list-indicators-query.dto';
 import { ContributionDto } from './dto/upsert-indicator-mapping.dto';
 import {
   AlignmentResponse,
+  UpdateAlignmentResponse,
   UpdatePoolFundingAlignmentDto,
 } from './dto/update-pool-funding-alignment.dto';
+import { PrmsAutoSyncTrigger } from '../result-prms-sync/prms-auto-sync.trigger';
 
 type RequestWithUser = Request & { user?: User };
 
@@ -55,6 +57,9 @@ export class BilateralController {
   constructor(
     private readonly bilateralService: BilateralService,
     private readonly resultsUtil: ResultsUtil,
+    // @akili-spec changes/prms-auto-sync — T-06 / DD-7: injected here and
+    // NEVER into BilateralService (singleton by design, P-18).
+    private readonly prmsAutoSyncTrigger: PrmsAutoSyncTrigger,
   ) {}
 
   // @sdd-spec docs/specs/bilateral/toc-optional-mapping — T-05 / R-BIL-114 (Swagger: design §6.3, D-C1-10)
@@ -204,9 +209,9 @@ export class BilateralController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    type: AlignmentResponse,
+    type: UpdateAlignmentResponse,
     description:
-      'toc_alignments[] carries the null contract for partial rows: aligns_with_toc: true with only Level + HLO chosen reads back indicator_id, indicator_description, unit_of_measurement, target_value, and target_year as null — toc_result_title stays populated (R-BIL-114 AC.1). Response ≡ GET for the same state (R-BIL-096).',
+      'toc_alignments[] carries the null contract for partial rows: aligns_with_toc: true with only Level + HLO chosen reads back indicator_id, indicator_description, unit_of_measurement, target_value, and target_year as null — toc_result_title stays populated (R-BIL-114 AC.1). Response ≡ GET for the same state (R-BIL-096), plus prms_sync_triggered (PATCH only).',
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
@@ -245,20 +250,30 @@ export class BilateralController {
     @Req() request: RequestWithUser,
     @Body() payload: UpdatePoolFundingAlignmentDto,
   ) {
-    return this.bilateralService
-      .updateAlignment(
-        this.resultsUtil.resultId,
-        String(this.resultsUtil.resultCode),
-        payload,
-        request.user,
-      )
-      .then((response) =>
-        ResponseUtils.format({
-          description: 'Pool funding alignment updated',
-          status: HttpStatus.OK,
-          data: response,
-        }),
-      );
+    const response = await this.bilateralService.updateAlignment(
+      this.resultsUtil.resultId,
+      String(this.resultsUtil.resultCode),
+      payload,
+      request.user,
+    );
+    // @akili-spec changes/prms-auto-sync — T-06 / R-PAS-003, R-PAS-004:
+    // the save is committed here. Values come from the row ResultsUtil
+    // resolved for this request (P-19). The push never affects the save, so a
+    // trigger failure only reads as "not triggered".
+    const row = this.resultsUtil.result;
+    const prmsSyncTriggered = await this.prmsAutoSyncTrigger
+      .triggerAfterCommit({
+        resultOfficialCode: row.result_official_code,
+        year: row.report_year_id,
+        savedRowIsVersion: row.is_snapshot,
+        actingUserId: request.user?.sec_user_id,
+      })
+      .catch(() => false);
+    return ResponseUtils.format({
+      description: 'Pool funding alignment updated',
+      status: HttpStatus.OK,
+      data: { ...response, prms_sync_triggered: prmsSyncTriggered },
+    });
   }
 
   @Post('indicators/:indicatorCode/contribution')

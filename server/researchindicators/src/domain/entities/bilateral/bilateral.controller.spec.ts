@@ -23,6 +23,7 @@ import {
   UpdatePoolFundingAlignmentDto,
 } from './dto/update-pool-funding-alignment.dto';
 import { ContributionDto } from './dto/upsert-indicator-mapping.dto';
+import { PrmsAutoSyncTrigger } from '../result-prms-sync/prms-auto-sync.trigger';
 
 // @sdd-spec docs/specs/bilateral-module/pending-items — T-15.6 / NFR-BIL-070
 // @sdd-spec docs/specs/bilateral-module/toc-mapping-v2 — T-04 / R-BIL-090, R-BIL-091
@@ -50,10 +51,18 @@ describe('BilateralController (T-15.6)', () => {
     upsertContribution: jest.fn(),
     deleteContribution: jest.fn(),
   };
+  // @akili-spec changes/prms-auto-sync — T-06: `result` is the row ResultsUtil
+  // resolved for this request (P-19); a live row by default.
   const resultsUtil = {
     resultId: 19792,
     resultCode: '19792',
+    result: {
+      result_official_code: 19792,
+      report_year_id: 2026,
+      is_snapshot: false,
+    },
   } as unknown as ResultsUtil;
+  const trigger = { triggerAfterCommit: jest.fn() };
 
   const user: User = { sec_user_id: 42 } as User;
   const req = { user } as never;
@@ -68,6 +77,7 @@ describe('BilateralController (T-15.6)', () => {
       providers: [
         { provide: BilateralService, useValue: bilateral },
         { provide: ResultsUtil, useValue: resultsUtil },
+        { provide: PrmsAutoSyncTrigger, useValue: trigger },
         mockPortfolioUtilProvider,
       ],
     })
@@ -78,6 +88,16 @@ describe('BilateralController (T-15.6)', () => {
       .compile();
 
     controller = module.get(BilateralController);
+  });
+
+  beforeEach(() => {
+    trigger.triggerAfterCommit.mockReset();
+    trigger.triggerAfterCommit.mockResolvedValue(true);
+    (resultsUtil as unknown as { result: unknown }).result = {
+      result_official_code: 19792,
+      report_year_id: 2026,
+      is_snapshot: false,
+    };
   });
 
   afterEach(() => jest.clearAllMocks());
@@ -444,7 +464,12 @@ describe('BilateralController (T-15.6)', () => {
       ) as Record<string, { type?: unknown; description?: string }>;
 
       expect(apiResponses).toBeDefined();
-      expect(apiResponses[HttpStatus.OK].type).toBe(AlignmentResponse);
+      // T-06 (prms-auto-sync): PATCH documents UpdateAlignmentResponse, an
+      // AlignmentResponse subclass that adds optional prms_sync_triggered.
+      expect(
+        (apiResponses[HttpStatus.OK].type as { prototype: object })
+          .prototype instanceof AlignmentResponse,
+      ).toBe(true);
       expect(apiResponses[HttpStatus.BAD_REQUEST].description).toContain(
         'contribution_without_indicator',
       );
@@ -679,6 +704,131 @@ describe('BilateralController (T-15.6)', () => {
           metadata,
         ),
       ).rejects.toThrow();
+    });
+  });
+  // @akili-spec changes/prms-auto-sync — T-06 / R-PAS-003, R-PAS-004 (design §5.3, DD-7, P-19)
+  describe('PATCH / → PRMS auto-sync save hook', () => {
+    const dto: UpdatePoolFundingAlignmentDto = {
+      has_contribution: true,
+      sp_codes: ['SP01'],
+      primary_sp_code: 'SP01',
+    };
+    const setRow = (row: { report_year_id: number; is_snapshot: boolean }) => {
+      (resultsUtil as unknown as { result: unknown }).result = {
+        result_official_code: 19792,
+        ...row,
+      };
+    };
+
+    it('version row (?reportYear) → savedRowIsVersion: true, from the ResultsUtil row', async () => {
+      setRow({ report_year_id: 2025, is_snapshot: true });
+      bilateral.updateAlignment.mockResolvedValueOnce({ result_code: '19792' });
+
+      await controller.updateAlignment(req, dto);
+
+      expect(trigger.triggerAfterCommit).toHaveBeenCalledTimes(1);
+      expect(trigger.triggerAfterCommit).toHaveBeenCalledWith({
+        resultOfficialCode: 19792,
+        year: 2025,
+        savedRowIsVersion: true,
+        actingUserId: 42,
+      });
+    });
+
+    it('live row → savedRowIsVersion: false', async () => {
+      setRow({ report_year_id: 2026, is_snapshot: false });
+      bilateral.updateAlignment.mockResolvedValueOnce({});
+
+      await controller.updateAlignment(req, dto);
+
+      expect(trigger.triggerAfterCommit).toHaveBeenCalledWith({
+        resultOfficialCode: 19792,
+        year: 2026,
+        savedRowIsVersion: false,
+        actingUserId: 42,
+      });
+    });
+
+    it('trigger runs after the service resolved, and the field is on PATCH data', async () => {
+      const order: string[] = [];
+      bilateral.updateAlignment.mockImplementationOnce(() => {
+        order.push('service');
+        return Promise.resolve({ result_code: '19792', eligible: true });
+      });
+      trigger.triggerAfterCommit.mockImplementationOnce(() => {
+        order.push('trigger');
+        return Promise.resolve(true);
+      });
+
+      const response = await controller.updateAlignment(req, dto);
+
+      expect(order).toEqual(['service', 'trigger']);
+      expect(response.data).toEqual({
+        result_code: '19792',
+        eligible: true,
+        prms_sync_triggered: true,
+      });
+    });
+
+    it('trigger resolving false → field false, rest of the response identical', async () => {
+      trigger.triggerAfterCommit.mockResolvedValueOnce(false);
+      bilateral.updateAlignment.mockResolvedValueOnce({
+        result_code: '19792',
+        eligible: true,
+      });
+
+      const response = await controller.updateAlignment(req, dto);
+
+      expect(response.data).toEqual({
+        result_code: '19792',
+        eligible: true,
+        prms_sync_triggered: false,
+      });
+    });
+
+    it('rejecting trigger does not turn a committed save into an error (R-PAS-004)', async () => {
+      trigger.triggerAfterCommit.mockRejectedValueOnce(new Error('boom'));
+      bilateral.updateAlignment.mockResolvedValueOnce({ result_code: '19792' });
+
+      const response = await controller.updateAlignment(req, dto);
+
+      expect(response.status).toBe(HttpStatus.OK);
+      expect(response.data).toEqual({
+        result_code: '19792',
+        prms_sync_triggered: false,
+      });
+    });
+
+    it('service rejection → no trigger call, error propagates', async () => {
+      bilateral.updateAlignment.mockRejectedValueOnce(new Error('409'));
+
+      await expect(controller.updateAlignment(req, dto)).rejects.toThrow('409');
+
+      expect(trigger.triggerAfterCommit).not.toHaveBeenCalled();
+    });
+
+    it('GET / response is unchanged: no prms_sync_triggered, trigger untouched', async () => {
+      const body = { result_code: '19792', eligible: true };
+      bilateral.getAlignment.mockResolvedValueOnce(body);
+
+      const response = await controller.getAlignment(req);
+
+      expect(response.data).toEqual(body);
+      expect(response.data).not.toHaveProperty('prms_sync_triggered');
+      expect(trigger.triggerAfterCommit).not.toHaveBeenCalled();
+    });
+
+    it('Swagger: PATCH 200 documents optional prms_sync_triggered', () => {
+      const responses = Reflect.getMetadata(
+        DECORATORS.API_RESPONSE,
+        BilateralController.prototype.updateAlignment,
+      );
+      const ok = responses[HttpStatus.OK];
+      const props = Reflect.getMetadata(
+        DECORATORS.API_MODEL_PROPERTIES_ARRAY,
+        ok.type.prototype,
+      );
+      expect(props).toContain(':prms_sync_triggered');
     });
   });
 });
