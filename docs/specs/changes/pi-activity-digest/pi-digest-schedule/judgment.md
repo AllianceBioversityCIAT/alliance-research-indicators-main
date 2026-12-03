@@ -72,6 +72,33 @@ The owner chose (2026-12-03): **broad fix**; C-2 → block within the cycle (wee
 
 The re-judgment failed before round two, so the parent launched the final round. Applied: R-A-1 (open-ended guard window "started since `slot − N`", with a new scenario and tests); R-A-2 (30 s send timeout, conditional close and sweep, premise P-19); R-A-3; R-B-3; R-A-4; R-B-4 (requirement relaxed to "at startup", heuristic noted); R-A-5 (minute-floor comparison, an early-fire test).
 
-## Status
+## Re-judgment 2 (final; scoped: delta `68ab6edc7..bd45eb81d`)
 
-Waiting for the final scoped re-judgment (round 2).
+- **Verdicts:** A **PASS** · B **PASS**. No severe finding remains, and none was caused by the fix.
+- **Ledger:**
+  - Resolved: R-A-1, R-A-3/R-B-2, R-B-3, R-A-4/R-B-5, R-B-4.
+  - Partial: R-A-2/R-B-1. The conditional close and sweep are fixed; the timeout claim is not (F-2).
+  - **Not resolved:** R-A-5 (F-1).
+- **P-19:** confirmed by both. Judge A also traced `amqp-connection-manager` 4.1.14, `ChannelWrapper.js:172-205`.
+- **Guard arithmetic** (weekly, biweekly, late prior run, first run, DST weeks): checked by both, with no false block or false pass under the calendar-day reading.
+
+**Remaining findings (INFO; the protocol allows no further fix round):**
+
+| ID | Severity | Judges | Finding |
+|---|---|---|---|
+| F-1 | warning | A, B | The minute **floor** is backwards: `floor(now) ≥ slot` is never looser than `now ≥ slot`, so a tick firing 5 ms early at 23:45 still misses the slot, and the planned test would be red. Fix: allow a tolerance (`now + 1 s ≥ slot`) or round to the nearest minute |
+| F-2 | warning | A, B | 304 × 30 s = 9,120 s ≈ 2 h 32 min, which is **above** the 2 h sweep threshold, not "well below" it. Fix: a sweep threshold above the worst case, or a shorter timeout, or abort after K consecutive timeouts |
+| F-3 | warning | A, B | An RxJS `timeout` only unsubscribes. The message stays queued in `ChannelWrapper` and is published on reconnect, so a FAILED row can sit on a delivered email (a systematic form of the C-4 overlap). Fix: pass the RMQ record option `timeout` so the wrapper drops the message, or accept the overlap |
+| F-4 | suggestion | A | The run-level FAILED close should also be `WHERE status = 'RUNNING'` |
+| F-5 | suggestion | A | State that `slot − N days` is computed in calendar days in the zone, not as fixed hours (DST edge) |
+| F-6 | suggestion | A | The "Send time changed" scenario's "at least 6 days after 08:00" boundary disagrees with the guard on seconds |
+
+## Terminal receipt
+
+- Rounds: 2 fix rounds, 2 scoped re-judgments (exhausted).
+- Round 1: 1 confirmed severe, 1 disputed, 5 confirmed warnings, 12 suspect.
+- Round 2: 1 fix-caused severe (R-A-1), fixed.
+- Final: 0 severe; 3 two-judge warnings and 3 suggestions recorded as INFO.
+- Artifacts: commits `570833488` (target), `68ab6edc7` (round 1), `bd45eb81d` (round 2); this file.
+
+**JUDGMENT: APPROVED ✅**
