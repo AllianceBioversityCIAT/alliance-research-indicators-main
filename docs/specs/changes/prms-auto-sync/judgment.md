@@ -41,6 +41,29 @@
 
 Confirmed by both judges: 0 severe · 7 warning · 1 suggestion. Single-judge: 2 severe (both then confirmed by the architect at source) · 2 warning · 5 suggestion. No contradiction left open after the P-11 re-run.
 
-## Status
+## Round 1 correction
 
-Awaiting the owner's choice: Fix and Re-judge / Fix only / Continue / Stop.
+Owner chose **Fix and Re-judge**. Fix delta `06da5563a..32ea89236` applied F-1…F-17. The severe items F-1 and F-2 were each raised by one judge and confirmed by the architect at source.
+
+## Scoped re-judgment (round 1)
+
+| Judge | F-1…F-17 | New severe | New warning | New suggestion |
+|---|---|---|---|---|
+| A | all resolved (F-16 accepted) | 0 | 0 | 3 (N-1 ledger cites "judge A"; N-2 modal cache resets; N-3 history has no failure row) |
+| B | all resolved (F-16 accepted) | 0 | 1 (P-15 `:921` → `:926`) | 2 (restamp verified-at; controller test for `?reportYear` → `savedRowIsVersion`) |
+
+Ledger re-run by both judges at `32ea89236`: 19/19 confirmed, count line matches.
+
+**Info items applied after approval and not re-judged.** These are non-severe doc-accuracy edits:
+- P-15 citation corrected to `:926`.
+- Verified-at restamped to `32ea89236`.
+- P-6 and P-18 re-cited with reproducible sources (N-1).
+- The sidebar Approve uses a shared post-approval helper with the cache resets (N-2).
+- The refresh also reads `GET prms-sync` status, so failures stop the poll (N-3).
+- The controller `?reportYear` test is carried into tasks.
+
+## Terminal receipt
+
+Round 1 of 2 · confirmed severe after fixes: 0 · suspect: 0 · contradictions: 0 · INFO: 6
+
+JUDGMENT: APPROVED ✅
