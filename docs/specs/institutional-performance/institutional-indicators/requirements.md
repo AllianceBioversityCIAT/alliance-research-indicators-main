@@ -497,14 +497,14 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - **As** ODS **we want** the 2026 KPIs loaded once **so that** we maintain them in STAR from now on.
 
 **Details**
-- A committed data file, generated once from `2026_Strategic-Objectives-Tracking-Tool.xlsx` (sheet *Institutional Objectives 2026*), and a seed migration load every KPI of the sheet into Portfolio 2, year 2026: Id (as in the sheet), indicator (by code), objective (by IOB code), statement, calculation, unit, baseline, target, direction, frequency, data source, evidence, level, SMT, joint reporting, comments, readiness, legacy owner text, contributing units (department columns mapped to org-unit permanent IDs by the generator), plus unit targets KPI-017 (4/3/3/2) and KPI-018 (10/6/5/4). Owners and custodians are not seeded (no people in the sheet).
+- A committed data file, generated once from the owner's CSV export of the sheet *Institutional Objectives 2026* (owner decision 2026-12-03, execution.md T-12: the CSV replaces the `.xlsx`, and the 62 Id-only rows are skipped, so 72 of 134 Ids are seeded), and a seed migration load the KPIs with data into Portfolio 2, year 2026: Id (as in the sheet), indicator (by code), objective (by IOB code), statement, calculation, unit, baseline, target, direction, frequency, data source, evidence, level, SMT, joint reporting, comments, readiness, legacy owner text, contributing units (department columns mapped to org-unit permanent IDs by the generator), with KPI-017 and KPI-018 carrying their marked contributing units and no unit targets (owner decision 2026-12-03, execution.md T-12: the targets are not in the source; ODS sets them in STAR). Owners and custodians are not seeded (no people in the sheet).
 - The generator **fails** on an unknown indicator, objective, unit, or control-list value; nothing partial is committed. The source-data issues (src §12) are settled with ODS before generation, and the decisions are recorded in the seed task.
 - The KPI Id sequence continues after the highest seeded Id.
 - The reporting deadline 2026 is seeded (R-KPI-017).
 - Re-running the migration changes nothing. The file date and sha256 of the workbook used are recorded.
 
 **Acceptance criteria**
-- [ ] AC.1 — After the seed, the KPI count equals the sheet's row count (recorded at generation), KPI-017/018 unit targets and sums are as stated, every KPI year references an existing indicator and IOB of 2026.
+- [ ] AC.1 — After the seed, the KPI count equals the sheet's row count (recorded at generation), KPI-017/018 have the marked units and no target (owner decision 2026-12-03, execution.md T-12), every KPI year references an existing indicator and IOB of 2026.
 - [ ] AC.2 — Second run → zero changes; generator with an unknown code → fails with the row named.
 
 ### R-KPI-023 — Access control (F-1 exception, src P-1, P-2, Q-11)
