@@ -1481,6 +1481,69 @@ describe('ResultPrmsSyncService', () => {
         ...overrides,
       });
 
+    it('T-03: actingUserId 77 (request user 5) reaches claimAttempt, applyActingSubmitter and settle', async () => {
+      logRepository.loadGateSnapshot.mockResolvedValue(eligibleFacts());
+      aggregateRepository.loadByResultId.mockResolvedValue(starAggregate());
+      aggregateRepository.findActingStaffBySecUserId.mockResolvedValue(
+        LOG_STAFF,
+      );
+      acceptIngest('1001');
+
+      const result = await realService({ user_id: 5 }).sync(42, {
+        now: PUSH_AT,
+        actingUserId: 77,
+      });
+
+      expect(result.outcome).toBe(PrmsSyncOutcome.ACCEPTED);
+      expect(logRepository.claimAttempt.mock.calls[0][1].userId).toBe(77);
+      expect(
+        aggregateRepository.findActingStaffBySecUserId,
+      ).toHaveBeenCalledWith(77);
+      expect(logRepository.settleIfInFlight.mock.calls[0][0].userId).toBe(77);
+    });
+
+    it('T-03: without actingUserId the request user (5) is used, unchanged', async () => {
+      logRepository.loadGateSnapshot.mockResolvedValue(eligibleFacts());
+      aggregateRepository.loadByResultId.mockResolvedValue(starAggregate());
+      aggregateRepository.findActingStaffBySecUserId.mockResolvedValue(
+        LOG_STAFF,
+      );
+      acceptIngest('1001');
+
+      await realService({ user_id: 5 }).sync(42, { now: PUSH_AT });
+
+      expect(logRepository.claimAttempt.mock.calls[0][1].userId).toBe(5);
+      expect(
+        aggregateRepository.findActingStaffBySecUserId,
+      ).toHaveBeenCalledWith(5);
+      expect(logRepository.settleIfInFlight.mock.calls[0][0].userId).toBe(5);
+    });
+
+    it('T-03: with actingUserId the request-scoped user is never read (R-PAS-004)', async () => {
+      logRepository.loadGateSnapshot.mockResolvedValue(eligibleFacts());
+      aggregateRepository.loadByResultId.mockResolvedValue(starAggregate());
+      aggregateRepository.findActingStaffBySecUserId.mockResolvedValue(
+        LOG_STAFF,
+      );
+      acceptIngest('1001');
+      const throwingUser = {
+        get user_id(): number {
+          throw new Error('request-scoped user read in background');
+        },
+        get user(): unknown {
+          throw new Error('request-scoped user read in background');
+        },
+      };
+
+      const result = await realService(throwingUser).sync(42, {
+        now: PUSH_AT,
+        actingUserId: 77,
+      });
+
+      expect(result.outcome).toBe(PrmsSyncOutcome.ACCEPTED);
+      expect(logRepository.claimAttempt.mock.calls[0][1].userId).toBe(77);
+    });
+
     it('STAR push submitted_by is the staff of the same sec_user_id written as the log created_by', async () => {
       logRepository.loadGateSnapshot.mockResolvedValue(eligibleFacts());
       aggregateRepository.loadByResultId.mockResolvedValue(starAggregate());

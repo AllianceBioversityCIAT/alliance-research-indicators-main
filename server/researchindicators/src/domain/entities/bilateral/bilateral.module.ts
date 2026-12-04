@@ -27,6 +27,7 @@ import { BilateralController } from './bilateral.controller';
 import { BilateralService } from './bilateral.service';
 import { ResultOwnerGuard } from '../../shared/guards/result-owner.guard';
 import { ResultUsersModule } from '../result-users/result-users.module';
+import { ResultPrmsSyncModule } from '../result-prms-sync/result-prms-sync.module';
 import { NoopBilateralIndicatorTypeHandler } from './handlers/noop.handler';
 import { ResultCapacitySharingModule } from '../result-capacity-sharing/result-capacity-sharing.module';
 import { ResultInnovationDevModule } from '../result-innovation-dev/result-innovation-dev.module';
@@ -61,6 +62,7 @@ import { PolicyChangeBilateralIndicatorTypeHandler } from './handlers/policy-cha
     ResultInnovationDevModule,
     ResultKnowledgeProductModule,
     ResultPolicyChangeModule,
+    ResultPrmsSyncModule,
   ],
   controllers: [BilateralController],
   providers: [

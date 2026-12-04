@@ -544,4 +544,76 @@ describe('evaluateSyncGate', () => {
     expect(decision.persistsRow).toBe(true);
     expect(transport.ingest).not.toHaveBeenCalled();
   });
+
+  // @akili-spec changes/prms-auto-sync
+  describe('must_be_version (R-PAS-001)', () => {
+    it('refuses a live STAR row with 409, no log row, and the version-only description', () => {
+      const decision = attemptSend(
+        eligible({ platform_code: 'STAR', is_snapshot: false }),
+        transport,
+      );
+
+      expect(decision.allowed).toBe(false);
+      expect(decision.entryId).toBe('must_be_version');
+      expect(decision.httpStatus).toBe(HttpStatus.CONFLICT);
+      expect(decision.description).toBe(
+        'Only the result version can be sent to PRMS. Open the approved version of this result and try again.',
+      );
+      expect(decision.persistsRow).toBe(false);
+      expect(transport.ingest).not.toHaveBeenCalled();
+    });
+
+    it('lets a version row (is_snapshot true) pass', () => {
+      const decision = attemptSend(
+        eligible({ platform_code: 'STAR', is_snapshot: true }),
+        transport,
+      );
+
+      expect(decision.allowed).toBe(true);
+      expect(decision.entryId).toBeNull();
+      expect(transport.ingest).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes when is_snapshot is absent', () => {
+      const decision = attemptSend(eligible(), transport);
+
+      expect(decision.allowed).toBe(true);
+      expect(transport.ingest).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the TIP sync push a live TIP row', () => {
+      const decision = attemptSend(
+        eligible({
+          platform_code: 'TIP',
+          origin: 'TIP_SYNC',
+          is_snapshot: false,
+          result_status_id: ResultStatusEnum.COMPLETED_IN_TIP,
+        }),
+        transport,
+      );
+
+      expect(decision.allowed).toBe(true);
+      expect(transport.ingest).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a live TIP row on the HTTP route (origin absent)', () => {
+      const decision = attemptSend(
+        eligible({ platform_code: 'TIP', is_snapshot: false }),
+        transport,
+      );
+
+      expect(decision.allowed).toBe(false);
+      expect(decision.entryId).toBe('must_be_version');
+      expect(decision.httpStatus).toBe(HttpStatus.CONFLICT);
+      expect(transport.ingest).not.toHaveBeenCalled();
+    });
+
+    it('is evaluated right after result_exists', () => {
+      const ids = SYNC_GATE_ENTRIES.map((entry) => entry.id);
+
+      expect(ids.indexOf('must_be_version')).toBe(
+        ids.indexOf('result_exists') + 1,
+      );
+    });
+  });
 });

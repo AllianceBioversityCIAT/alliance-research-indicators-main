@@ -15,11 +15,13 @@ import { Router } from '@angular/router';
 import { SelectComponent } from '@shared/components/custom-fields/select/select.component';
 import { InputComponent } from '@shared/components/custom-fields/input/input.component';
 import { OicrHeaderComponent } from '@shared/components/oicr-header/oicr-header.component';
-import { PatchSubmitResultLatest } from '@shared/interfaces/patch_submit-result.interface';
+import { PatchSubmitResult, PatchSubmitResultLatest } from '@shared/interfaces/patch_submit-result.interface';
 import { CurrentResultService } from '@shared/services/cache/current-result.service';
 import { ProjectResultsTableService } from '@shared/components/project-results-table/project-results-table.service';
 import { ResultsCenterService } from '@pages/platform/pages/results-center/results-center.service';
 import { ResultStatus } from '@shared/interfaces/result-config.interface';
+import { PostApprovalNavigationService } from '@shared/services/post-approval-navigation.service';
+import { BilateralService } from '@shared/services/bilateral.service';
 import { CreateResultManagementService } from '../create-result-modal/services/create-result-management.service';
 
 @Component({
@@ -38,6 +40,8 @@ export class SubmitResultContentComponent {
   projectResultsTableService = inject(ProjectResultsTableService);
   resultsCenterService = inject(ResultsCenterService);
   private readonly router = inject(Router);
+  private readonly postApprovalNavigation = inject(PostApprovalNavigationService);
+  private readonly bilateralService = inject(BilateralService);
   createResultManagementService = inject(CreateResultManagementService);
   form = signal<PatchSubmitResultLatest>({ mel_regional_expert: '', oicr_internal_code: '', sharepoint_link: '' });
   statusData = signal<Record<number, ResultStatus>>({});
@@ -367,29 +371,12 @@ export class SubmitResultContentComponent {
     if (!response.successfulRequest) return false;
     // H44 — an open Submission History panel only reloads when this counter moves.
     this.submissionService.refreshSubmissionHistory.update(v => v + 1);
-    this.showReviewConfirmation(reviewStatusId);
+    const prmsSyncTriggered = (response.data as PatchSubmitResult | undefined)?.prms_sync_triggered === true;
+    if (prmsSyncTriggered) this.bilateralService.markPrmsAutoSyncTriggered();
+    this.showReviewConfirmation(reviewStatusId, prmsSyncTriggered);
     if (this.submissionService.statusSelected()?.statusId === 6) this.submissionService.comment.set('');
     await this.metadata.update(this.cache.getCurrentNumericResultId());
-    this.cache.lastResultId.set(null);
-    this.cache.lastVersionParam.set(null);
-    this.cache.liveVersionData.set(null);
-    this.cache.versionsList.set([]);
-    const currentPath = this.router.url.split('?')[0];
-    await this.router.navigate([currentPath], { queryParams: {}, replaceUrl: true });
-
-    await new Promise(resolve => setTimeout(resolve, 100));
-
-    if (this.submissionService.statusSelected()?.statusId === 6) {
-      const versionsResponse = await this.api.GET_Versions(this.cache.getCurrentNumericResultId());
-      const versions = Array.isArray(versionsResponse.data.versions) ? versionsResponse.data.versions : [];
-      this.cache.versionsList.set(versions);
-      if (versions.length > 0) {
-        await this.router.navigate([currentPath], {
-          queryParams: { version: versions[0].report_year_id },
-          replaceUrl: true
-        });
-      }
-    }
+    await this.postApprovalNavigation.run(this.submissionService.statusSelected()?.statusId === 6);
     return true;
   }
 
@@ -449,9 +436,14 @@ export class SubmitResultContentComponent {
   }
 
   // H50 — review decisions confirm themselves with the same alert Submit ("RESULT SUBMITTED") uses.
-  private showReviewConfirmation(statusId: number | undefined): void {
+  private showReviewConfirmation(statusId: number | undefined, prmsSyncTriggered = false): void {
     const confirmations: Record<number, { summary: string; detail: string }> = {
-      6: { summary: 'RESULT APPROVED', detail: 'The result was approved successfully.' },
+      6: {
+        summary: 'RESULT APPROVED',
+        detail: prmsSyncTriggered
+          ? 'The result was approved successfully and its information was sent to CGIAR.'
+          : 'The result was approved successfully.'
+      },
       5: { summary: 'REVISION REQUESTED', detail: 'The result was sent back to the submitter for revision.' },
       7: { summary: 'RESULT NOT APPROVED', detail: 'The result was marked as not approved.' }
     };
