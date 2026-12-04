@@ -184,6 +184,15 @@ The system SHALL let only Center Admins and System Admins trigger a manual PRMS 
 - THEN the Sync button is disabled with the tooltip *"Open the approved version of this result to sync it to PRMS."*
 - BUT it must NOT stay enabled and then fail with the `must_be_version` 409
 
+#### Scenario: Push in progress (amended 2026-12-03, owner-approved after HITL)
+- GIVEN an action that returned `prms_sync_triggered: true`, or a status whose last attempt is a **live** `IN_FLIGHT` (younger than the server's in-flight live window, `PRMS_IN_FLIGHT_LIVE_WINDOW_MS`, plus the client's clock tolerance between the DB host and the browser; amended 2026-12-03 after the T-08b review: an orphaned `IN_FLIGHT` that never settles must not lock Sync, because the admin's click is what expires it)
+- WHEN the sidebar renders for an admin
+- THEN the Sync button is disabled with the tooltip *"This result is being sent to PRMS."*
+- AND the PRMS area shows a "Sending to PRMS…" state until the attempt settles or the refresh window ends
+- AND a live `IN_FLIGHT` read without a trigger (a reload, or a second admin) starts the same bounded refresh, so the state clears when the attempt settles without another reload
+- BUT it must NOT offer a second push while the first is in flight
+- BUT it must NOT lock Sync for an `IN_FLIGHT` attempt older than the live window (the admin retry is the recovery path)
+
 ### R-PAS-006 — Confirmation messages
 
 The client SHALL tell the user when an action sent the result to CGIAR, based only on the trigger flag.

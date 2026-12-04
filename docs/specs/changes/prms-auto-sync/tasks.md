@@ -147,7 +147,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** green; falsifiers observed; `npm run build` green; `npx tsc -p tsconfig.spec.json --noEmit` normalized error set unchanged for touched specs; `npm run lint -- --quiet` clean.
 - **Review:** `checklist`
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
-- **Size:** M · **Status:** todo
+- **Size:** M · **Status:** [x] done (PASS attempt 1, 2026-12-03; commit held for visual approval)
 
 ### T-08 — Client: admin-only Sync button with version rule + bounded status refresh
 
@@ -158,7 +158,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
   - Wrap the Sync button in `@if (rolesService.isAdmin())`.
   - `canSyncPrms` also requires the `version` query param. Add the off-version tooltip.
   - Add an effect on `bilateralService.prmsAutoSyncTriggered`: refetch status (`GET prms-sync`), history and alignment every 5 s, up to 8 tries.
-  - Stop the refresh early when the status shows a settled last attempt newer than the trigger time.
+  - Stop the refresh early when the status shows a settled last attempt newer than the trigger time. *(Superseded by T-08b, 2026-12-03: stop on server facts. Either push status is `pending_review`/`approved` with a history event, or a non-ACCEPTED settled attempt within a 120 s clock tolerance.)*
   - Clean up on destroy.
 - **Tests:**
   - Non-admin: the button is absent from the DOM.
@@ -172,7 +172,25 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Done criteria:** green; falsifiers observed; build + spec type-check set unchanged; lint clean; full client suite green (shared component, KZ-003).
 - **Review:** `full` — shared sidebar on every result route.
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
-- **Size:** M · **Status:** todo
+- **Size:** M · **Status:** [x] done (PASS attempt 2, 2026-12-03; commit held for visual approval)
+
+### T-08b — HITL fix: the status refresh does not show the push; Sync is offered while the push is in flight
+
+- **Origin:** owner HITL on local, 2026-12-03, after T-08 PASS. *"si se hizo el auto push el unico problema es que [the PRMS card] no salio me toco refrescar la pagina y el boton de sincronizar antes de refrescar estaba disponible como si pudiera mandar de nuevo el push"*. Flow: approval from the review modal; the "sent to CGIAR" alert showed; the owner refreshed before 40 s.
+- **Requirements covered:** R-PAS-007 ("within the refresh window the sidebar PRMS card shows **Pending review**"); R-PAS-005 scenario "Push in progress" (amended 2026-12-03, owner-approved)
+- **Files touched (intended):** `result-sidebar.component.{ts,html,spec.ts}`; the PRMS card component only if the in-progress state must render inside it
+- **Scope:**
+  - (1) Find why the refresh does not update the card after a modal approval, reproducing the modal sequence: mark the signal → `PostApprovalNavigationService.run(true)` (cache reset, navigate without query, 100 ms, navigate `?version`). Fix the root cause.
+  - (2) Disable Sync and show the in-progress state while the refresh is active or `last_attempt.outcome === 'IN_FLIGHT'`.
+- **Tests:**
+  - A test reproducing the modal sequence end to end in the sidebar, using the real helper and the real router. It must be red before the fix and green after.
+  - In-progress button and tooltip, and the in-progress state.
+  - The button re-enables only once the attempt has settled.
+- **Falsifier:** revert the root-cause fix → the modal-sequence test goes red. Remove the in-progress disable → the button test goes red.
+- **Disqualifier:** a test that sets the signal without running the real navigation sequence cannot reproduce the defect (KZ-015). If the defect cannot be reproduced in a test, report that, and the owner's DevTools capture decides.
+- **Review:** `full`
+- **Skills:** `angular-developer`, `systematic-debugging`, `tdd`
+- **Size:** S · **Status:** [x] done (PASS attempt 3, 2026-12-03; commit held for visual approval; HITL part 1 open → T-09)
 
 ### T-09 — HITL on Dev (owner)
 

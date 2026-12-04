@@ -1,6 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ResultSidebarComponent } from './result-sidebar.component';
-import { ActivatedRoute, Router, NavigationEnd, ParamMap, Params } from '@angular/router';
+import { ActivatedRoute, Router, NavigationEnd, ParamMap, Params, provideRouter, RouterOutlet } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import ResultComponent from '@platform/pages/result/result.component';
+import { PostApprovalNavigationService } from '@shared/services/post-approval-navigation.service';
 import { computed, signal, WritableSignal } from '@angular/core';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -65,7 +71,11 @@ describe('ResultSidebarComponent', () => {
       allGreenChecksAreTrue: signal(true),
       projectResultsSearchValue: signal(''),
       isSidebarCollapsed: jest.fn().mockReturnValue(false),
-      isExternalResult: signal(false)
+      isExternalResult: signal(false),
+      lastResultId: signal<number | null>(null),
+      lastVersionParam: signal<string | null>(null),
+      liveVersionData: signal<any>(null),
+      versionsList: signal<any[]>([])
     };
 
     actionsService = {
@@ -75,6 +85,7 @@ describe('ResultSidebarComponent', () => {
 
     apiService = {
       PATCH_SubmitResult: jest.fn().mockResolvedValue({ successfulRequest: true }),
+      GET_Versions: jest.fn().mockResolvedValue({ data: { versions: [{ report_year_id: 2026 }] } }),
       POST_PrmsSync: jest.fn().mockResolvedValue({ successfulRequest: true }),
       GET_PrmsSyncHistory: jest.fn().mockResolvedValue({
         successfulRequest: true,
@@ -112,6 +123,7 @@ describe('ResultSidebarComponent', () => {
       navigate: jest.fn(),
       createUrlTree: jest.fn().mockReturnValue({}),
       serializeUrl: jest.fn().mockReturnValue('/test'),
+      isActive: jest.fn().mockReturnValue(false),
       events: of(new NavigationEnd(1, '/test', '/test')),
       url: '/test'
     };
@@ -143,7 +155,9 @@ describe('ResultSidebarComponent', () => {
 
     bilateralService = {
       currentAlignment: signal<AlignmentResponse | null>(null),
-      getAlignment: jest.fn().mockResolvedValue(null)
+      getAlignment: jest.fn().mockResolvedValue(null),
+      markPrmsAutoSyncTriggered: jest.fn(),
+      prmsAutoSyncTriggered: signal<number | null>(null)
     };
 
     sectionEnabled = signal(true);
@@ -173,6 +187,13 @@ describe('ResultSidebarComponent', () => {
 
     fixture = TestBed.createComponent(ResultSidebarComponent);
     component = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // Sync is enabled only on a version (T-08). Most specs predate that rule and
+    // exercise the enable logic itself, so they start on a version; the T-08
+    // blocks and the live-row cases switch it off explicitly.
+    versionQueryParams$.next({ version: '2026' });
+    TestBed.flushEffects();
     fixture.detectChanges();
     await fixture.whenStable();
   });
@@ -1553,7 +1574,8 @@ describe('ResultSidebarComponent', () => {
       });
       apiService.GET_PrmsPushStatus = jest.fn().mockReturnValue(statusResponse);
 
-      versionQueryParams$.next({ version: '2026' });
+      // A different version from the one the suite starts on, so the selector change is a real transition.
+      versionQueryParams$.next({ version: '2027' });
       TestBed.flushEffects();
       fixture.detectChanges();
 
@@ -2141,6 +2163,65 @@ describe('ResultSidebarComponent', () => {
         severity: 'success',
         summary: 'Result approved',
         detail: 'The result has been approved successfully.'
+      });
+    });
+
+    describe('prms-auto-sync T-07', () => {
+      it('flag true: toast says the information was sent to CGIAR', async () => {
+        (apiService.PATCH_SubmitResult as jest.Mock).mockResolvedValue({ successfulRequest: true, data: { prms_sync_triggered: true } });
+
+        await component.approveResult();
+
+        expect(actionsService.showToast).toHaveBeenCalledWith({
+          severity: 'success',
+          summary: 'RESULT APPROVED',
+          detail: 'The result was approved successfully and its information was sent to CGIAR.'
+        });
+      });
+
+      it.each([
+        ['false', { prms_sync_triggered: false }],
+        ['absent', {}]
+      ])('flag %s: today\'s toast is kept and the signal is not set', async (_label, data) => {
+        (apiService.PATCH_SubmitResult as jest.Mock).mockResolvedValue({ successfulRequest: true, data });
+
+        await component.approveResult();
+
+        expect(actionsService.showToast).toHaveBeenCalledWith({
+          severity: 'success',
+          summary: 'Result approved',
+          detail: 'The result has been approved successfully.'
+        });
+        expect(bilateralService.markPrmsAutoSyncTriggered).not.toHaveBeenCalled();
+      });
+
+      it('lands on the newest version (queryParams.version) after approving, with the caches reset', async () => {
+        (apiService.PATCH_SubmitResult as jest.Mock).mockResolvedValue({ successfulRequest: true, data: { prms_sync_triggered: true } });
+        cacheService.lastResultId!.set(123);
+
+        await component.approveResult();
+
+        expect(cacheService.lastResultId!()).toBeNull();
+        expect(cacheService.versionsList!()).toEqual([{ report_year_id: 2026 }]);
+        expect(router.navigate).toHaveBeenLastCalledWith(['/test'], { queryParams: { version: 2026 }, replaceUrl: true });
+      });
+
+      it('sets the trigger signal before router.navigate', async () => {
+        (apiService.PATCH_SubmitResult as jest.Mock).mockResolvedValue({ successfulRequest: true, data: { prms_sync_triggered: true } });
+
+        await component.approveResult();
+
+        const mark = bilateralService.markPrmsAutoSyncTriggered as jest.Mock;
+        expect(mark).toHaveBeenCalledTimes(1);
+        expect(mark.mock.invocationCallOrder[0]).toBeLessThan((router.navigate as jest.Mock).mock.invocationCallOrder[0]);
+      });
+
+      it('does not navigate when the approval fails', async () => {
+        (apiService.PATCH_SubmitResult as jest.Mock).mockResolvedValue({ successfulRequest: false, errorDetail: {} });
+
+        await component.approveResult();
+
+        expect(router.navigate).not.toHaveBeenCalled();
       });
     });
 
@@ -3532,5 +3613,738 @@ describe('ResultSidebarComponent', () => {
         expect(() => jest.runAllTimers()).not.toThrow();
       });
     });
+  });
+
+  describe('PRMS SYNC admin-only and version rule (T-08)', () => {
+    const OFF_VERSION_TOOLTIP = 'Open the approved version of this result to sync it to PRMS.';
+    let isAdminSignal: WritableSignal<boolean>;
+
+    const alignment: AlignmentResponse = {
+      result_code: 'RES-001',
+      eligible: true,
+      has_pool_funding_alignment_eligible: true,
+      has_contribution: true,
+      selected_levers: [],
+      is_synced_to_prms: false,
+      is_read_only: false
+    };
+
+    const arrangeApprovedEligible = () => {
+      (bilateralService.currentAlignment as WritableSignal<AlignmentResponse | null>).set(alignment);
+      cacheService.currentMetadata?.set({ ...cacheService.currentMetadata(), status_id: 6 });
+      cacheService.greenChecks?.set({ pool_funding_alignment: 1 } as any);
+    };
+    const button = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('[data-testid="sidebar-prms-sync-button"]');
+    const openVersion = (version: string | null) => {
+      versionQueryParams$.next(version ? { version } : {});
+      TestBed.flushEffects();
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      isAdminSignal = signal(true);
+      (rolesService as any).isAdmin = computed(() => isAdminSignal());
+      // The component was already built in the outer beforeEach with the old
+      // mock, so rebuild it against the writable role signal.
+      fixture = TestBed.createComponent(ResultSidebarComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+    });
+
+    it('does not render the Sync button for a non-admin on an approved result viewed as a version', () => {
+      isAdminSignal.set(false);
+      arrangeApprovedEligible();
+      openVersion('2026');
+
+      expect(component.canSyncPrms()).toBe(true);
+      expect(button()).toBeNull();
+    });
+
+    it('renders a disabled Sync button with the off-version tooltip for an admin on the live row', () => {
+      arrangeApprovedEligible();
+      openVersion(null);
+
+      expect(button()).not.toBeNull();
+      expect(button()?.disabled).toBe(true);
+      expect(component.canSyncPrms()).toBe(false);
+      expect(component.prmsSyncTooltip()).toBe(OFF_VERSION_TOOLTIP);
+    });
+
+    it('keeps the generic tooltip on the live row when the result is not approved', () => {
+      arrangeApprovedEligible();
+      cacheService.currentMetadata?.set({ ...cacheService.currentMetadata(), status_id: 1 });
+      openVersion(null);
+
+      expect(component.prmsSyncTooltip()).not.toBe(OFF_VERSION_TOOLTIP);
+      expect(component.prmsSyncTooltip()).toContain('once the result is approved');
+    });
+
+    it('enables the Sync button for an admin viewing the approved version', async () => {
+      arrangeApprovedEligible();
+      openVersion('2026');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(component.canSyncPrms()).toBe(true);
+      expect(button()?.disabled).toBe(false);
+      expect(component.prmsSyncTooltip()).toBe('');
+    });
+
+    it('treats an empty ?version= as the live row: disabled with the off-version tooltip, never enabled to fail with 409', () => {
+      arrangeApprovedEligible();
+      versionQueryParams$.next({ version: '' });
+      TestBed.flushEffects();
+      fixture.detectChanges();
+
+      expect(component.isViewingVersion()).toBe(false);
+      expect(button()?.disabled).toBe(true);
+      expect(component.prmsSyncTooltip()).toBe(OFF_VERSION_TOOLTIP);
+    });
+
+    it('still blocks an admin viewing a version when the result is not approved', () => {
+      arrangeApprovedEligible();
+      cacheService.currentMetadata?.set({ ...cacheService.currentMetadata(), status_id: 1 });
+      openVersion('2026');
+
+      expect(button()?.disabled).toBe(true);
+    });
+  });
+
+  describe('PRMS status refresh after an auto-push (T-08)', () => {
+    const status = (extra: Record<string, unknown> = {}) => ({
+      successfulRequest: true,
+      data: { push_status: { year: 2026, status: 'never_pushed', resubmittable: true }, last_attempt: null, ...extra }
+    });
+    const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
+    let triggered: WritableSignal<number | null>;
+
+    beforeEach(async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(T0);
+      triggered = signal<number | null>(null);
+      (bilateralService as any).prmsAutoSyncTriggered = triggered;
+      fixture = TestBed.createComponent(ResultSidebarComponent);
+      component = fixture.componentInstance;
+      // Initial state first, THEN flip the signal (KZ-015).
+      fixture.detectChanges();
+      await jest.advanceTimersByTimeAsync(0);
+      (apiService.GET_PrmsPushStatus as jest.Mock).mockClear();
+      (apiService.GET_PrmsSyncHistory as jest.Mock).mockClear();
+      (bilateralService.getAlignment as jest.Mock).mockClear();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const trigger = async () => {
+      triggered.set(Date.now());
+      fixture.detectChanges();
+      await jest.advanceTimersByTimeAsync(0);
+    };
+
+    it('does not start a refresh while no trigger is set', async () => {
+      TestBed.flushEffects();
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      expect(apiService.GET_PrmsPushStatus).not.toHaveBeenCalled();
+    });
+
+    it('refetches status, history and alignment every 5 s and stops after 8 tries', async () => {
+      await trigger();
+      expect(apiService.GET_PrmsPushStatus).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(1);
+      expect(apiService.GET_PrmsSyncHistory).toHaveBeenCalledTimes(1);
+      expect(bilateralService.getAlignment).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(8);
+      expect(apiService.GET_PrmsSyncHistory).toHaveBeenCalledTimes(8);
+      expect(bilateralService.getAlignment).toHaveBeenCalledTimes(8);
+    });
+
+    it('stops early on a settled non-ACCEPTED attempt within the clock tolerance, and ignores an ACCEPTED one while PRMS does not hold the version', async () => {
+      (apiService.GET_PrmsPushStatus as jest.Mock)
+        .mockResolvedValueOnce(status({ last_attempt: { outcome: 'ACCEPTED', created_at: new Date(T0 - 60_000).toISOString() } }))
+        .mockResolvedValueOnce(status({ last_attempt: { outcome: 'REJECTED_BY_PRMS', created_at: new Date(T0 + 6000).toISOString() } }));
+      await trigger();
+
+      await jest.advanceTimersByTimeAsync(120_000);
+      // First read: settled but OLDER than the trigger, keep going. Second: stop.
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not stop early on an IN_FLIGHT attempt, even a newer one', async () => {
+      (apiService.GET_PrmsPushStatus as jest.Mock).mockResolvedValue(
+        status({ last_attempt: { outcome: 'IN_FLIGHT', created_at: new Date(T0 + 1000).toISOString() } })
+      );
+      await trigger();
+
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(8);
+    });
+
+    it('stops at 8 requests per surface even when the status request never resolves (the cap is the clock, not the response)', async () => {
+      (apiService.GET_PrmsPushStatus as jest.Mock).mockReturnValue(new Promise(() => undefined));
+      await trigger();
+
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(8);
+      expect(apiService.GET_PrmsSyncHistory).toHaveBeenCalledTimes(8);
+      expect(bilateralService.getAlignment).toHaveBeenCalledTimes(8);
+    });
+
+    it('stops at 8 when every request takes 45 s (longer than the 40 s window), so ticks overlap', async () => {
+      (apiService.GET_PrmsPushStatus as jest.Mock).mockImplementation(
+        () => new Promise(resolve => setTimeout(() => resolve(status()), 45_000))
+      );
+      await trigger();
+
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(8);
+    });
+
+    it('stops refreshing when the user moves to another result inside the window', async () => {
+      const resultId = signal(123);
+      (cacheService as any).getCurrentNumericResultId = resultId;
+      // Rebuild so the component reads the writable id.
+      fixture = TestBed.createComponent(ResultSidebarComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await jest.advanceTimersByTimeAsync(0);
+      await trigger();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledWith(123);
+
+      resultId.set(456);
+      fixture.detectChanges();
+      await jest.advanceTimersByTimeAsync(0);
+      (apiService.GET_PrmsPushStatus as jest.Mock).mockClear();
+      (apiService.GET_PrmsSyncHistory as jest.Mock).mockClear();
+      (bilateralService.getAlignment as jest.Mock).mockClear();
+
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).not.toHaveBeenCalled();
+      expect(apiService.GET_PrmsSyncHistory).not.toHaveBeenCalled();
+      expect(bilateralService.getAlignment).not.toHaveBeenCalled();
+    });
+
+    it('a second trigger restarts the window', async () => {
+      await trigger();
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(6);
+
+      await trigger();
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(14);
+    });
+
+    it('stops refreshing when the component is destroyed', async () => {
+      await trigger();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(1);
+
+      fixture.destroy();
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(apiService.GET_PrmsPushStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the card on screen during a refresh instead of flashing the loading state', async () => {
+      await trigger();
+      await jest.advanceTimersByTimeAsync(5000);
+
+      expect(component.prmsHistoryPhase()).toBe('loaded');
+    });
+  });
+});
+
+describe('PRMS in progress after an auto-push (T-08b)', () => {
+  const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
+  const IN_PROGRESS_TOOLTIP = 'This result is being sent to PRMS.';
+  const settledStatus = (outcome: string, createdAt: number, pushStatus = 'never_pushed') => ({
+    successfulRequest: true,
+    data: {
+      push_status: { year: 2026, status: pushStatus, resubmittable: pushStatus === 'never_pushed' || pushStatus === 'rejected' },
+      last_attempt: { outcome, created_at: new Date(createdAt).toISOString() }
+    }
+  });
+  const alignment: AlignmentResponse = {
+    result_code: 'RES-001',
+    eligible: true,
+    has_pool_funding_alignment_eligible: true,
+    has_contribution: true,
+    selected_levers: [],
+    is_synced_to_prms: false,
+    is_read_only: false
+  };
+
+  let fixture: ComponentFixture<ResultSidebarComponent>;
+  let component: ResultSidebarComponent;
+  let triggered: WritableSignal<number | null>;
+  let versionParams$: Subject<Params>;
+  let api: Record<string, jest.Mock>;
+  let cache: Record<string, any>;
+
+  const button = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('[data-testid="sidebar-prms-sync-button"]');
+  const sending = (): HTMLElement | null => fixture.nativeElement.querySelector('[data-testid="prms-sync-sending"]');
+  const flush = async (ms = 0) => {
+    await jest.advanceTimersByTimeAsync(ms);
+    TestBed.flushEffects();
+    fixture.detectChanges();
+  };
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(T0);
+    triggered = signal<number | null>(null);
+    versionParams$ = new Subject<Params>();
+    cache = {
+      currentMetadata: signal({ indicator_id: 1, result_title: 'T', status_id: 6 }),
+      currentResultId: signal(123),
+      getCurrentNumericResultId: computed(() => 123),
+      greenChecks: signal({ pool_funding_alignment: 1 } as unknown as GreenChecks),
+      allGreenChecksAreTrue: signal(true),
+      projectResultsSearchValue: signal(''),
+      isSidebarCollapsed: jest.fn().mockReturnValue(false),
+      isExternalResult: signal(false),
+      lastResultId: signal<number | null>(null),
+      lastVersionParam: signal<string | null>(null),
+      liveVersionData: signal<any>(null),
+      versionsList: signal<any[]>([])
+    };
+    api = {
+      GET_PrmsSyncHistory: jest.fn().mockResolvedValue({
+        successfulRequest: true,
+        data: { prms_result_code: null, prms_phase_id: null, sync_count: 0, events: [] }
+      }),
+      GET_PrmsPushStatus: jest.fn().mockResolvedValue({
+        successfulRequest: true,
+        data: { push_status: { year: 2026, status: 'never_pushed', resubmittable: true }, last_attempt: null }
+      })
+    };
+    await TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule, RouterTestingModule, ResultSidebarComponent],
+      providers: [
+        provideNoopAnimations(),
+        { provide: CacheService, useValue: cache },
+        { provide: ActionsService, useValue: { showGlobalAlert: jest.fn(), showToast: jest.fn() } },
+        { provide: ApiService, useValue: api },
+        { provide: AllModalsService, useValue: { setGoBackFunction: jest.fn() } },
+        { provide: GetMetadataService, useValue: { update: jest.fn() } },
+        {
+          provide: SubmissionService,
+          useValue: { currentResultIsSubmitted: jest.fn(), canSubmitResult: jest.fn(), isSubmitted: jest.fn(), refreshSubmissionHistory: signal(0) }
+        },
+        {
+          provide: Router,
+          useValue: {
+            navigate: jest.fn(),
+            createUrlTree: jest.fn().mockReturnValue({}),
+            serializeUrl: jest.fn().mockReturnValue('/test'),
+            isActive: jest.fn().mockReturnValue(false),
+            events: of(new NavigationEnd(1, '/test', '/test')),
+            url: '/test'
+          }
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: { get: jest.fn().mockReturnValue('123'), has: jest.fn(), getAll: jest.fn(), keys: [] },
+              queryParamMap: { get: jest.fn().mockReturnValue(null), has: jest.fn(), getAll: jest.fn(), keys: [] }
+            },
+            queryParams: versionParams$.asObservable()
+          }
+        },
+        { provide: RolesService, useValue: { isAdmin: computed(() => true) } },
+        { provide: CurrentResultService, useValue: { validateOpenResult: jest.fn(), openEditRequestdOicrsModal: jest.fn() } },
+        {
+          provide: BilateralService,
+          useValue: {
+            currentAlignment: signal<AlignmentResponse | null>(alignment),
+            getAlignment: jest.fn().mockResolvedValue(null),
+            markPrmsAutoSyncTriggered: jest.fn(),
+            prmsAutoSyncTriggered: triggered
+          }
+        },
+        {
+          provide: PoolFundingFlagsService,
+          useValue: { sectionEnabled: signal(true), prmsSyncButtonEnabled: signal(true), load: jest.fn().mockResolvedValue(undefined) }
+        }
+      ]
+    }).compileComponents();
+    fixture = TestBed.createComponent(ResultSidebarComponent);
+    component = fixture.componentInstance;
+    // Initial state first, THEN the transition (KZ-015).
+    fixture.detectChanges();
+    versionParams$.next({ version: '2026' });
+    await flush();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const trigger = async () => {
+    triggered.set(Date.now());
+    await flush();
+  };
+
+  it('is idle with no trigger: button enabled, no sending row, no sending tooltip', async () => {
+    await flush();
+    expect(button()?.disabled).toBe(false);
+    expect(sending()).toBeNull();
+    expect(component.prmsSyncTooltip()).not.toBe(IN_PROGRESS_TOOLTIP);
+  });
+
+  it('while the refresh window is open: Sync is disabled with the in-progress tooltip and a "Sending to PRMS…" status row is announced', async () => {
+    await trigger();
+
+    expect(button()?.disabled).toBe(true);
+    expect(component.prmsSyncTooltip()).toBe(IN_PROGRESS_TOOLTIP);
+    const row = sending();
+    expect(row?.textContent).toContain('Sending to PRMS…');
+    expect(row?.getAttribute('role')).toBe('status');
+    expect(row?.getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('onPrmsSync does nothing while the push is in progress', async () => {
+    const post = jest.fn().mockResolvedValue({ successfulRequest: false, errorDetail: {} });
+    api['POST_PrmsSync'] = post;
+    await trigger();
+
+    await component.onPrmsSync();
+
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('a status whose last attempt is IN_FLIGHT keeps Sync disabled and the row visible, with no trigger at all', async () => {
+    api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('IN_FLIGHT', T0 - 1000));
+    versionParams$.next({ version: '2027' });
+    await flush();
+    await flush();
+
+    expect(component.prmsPushStatusLoading()).toBe(false);
+    expect(button()?.disabled).toBe(true);
+    expect(component.prmsSyncTooltip()).toBe(IN_PROGRESS_TOOLTIP);
+    expect(sending()).not.toBeNull();
+  });
+
+  it('an IN_FLIGHT attempt 10 s old with no trigger still locks Sync (live attempt)', async () => {
+    api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('IN_FLIGHT', T0 - 10_000));
+    versionParams$.next({ version: '2027' });
+    await flush();
+    await flush();
+
+    expect(button()?.disabled).toBe(true);
+    expect(sending()).not.toBeNull();
+  });
+
+  it('an orphaned IN_FLIGHT attempt 10 min old with no trigger leaves Sync enabled: no row, normal tooltip (the click is what expires it)', async () => {
+    api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('IN_FLIGHT', T0 - 600_000));
+    versionParams$.next({ version: '2027' });
+    await flush();
+    await flush();
+
+    expect(component.prmsPushStatusLoading()).toBe(false);
+    expect(button()?.disabled).toBe(false);
+    expect(sending()).toBeNull();
+    expect(component.prmsSyncTooltip()).toBe('');
+  });
+
+  it.each(['not a date', '', undefined])('an IN_FLIGHT attempt with an unreadable created_at (%p) is not live: Sync stays enabled', async createdAt => {
+    api['GET_PrmsPushStatus'].mockResolvedValue({
+      successfulRequest: true,
+      data: {
+        push_status: { year: 2026, status: 'never_pushed', resubmittable: true },
+        last_attempt: { outcome: 'IN_FLIGHT', created_at: createdAt }
+      }
+    });
+    versionParams$.next({ version: '2027' });
+    await flush();
+    await flush();
+
+    expect(button()?.disabled).toBe(false);
+    expect(sending()).toBeNull();
+  });
+
+  it('re-enables Sync and drops the row once a newer attempt settles without PRMS holding the version', async () => {
+    api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('REJECTED_BY_PRMS', T0 + 6000));
+    await trigger();
+    expect(button()?.disabled).toBe(true);
+
+    await flush(5000);
+
+    expect(sending()).toBeNull();
+    expect(button()?.disabled).toBe(false);
+    expect(component.prmsSyncTooltip()).toBe('');
+  });
+
+  it('re-enables Sync when the window ends with nothing in flight', async () => {
+    await trigger();
+    await flush(39_000);
+    expect(button()?.disabled).toBe(true);
+
+    await flush(2000);
+
+    expect(sending()).toBeNull();
+    expect(button()?.disabled).toBe(false);
+  });
+
+  it('closes the window even when the last read never resolves', async () => {
+    api['GET_PrmsPushStatus'].mockReturnValue(new Promise(() => undefined));
+    await trigger();
+
+    await flush(120_000);
+
+    expect(sending()).toBeNull();
+    expect(button()?.disabled).toBe(false);
+  });
+
+  it('does not stay in progress after the component is destroyed and rebuilt without a new trigger', async () => {
+    await trigger();
+    fixture.destroy();
+    await flush(120_000).catch(() => undefined);
+    triggered.set(null);
+    fixture = TestBed.createComponent(ResultSidebarComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    versionParams$.next({ version: '2026' });
+    await flush();
+
+    expect(sending()).toBeNull();
+    expect(button()?.disabled).toBe(false);
+  });
+
+  describe('a live IN_FLIGHT read without a trigger (reload, second admin)', () => {
+    const historyWith = (events: number) => ({
+      successfulRequest: true,
+      data: { prms_result_code: events ? 77 : null, prms_phase_id: null, sync_count: events, events: Array.from({ length: events }, (_, i) => ({ id: i })) }
+    });
+    const inFlight = (createdAt: number) => settledStatus('IN_FLIGHT', createdAt);
+    const arrive = async () => {
+      // KZ-015: the page is already built in its initial state; the live read arrives afterwards.
+      versionParams$.next({ version: '2027' });
+      await flush();
+      await flush();
+    };
+
+    it('starts the bounded refresh: when the push settles ACCEPTED with history, the row goes, the card shows and the button follows the normal rules', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValueOnce(inFlight(T0 - 3000)).mockResolvedValue(settledStatus('ACCEPTED', T0 - 3000, 'pending_review'));
+      api['GET_PrmsSyncHistory'].mockResolvedValueOnce(historyWith(0)).mockResolvedValue(historyWith(1));
+      await arrive();
+      expect(sending()).not.toBeNull();
+      expect(button()?.disabled).toBe(true);
+      expect(component.showPrmsSyncCard()).toBe(false);
+
+      await flush(5000);
+
+      expect(sending()).toBeNull();
+      expect(component.showPrmsSyncCard()).toBe(true);
+      expect(component.prmsHeldByPrms()).toBe(true);
+      expect(component.prmsSyncTooltip()).toBe('PRMS is reviewing this version and it can be sent again only if PRMS rejects it.');
+    });
+
+    it('does not loop: quiet IN_FLIGHT reads during the window do not restart it, so there are exactly 8 polls', async () => {
+      api['GET_PrmsPushStatus'].mockImplementation(async () => inFlight(Date.now() - 1000));
+      await arrive();
+      api['GET_PrmsPushStatus'].mockClear();
+
+      await flush(200_000);
+
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(8);
+    });
+
+    it('an orphan seen on an open page (never settles) releases Sync once it passes its live bound, with no further read', async () => {
+      const createdAt = T0 - 1000;
+      api['GET_PrmsPushStatus'].mockResolvedValue(inFlight(createdAt));
+      await arrive();
+      await flush(60_000);
+      expect(button()?.disabled).toBe(true);
+
+      await flush(211_000 - 1000 - 60_000 + 2000);
+
+      expect(Date.now() - createdAt).toBeGreaterThan(210_000);
+      expect(sending()).toBeNull();
+      expect(button()?.disabled).toBe(false);
+      expect(component.prmsSyncTooltip()).toBe('');
+    });
+
+    it('keeps at most one expiry timer, drops it once the orphan is released, and clears it on destroy', async () => {
+      const timer = () => (component as any).prmsLiveExpiryTimer;
+      api['GET_PrmsPushStatus'].mockResolvedValue(inFlight(T0 - 1000));
+      await arrive();
+      const armed = timer();
+      expect(armed).not.toBeNull();
+      // A second live read re-arms the one timer instead of adding another.
+      const before = jest.getTimerCount();
+      versionParams$.next({ version: '2028' });
+      await flush();
+      await flush();
+      expect(jest.getTimerCount()).toBeLessThanOrEqual(before + 1);
+
+      await flush(300_000);
+      expect(timer()).toBeNull();
+
+      api['GET_PrmsPushStatus'].mockResolvedValue(inFlight(Date.now() - 1000));
+      versionParams$.next({ version: '2029' });
+      await flush();
+      await flush();
+      expect(timer()).not.toBeNull();
+
+      fixture.destroy();
+      expect(timer()).toBeNull();
+    });
+  });
+
+  describe('early stop is decided by server facts, not by comparing two clocks', () => {
+    const historyWith = (events: number) => ({
+      successfulRequest: true,
+      data: { prms_result_code: events ? 77 : null, prms_phase_id: null, sync_count: events, events: Array.from({ length: events }, (_, i) => ({ id: i })) }
+    });
+
+    it('accepted path: stops at the first tick when PRMS holds the version and the history has events, even if the attempt looks 3 s OLDER than the browser trigger (clock skew)', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('ACCEPTED', T0 - 3000, 'pending_review'));
+      api['GET_PrmsSyncHistory'].mockResolvedValue(historyWith(1));
+      await trigger();
+      api['GET_PrmsPushStatus'].mockClear();
+
+      await flush(5000);
+      expect(sending()).toBeNull();
+      expect(component.showPrmsSyncCard()).toBe(true);
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(1);
+
+      await flush(120_000);
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepted path: an ACCEPTED, newer attempt with no history row yet does NOT stop (settle-before-history race); it stops on the next tick with the card shown', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('ACCEPTED', T0 + 1000, 'pending_review'));
+      api['GET_PrmsSyncHistory'].mockResolvedValueOnce(historyWith(0)).mockResolvedValue(historyWith(1));
+      await trigger();
+      api['GET_PrmsPushStatus'].mockClear();
+
+      await flush(5000);
+      expect(sending()).not.toBeNull();
+      expect(component.showPrmsSyncCard()).toBe(false);
+
+      await flush(5000);
+      expect(sending()).toBeNull();
+      expect(component.showPrmsSyncCard()).toBe(true);
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(2);
+
+      await flush(120_000);
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(2);
+    });
+
+    it('accepted path also covers an approved version', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('ACCEPTED', T0 - 3000, 'approved'));
+      api['GET_PrmsSyncHistory'].mockResolvedValue(historyWith(2));
+      await trigger();
+      api['GET_PrmsPushStatus'].mockClear();
+
+      await flush(120_000);
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['REJECTED_BY_PRMS', 'TRANSPORT_FAILED', 'REFUSED_BY_STAR'])(
+      'failed path: a settled %s attempt within the clock tolerance (3 s older than the trigger) stops the refresh and frees the button',
+      async outcome => {
+        api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus(outcome, T0 - 3000));
+        await trigger();
+        api['GET_PrmsPushStatus'].mockClear();
+
+        await flush(5000);
+        expect(sending()).toBeNull();
+        expect(button()?.disabled).toBe(false);
+
+        await flush(120_000);
+        expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('failed path: an old settled attempt outside the tolerance (200 s before the trigger) does not stop the refresh', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('REJECTED_BY_PRMS', T0 - 200_000));
+      await trigger();
+      api['GET_PrmsPushStatus'].mockClear();
+
+      await flush(120_000);
+      expect(api['GET_PrmsPushStatus']).toHaveBeenCalledTimes(8);
+    });
+  });
+});
+
+@Component({ selector: 'app-t08b-dummy-page', template: '' })
+class T08bDummyPageComponent {}
+
+describe('PRMS refresh through the review-modal sequence (T-08b, real router)', () => {
+  const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
+  const ACCEPTED_AT = T0 + 12_000;
+  let api: Record<string, jest.Mock>;
+  let harness: RouterTestingHarness;
+
+  const sidebar = (): ResultSidebarComponent => harness.fixture.debugElement.query(By.directive(ResultSidebarComponent)).componentInstance;
+  const tick = async (ms: number) => {
+    await jest.advanceTimersByTimeAsync(ms);
+    harness.detectChanges();
+  };
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(T0);
+    const accepted = () => Date.now() >= ACCEPTED_AT;
+    api = new Proxy({} as Record<string, jest.Mock>, {
+      get(target, prop: string) {
+        target[prop] ??= jest.fn().mockResolvedValue({ successfulRequest: true, status: 200, data: {} });
+        return target[prop];
+      }
+    });
+    api['GET_Metadata'] = jest.fn().mockResolvedValue({ successfulRequest: true, status: 200, data: { indicator_id: 1, status_id: 6 } });
+    api['GET_Versions'] = jest.fn().mockResolvedValue({ successfulRequest: true, data: { versions: [{ report_year_id: 2026 }] } });
+    api['GET_PoolFundingAlignment'] = jest.fn().mockResolvedValue({ successfulRequest: true, data: { has_contribution: true, eligible: true } });
+    api['GET_PrmsPushStatus'] = jest.fn().mockImplementation(async () => ({
+      successfulRequest: true,
+      data: {
+        push_status: { year: 2026, status: accepted() ? 'pending_review' : 'never_pushed', resubmittable: !accepted() },
+        last_attempt: { outcome: accepted() ? 'ACCEPTED' : 'IN_FLIGHT', created_at: new Date(T0 - 500).toISOString() }
+      }
+    }));
+    api['GET_PrmsSyncHistory'] = jest.fn().mockImplementation(async () => ({
+      successfulRequest: true,
+      data: accepted() ? { prms_result_code: 77, sync_count: 1, events: [{ id: 1 }] } : { prms_result_code: null, sync_count: 0, events: [] }
+    }));
+
+    // The real result page, minus the two panels that play no part in the sequence.
+    TestBed.overrideComponent(ResultComponent, {
+      set: { imports: [RouterOutlet, ResultSidebarComponent], template: '<app-result-sidebar></app-result-sidebar><router-outlet></router-outlet>' }
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'result/:id', component: ResultComponent, children: [{ path: 'pool-funding-alignment', component: T08bDummyPageComponent }] }]),
+        { provide: ApiService, useValue: api },
+        { provide: RolesService, useValue: { isAdmin: signal(true) } }
+      ]
+    });
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/result/STAR-123/pool-funding-alignment');
+    await tick(0);
+    api['GET_PrmsPushStatus'].mockClear();
+    api['GET_PrmsSyncHistory'].mockClear();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('after approve -> mark -> reset caches -> navigate without params -> GET_Versions -> navigate ?version, the polls still run and the card appears on the first tick after PRMS accepts', async () => {
+    TestBed.inject(BilateralService).markPrmsAutoSyncTriggered();
+    const sequence = TestBed.inject(PostApprovalNavigationService).run(true);
+    await tick(1000);
+    await sequence;
+    expect(TestBed.inject(Router).url).toBe('/result/STAR-123/pool-funding-alignment?version=2026');
+    expect(sidebar().showPrmsSyncCard()).toBe(false);
+
+    await tick(10_000);
+    expect(sidebar().showPrmsSyncCard()).toBe(false);
+
+    await tick(5000);
+    expect(sidebar().showPrmsSyncCard()).toBe(true);
+    expect(sidebar().prmsHeldByPrms()).toBe(true);
   });
 });
