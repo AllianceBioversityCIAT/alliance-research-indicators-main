@@ -321,3 +321,79 @@
 
   Within the re-estimate.
 - **Gate:** auto-approved (owner standing rule).
+
+### T-05 — Scheduler, `PiDigestCron`, module wiring, startup — PASS on attempt 2 (2026-12-04)
+
+- **Attempt 1 — FAIL (2026-12-04).**
+  - **Implementer:** `akili-implementer` (Sonnet), effort high, skills `nestjs-expert` + `tdd`.
+  - **Files** (under `server/researchindicators/src/domain/`):
+    - New: `entities/pi-digest/delivery/pi-digest-scheduler.service.ts` + `.spec.ts`; `tools/cron-jobs/pi-digest.cron.ts` + `.spec.ts`; `tools/cron-jobs/cron.module.spec.ts`; `entities/pi-digest/pi-digest.module.spec.ts`.
+    - Edited: `entities/pi-digest/pi-digest.module.ts`, `tools/cron-jobs/cron.module.ts`, `shared/utils/env-app-config.util.ts` + `.spec.ts` (new `PI_DIGEST_ENABLED_UPDATED_AT()`).
+  - **Implementer verification:**
+    - `npm run test:e2e -- pi-digest`: 1 suite, 11/11.
+    - `test:pi-digest-tz`: 142 ×2.
+    - Unit: 480 suites / 5171 tests.
+    - Build 0; eslint 0.
+  - **Evidence re-run (Leader, inline): VERIFIED**, identical.
+    - The e2e target resolved from `.env`: `ARI_TEST_MYSQL_HOST=127.0.0.1`, `PORT=3307`, `NAME=ari_scratch_test` (scratch, not Dev).
+  - **Reds** (production mutations, reverted):
+    - **(a)** `PiDigestCron` moved into `PiDigestModule` → `✕ provides PiDigestCron` (Received `[SelfApp, TipCron, SyncProcessLogCron]`) and `✕ PiDigestModule does not register the cron itself`.
+    - **(b)** Claim before the guard → `expect(calls).toEqual(['guard','claim','run'])`, received `["claim","guard","run"]`.
+    - **(c)** `onApplicationBootstrap` try/catch removed → `Rejected to value: [Error: sweep failed]`.
+    - **(d)** 2 h threshold → Expected `2026-12-08T06:00:00.000Z`, Received `2026-12-08T08:00:00.000Z`.
+  - **Reviewer:** `akili-reviewer` (Opus), lens checklist → **FAIL**. The code conforms; there is one design-vs-code gap.
+    - **Discovered Issue:** `onStartup` writes one aggregate line (`pi-digest closed N run(s) as INTERRUPTED env=…`), but design §9 says "one line per run closed as interrupted".
+    - **Violated:** design.md §9, line 251.
+    - **Remediation:** amend §9 (one line per startup with the count and environment). Swept runs are recoverable from `pi_digest_runs`, and per-run lines would need T-03's repository to change. Alternatively, return ids from `sweepInterrupted`.
+  - **Judgment calls adjudicated:**
+    - Accepted: the `PI_DIGEST_ENABLED_UPDATED_AT` read (null means no warning); no separate reader class (the tasks.md scope already omits it); the order sweep → config; the `'config' in result` narrowing.
+    - The Reviewer asked for §2, §2.1 and §5.1 to be amended so the design stops naming `PiDigestConfigReader`.
+  - **Forward pointers 1–3:** all honored. The named check §3.2 (T-04 amendment) is uncontradicted.
+  - **ADVISORY:**
+    - **Reliability:** a sweep throw at boot skips that startup's missed-slot check (the error is logged).
+    - **Resilience:** for biweekly, `latestPastSlot` looks back only 7 days, so a missed on-week slot 8–13 days old gives no warning. This is inside R-B-4's accepted heuristic.
+- **Leader adjudication:** this is a **spec tension, not an implementation defect.**
+  - `requirements.md` R-PDS-011 (line 377) requires only that a stale running run is closed as interrupted at the next startup. It says nothing about log granularity.
+  - The per-run line is design-level observability detail, so amending the design changes no approved requirement's meaning. That makes it an execute-time spec edit, not a Pivot.
+  - Changing T-03's already-reviewed repository to return ids would be the wider change.
+  - Attempt 1 is consumed. **Attempt 2 is a Leader doc amendment with no code change**, followed by a fresh re-review (override e).
+- **Execute-time spec edits** (made at attempt 2; `design.md` only; 5 lines removed, each intended):
+  - **§2 diagram:** the `PiDigestConfigReader` node becomes "config read (in PiDigestScheduler) → pure parser".
+  - **§2.1:** `PiDigestConfigReader` removed from the provider list.
+  - **§5.1:** the heading is re-titled, plus an amendment note: no separate reader, the scheduler reads and calls `parsePiDigestConfig`.
+  - **§5.2 step 1:** `reader.read()` becomes `parsePiDigestConfig(<the raw reads>)` inside the scheduler.
+  - **§9 Startup:** "one line per startup giving the count and environment of the runs closed as interrupted", with the reason.
+  - **Backward sweep:** a grep of the family for `ConfigReader`, `reader.read` and `one line per run` finds only the amendment notes.
+- **Attempt 2 — PASS (2026-12-04).**
+  - **Fix:** a doc amendment only (above); no code change.
+  - **Evidence:** unchanged from attempt 1 (Leader VERIFIED).
+  - **Reviewer:** a narrow re-review by `akili-reviewer` (Opus) → **PASS**.
+    - §9 now matches the code's single line (count + environment).
+    - §2, §2.1, §5.1 and §5.2 describe `readConfig()` → `parsePiDigestConfig`.
+    - No approved requirement changes meaning: R-PDS-011 is silent on log granularity.
+  - **ADVISORY, applied by the Leader** (wording only): §9 now adds "(written only when at least one run was closed)", because the code logs only when `swept > 0`.
+- **Implementer judgment calls (accepted):**
+  - `EnvAppConfigUtil.PI_DIGEST_ENABLED_UPDATED_AT(): Promise<Date|null>`, read-only on `tryGetConfig`. A null or missing enabled row means no missed-slot warning (forward pointer 2's answer).
+  - No reader class.
+  - `onStartup` sweeps first, then reads the config.
+  - The `'config' in result` narrowing (strictNullChecks is off).
+- **Forward pointers to T-06:**
+  - Add `npm run test:pi-digest-tz` to the full gates (from T-02).
+  - P-1 (does the cron fire in the real app?) is proven only by T-06's live run (T-05 Disqualifier).
+  - The pre-existing `results-ai-formalize-bulk` e2e AC.2 failure (from T-04) will show in `npm run test:e2e` if run broadly. T-06's gate is `npm run test:e2e -- pi-digest`.
+- **Requirements covered:**
+  - R-PDS-001: seeded state at tick level; invalid or missing enabled logs one error.
+  - R-PDS-002: the 15-minute tick; the startup warning with both BUTs; a weekday that has already passed.
+  - R-PDS-003: guard before claim; not retried.
+  - R-PDS-004: Off.
+  - R-PDS-011: interrupted at startup.
+- **spawns:**
+  - implementer akili-implementer: 36 calls, 183,769 tokens, ended complete.
+  - reviewer (attempt 1): 10 calls, 80,230 tokens, ended fail.
+  - reviewer (attempt 2): 5 calls, 46,623 tokens, ended pass.
+- **Running totals:**
+  - Tasks: 5 of 6.
+  - LOC: **5,118** (T-05: production 234 · tests 460), against the re-estimate of ≈ 5,200.
+  - Review rounds: 10, against the re-estimate of ≈ 12.
+  - Within the re-estimate.
+- **Gate:** auto-approved (owner standing rule).

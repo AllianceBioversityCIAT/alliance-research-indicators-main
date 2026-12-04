@@ -274,6 +274,23 @@ export class EnvAppConfigUtil {
   }
 
   /**
+   * `updated_at` of the active `EMAIL.PI_DIGEST.ENABLED` row, or `null` when the
+   * row is missing, inactive or has no timestamp. The startup missed-slot warning
+   * compares it with the slot (design §5.3 step 2). Read-only; never throws and
+   * never logs.
+   */
+  async PI_DIGEST_ENABLED_UPDATED_AT(): Promise<Date | null> {
+    const config = await this.tryGetConfig({
+      key: this.getKey([
+        AppConfigCategory.EMAIL,
+        AppConfigSubcategory.PI_DIGEST,
+        AppConfigField.ENABLED,
+      ]),
+    });
+    return config?.updated_at ?? null;
+  }
+
+  /**
    * Raw `json_value.timezone.iana` of the `date-format` row, or `null` when the
    * row is missing or inactive or carries no string zone. The caller validates
    * the zone (`Intl.DateTimeFormat`) and decides on the UTC fallback.

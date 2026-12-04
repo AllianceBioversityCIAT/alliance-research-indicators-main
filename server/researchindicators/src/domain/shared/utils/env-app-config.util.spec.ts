@@ -223,6 +223,37 @@ describe('EnvAppConfigUtil', () => {
       });
     });
 
+    describe('PI_DIGEST_ENABLED_UPDATED_AT', () => {
+      it('returns the enabled row updated_at and reads the enabled key', async () => {
+        const updatedAt = new Date('2026-12-01T09:30:00.000Z');
+        const { util, findOne } = buildActiveAwareUtil({
+          simple_value: 'true',
+          is_active: true,
+          updated_at: updatedAt,
+        });
+        await expect(util.PI_DIGEST_ENABLED_UPDATED_AT()).resolves.toEqual(
+          updatedAt,
+        );
+        expect(findOne.mock.calls[0][0].where.key).toBe(
+          'EMAIL.PI_DIGEST.ENABLED',
+        );
+      });
+
+      it.each([
+        ['missing row', null],
+        [
+          'inactive row',
+          { is_active: false, updated_at: new Date('2026-12-01T09:30:00Z') },
+        ],
+        ['null updated_at', { is_active: true, updated_at: null }],
+        ['no updated_at', { is_active: true }],
+      ])('%s: null, no throw, no error log', async (_label, row) => {
+        const { util } = buildActiveAwareUtil(row);
+        await expect(util.PI_DIGEST_ENABLED_UPDATED_AT()).resolves.toBeNull();
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+    });
+
     describe('DATE_FORMAT_TIMEZONE', () => {
       it('returns json_value.timezone.iana from the date-format row', async () => {
         const { util, findOne } = buildActiveAwareUtil({

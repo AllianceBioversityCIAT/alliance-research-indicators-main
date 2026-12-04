@@ -269,7 +269,7 @@ graph TD
 
 ### T-05 — Scheduler, `PiDigestCron`, module wiring, startup
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-04
+- **Status:** [x] done · **Size:** M · **Dependencies:** T-04
 - **Requirements covered:**
   - R-PDS-001: the scenario "Seeded state sends nothing" (the tick half: seeded config → no claim); "Enabled flag invalid or missing" (one error log per tick)
   - R-PDS-002: the 15-minute tick; the scenarios "Server down the whole day" (the startup warning, once, with both BUTs) and "Day set for a weekday that already passed" (tick level)

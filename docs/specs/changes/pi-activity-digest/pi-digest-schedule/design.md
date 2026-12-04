@@ -46,7 +46,7 @@ If a slot is due, the scheduler **claims** it by inserting a row into the new `p
 ```mermaid
 flowchart TD
   T["PiDigestCron (CronModule)<br/>@Cron */15 · onApplicationBootstrap"] --> SCH["PiDigestScheduler (PiDigestModule)"]
-  SCH --> C["PiDigestConfigReader<br/>5 params + timezone, validated"]
+  SCH --> C["config read (in PiDigestScheduler)<br/>5 params + timezone → pure parser"]
   C -->|disabled / invalid| X[stop: invalid logs an error]
   C --> S["resolveDueSlot (pure)"]
   S -->|none| X
@@ -68,7 +68,7 @@ flowchart TD
 
 | Module | Change |
 |---|---|
-| `PiDigestModule` (`pi-digest.module.ts`, child 1's file) | **Adds providers:** `PiDigestScheduler`, `PiDigestDeliveryService`, `PiDigestConfigReader`, `PiDigestRunRepository`, `PiDigestDeliveryLogRepository`, `PiDigestRecipientsRepository`, `MessageMicroservice` (provided per module, as in 5 other modules). **Adds export:** `PiDigestScheduler`. The existing providers and the controller are unchanged |
+| `PiDigestModule` (`pi-digest.module.ts`, child 1's file) | **Adds providers:** `PiDigestScheduler`, `PiDigestDeliveryService`, `PiDigestRunRepository`, `PiDigestDeliveryLogRepository`, `PiDigestRecipientsRepository`, `MessageMicroservice` (provided per module, as in 5 other modules). **Adds export:** `PiDigestScheduler`. The existing providers and the controller are unchanged |
 | `CronModule` | Imports `PiDigestModule`; adds the provider `PiDigestCron` |
 | Global | `AppConfig` and `EnvAppConfigUtil` come from the `@Global` `GlobalUtilsModule`; nothing to import |
 
@@ -145,7 +145,9 @@ No new endpoint.
 
 ## 5. Workflows & business rules
 
-### 5.1 Configuration (`PiDigestConfigReader`, judgment S-4, S-7)
+### 5.1 Configuration (read by `PiDigestScheduler` through the pure `parsePiDigestConfig`, judgment S-4, S-7)
+
+> **Amended at T-05 (2026-12-04):** there is no separate `PiDigestConfigReader` provider. The scheduler reads the raw values through `EnvAppConfigUtil` and calls the pure parser (T-02); the task scope in `tasks.md` T-05 never listed the reader.
 
 **Reading the rows:**
 - New **public** methods on `EnvAppConfigUtil`, one per key, built on the private `tryGetConfig`. That method never throws and never logs (`env-app-config.util.ts:79-99`).
@@ -173,7 +175,7 @@ No new endpoint.
 
 ### 5.2 Tick (`PiDigestCron.tick` → `PiDigestScheduler.tick(now)`)
 
-1. **Config:** `config = reader.read()`. If it is not ok, stop.
+1. **Config:** `config = parsePiDigestConfig(<the raw reads>)`, read inside the scheduler (§5.1). If it is not ok, stop.
 2. **Slot:** `slot = resolveDueSlot(now, config)`. This is pure:
    - Take today's date and ISO weekday in the zone. If the weekday ≠ the send day, return none.
    - Otherwise `slot = fromZonedTime('<date>T<HH:mm>:00', zone)`. Due iff `now + 1 s ≥ slot`. The 1-second tolerance lets a tick that fires a few milliseconds early still count; the weekday and date are taken from that same adjusted instant (F-1).
@@ -248,7 +250,7 @@ None.
 - **Run summary line:** `pi-digest run env=<e> slot=<iso> pis=<n> sent=<n> failed=<n> ms=<n>`.
 - **Errors:** a run-level error; a per-PI failure as `carnet=<c> reason=<code>`, with no addresses and no body (NFR-PDS-003).
 - **Config:** a config error per tick; a timezone fallback warning per tick.
-- **Startup:** the missed-slot warning; one line per run closed as interrupted.
+- **Startup:** the missed-slot warning; one line per startup giving the count and environment of the runs closed as interrupted (written only when at least one run was closed). **Amended at T-05 (2026-12-04):** the earlier text asked for one line per run. Each swept run is recoverable from `pi_digest_runs` (`status = INTERRUPTED`, `finished_at` = the startup instant), so per-run lines add no evidence, and they would need T-03's `sweepInterrupted` to return ids.
 
 ## 10. Testing strategy
 
