@@ -206,7 +206,7 @@ graph TD
 
 ### T-04 — `sendEmailConfirmed` and the delivery run
 
-- **Status:** [ ] todo · **Size:** L · **Dependencies:** T-02, T-03
+- **Status:** [x] done · **Size:** L · **Dependencies:** T-02, T-03
 - **Requirements covered:**
   - R-PDS-004: the scenario "Switched off during a run" and its AND IT MUST (the parameters are read once; the run takes a config snapshot)
   - R-PDS-005: the `end` = run instant rule; the scenarios "First digest" and "Very old start" (with its BUT, not shortened); `baseStart` grouping (DD-2)

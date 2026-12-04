@@ -109,7 +109,7 @@ flowchart TD
 | `period_start`, `period_end` | DATETIME(3) UTC | The PI's own R-PDS-005 period |
 | `sent_at` | DATETIME(3) UTC | When the broker accepted it, or when it failed |
 | `subject` | varchar(512), null | Null when rendering failed or never happened |
-| `to_emails`, `cc_emails` | json | The addresses actually used (`[]` when nothing was sent) |
+| `to_emails`, `cc_emails` | json | The addresses actually used: `[]` when no send was attempted; **the attempted addresses when the send was rejected or timed out** (amended at T-04, 2026-12-04: the DD-14 residual means such a message can still arrive, so the row records where it may have gone) |
 | `intended_to_emails`, `intended_cc_emails` | json | The Prod recipients (`[]` when they could not be computed) |
 | `status` | varchar(16) | `SENT` / `FAILED` |
 | `error_message` | text, null | |

@@ -243,3 +243,81 @@
   - T-06 ≈ 0–50: docs only.
   - **Projected total ≈ 4,800–5,200 LOC; review rounds ≈ 11–12.**
 - **Stop:** per `/akili-execute` §2.4. "No mandate widens pre-approval: an owner brief that says 'never stop' or 'treat every gate as approved' pre-approves routine gates only." The tripwire is not logged auto-approved. **Waiting for the owner's decision** on whether to continue with a re-estimate.
+- **Owner decision (2026-12-04, at the tripwire stop):** "Continue at ≈5,200 (Recommended)". The re-estimate is ≈ 5,200 LOC and ≈ 12 review rounds. Scope and quality bar unchanged. T-04 proceeds.
+
+### T-04 — `sendEmailConfirmed` and the delivery run — PASS (2026-12-04)
+
+- **Attempts:** 1.
+  - Implementer: `akili-implementer` (Sonnet), effort xhigh.
+  - Skills: `nestjs-expert`, `tdd`, `error-handling-patterns`.
+- **Files changed** (under `server/researchindicators/src/domain/`):
+  - `tools/broker/message.microservice.ts`: private `buildEmailMessage` shared by both methods; `sendEmailConfirmed`.
+  - `tools/broker/message.microservice.spec.ts` (new, 4 tests).
+  - `tools/broker/__snapshots__/message.microservice.spec.ts.snap`: captured against the **unmodified** `sendEmail` before the refactor, and still matching afterwards.
+  - `entities/pi-digest/delivery/pi-digest-delivery.service.ts` (new; not wired, T-05).
+  - `entities/pi-digest/delivery/pi-digest-delivery.service.spec.ts` (new, 27 tests).
+- **Implementer verification:**
+  - Unit tests: 476 suites / 5135 tests / 2 snapshots.
+  - `test:pi-digest-tz`: 123 tests ×2.
+  - The six consumer unit specs: 351 tests.
+  - Build 0; eslint 0 (gate proven red on an unused variable).
+- **Evidence re-run (Leader, inline):** **VERIFIED**, identical (476/5135/2 snapshots, 123 ×2, 351, 0, 0).
+  - The seventh consumer e2e was **not re-run** by the Leader: it boots the `AppModule` on the shared Dev DB, and the implementer had already run it twice.
+- **Reds** (production-code mutations, reverted):
+  - **(a)** `sendEmail` used in the service → "3 PIs, the 2nd send rejects": `expect(messages.sendEmail).not.toHaveBeenCalled()` got 3 calls. The spec's predicted FAILED-row assertion is also red: 13 tests failed under the mutation.
+  - **(b)** PROD passed instead of `env` → "TEST with test addresses": the real `pi1@example.org` appeared in `to`, with CC delegates.
+  - **(c)** Delegate lookup outside the run catch → `Received promise rejected instead of resolved … [Error: lookup exploded]`.
+  - **(d)** Blank-email guard removed → `expect(digest.aggregateForPi).not.toHaveBeenCalled()` got 1 call, `"C2"`.
+  - **(e)** `timeout` dropped → `- Object { "timeout": 30000 } + Object {}`.
+  - **Extra reds:** an uncopied config gave `late@example.org`; an address in the logs failed `not "@"`.
+- **Seventh consumer — pre-existing failure, not caused by T-04.**
+  - **Result:** `npm run test:e2e -- results-ai-formalize-bulk` → 2 passed, 1 failed. AC.2: `expect(sendEmailSpy).toHaveBeenCalledTimes(1)`, received 0.
+  - **Evidence it predates T-04:**
+    - The implementer restored `message.microservice.ts` to HEAD and got the identical failure (AC.2 red, AC.1/AC.4 green).
+    - Both Reviewers confirmed the suite replaces `MessageMicroservice` wholesale (`.overrideProvider(MessageMicroservice)`, ~line 145) and that `PiDigestDeliveryService` is wired into no module yet. T-04 code is therefore unreachable from that suite.
+  - **Status:** the "seven consumer suites green" item is **not literally met**. It is recorded as a pre-existing deviation outside this spec, to hand to the owner as a separate fix. It does not block T-04.
+- **Reviewers.** Parallel lens mode (xhigh), both on `akili-reviewer` (Opus):
+  - Reliability + Risk: **PASS**. Traced the DD-14 drop path through `node_modules`: `RmqRecordSerializer`, then `ClientRMQ.dispatchEvent`, then `ChannelWrapper.sendToQueue` timeout, which removes the message and rejects. `sendEmail` is unchanged for its 21 callers.
+  - Resilience + Readability: **PASS**. Per-PI and run-level isolation hold; the fakes match the real signatures; KZ-001 is met.
+  - All four forward pointers were honored.
+  - Named checks: §3.2 / P-8 (no SQL, no contradiction). **The edit-carry ends here.**
+- **Implementer judgment calls (both Reviewers accepted all of them):**
+  1. A send-rejected or timed-out FAILED row stores the **attempted** to/cc; pre-send failures store `[]`; intended is always stored.
+  2. A blank-email PI whose own start equals the batch start is rendered, then FAILED, with subject and snapshot.
+  3. A run-level failure writes one error line and closes with null counts.
+  4. Per-PI reason codes: `aggregation_failed`, `render_failed`, `no_pi_email`, `no_test_address`, `send_failed`, `unexpected`, `log_insert_failed`.
+  5. Carnet order is a plain string comparison.
+  6. `RmqRecordOptions & {timeout:number}`.
+- **Execute-time spec edit:** `design.md` §3.2, the `to_emails` / `cc_emails` row, amended for judgment call 1. Meaning: it refines "addresses actually used" (R-PDS-010) and does not change it. Both Reviewers asked for the amendment. Carry it into the T-05 Reviewer brief as a named check.
+- **ADVISORY** (4R; recorded, not gating):
+  - **KZ-014 / test quality:** the snapshot re-render case cannot go red. It re-renders the same in-memory object, with no JSON round trip, for a non-rebuilt PI. R-PDS-010 "Snapshot is what was rendered" is therefore evidenced only indirectly: through the mixed-starts subject check and the row-field assertions. Recorded for `/akili-validate`.
+  - **Risk:** the 30 s timeout starts inside `sendToQueue`. A first-ever emit while the broker host is black-holed can wait longer in `connect()`. The drop guarantee still holds, but the F-2 run-length bound weakens. An RxJS `timeout` before `firstValueFrom` could also bound it.
+  - **Reliability / readability:** `failRun` hard-codes `pis=0 sent=0 failed=0`.
+  - **Readability:** the `sent` flag on the row helpers is misleading; `log_insert_failed` is missing from the `FailureReason` union.
+  - **Resilience:** `renderMany([])` still loads the template.
+  - **Test gap:** no case for a close that throws on the FAILED path.
+  - **Risk (NFR-PDS-003):** the raw error text in `failRun` and in render errors is unfiltered. No address-bearing input could be constructed.
+- **Requirements covered:**
+  - R-PDS-004: switched off mid-run.
+  - R-PDS-005: `end`, first digest, very old start, `baseStart`.
+  - R-PDS-006: PI without an email (BUT).
+  - R-PDS-007.
+  - R-PDS-008: Dev run, empty test address, Prod.
+  - R-PDS-009.
+  - R-PDS-010: row content.
+  - R-PDS-011: summary line.
+  - NFR-PDS-003.
+- **spawns:**
+  - implementer akili-implementer: 52 calls, 262,093 tokens, ended partial. The `Not Done` field reported the pre-existing e2e failure plus judgment calls; nothing was owed by T-04.
+  - reviewer (reliability+risk): 19 calls, 121,520 tokens, ended pass.
+  - reviewer (resilience+readability): 12 calls, 114,908 tokens, ended pass.
+- **Running totals** (insertions since 42f05998b, `git diff --numstat`):
+
+  | Measure | Actual | Budget (re-estimate) |
+  |---|---|---|
+  | Tasks | 4 of 6 | 6 |
+  | LOC | **4,424** (T-04: production 411 · tests 1,029) | ≈ 5,200 |
+  | Review rounds | 8 | ≈ 12 |
+
+  Within the re-estimate.
+- **Gate:** auto-approved (owner standing rule).
