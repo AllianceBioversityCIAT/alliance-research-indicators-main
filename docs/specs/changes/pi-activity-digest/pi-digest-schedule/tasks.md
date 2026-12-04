@@ -152,7 +152,7 @@ graph TD
 
 ### T-03 — Repositories (runs, delivery log, recipients), proven on scratch MySQL
 
-- **Status:** [ ] todo · **Size:** L · **Dependencies:** T-01
+- **Status:** [x] done · **Size:** L · **Dependencies:** T-01
 - **Requirements covered:**
   - R-PDS-002: the cycle guard query (the "Biweekly", "Send time changed" and "Send time moved earlier" scenarios at the DB level, including a run that started **after** the slot)
   - R-PDS-003: the scenarios "Two ticks on the same slot", "Two instances" (with its AND IT MUST, the DB key) and "A run that failed to start is not retried" (any status blocks); "A non-Prod process on the Prod database" (environment-scoped claim, guard and lookup)
@@ -181,7 +181,7 @@ graph TD
   | Round trip | The UTC value written equals the value read, to the millisecond |
   | Close and sweep | Sweep then close → `close` returns 0 and the status stays INTERRUPTED. Sweep leaves a 1-hour-old RUNNING row alone |
   | Append-only | Two runs; the first run's rows are identical before and after (deep equality on every column) |
-  | Delegates | Revoked; inactive `sec_users`; two projects of one PI → one email; inactive contract excluded; delegate tables are `utf8mb3` (`sec_users`), so no 1267 |
+  | Delegates | Revoked; inactive `sec_users`; two projects of one PI → one email; inactive contract excluded. (The original "utf8mb3, so no 1267" case is moot: Dev and scratch are both `utf8mb4_0900_ai_ci`, probed at T-03; see design P-8) |
 
 - **Falsifier:**
   - (a) Drop `WHERE status = 'RUNNING'` from `close` → the sweep-then-close case red.

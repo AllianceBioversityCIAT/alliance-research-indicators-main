@@ -134,3 +134,112 @@
   - review rounds: 3 (one T-01 verdict + two T-02 lens verdicts) of ≈ 10
   - **Watch:** two of six tasks have used 67 % of the LOC budget. The tripwire has not fired yet; the projection is checked at T-03.
 - **Gate:** auto-approved (owner standing rule).
+
+### T-03 — Repositories (runs, delivery log, recipients) — PASS on attempt 2 (2026-12-04)
+
+- **Attempt 1 — FAIL (2026-12-04).** Implementer: `akili-implementer` (Sonnet), effort xhigh, skills `nestjs-expert` + `tdd`.
+  - **Files:**
+    - `src/domain/entities/pi-digest/delivery/repositories/{pi-digest-utc.ts, pi-digest-run.repository.ts, pi-digest-delivery-log.repository.ts, pi-digest-recipients.repository.ts}`
+    - `test/pi-digest-delivery.integration-spec.ts` (34 cases)
+    - **Out of scope:** `repositories/pi-digest-slot.ts` and `repositories/pi-digest-recipients.ts`, byte-identical copies of the T-02 files.
+  - **Implementer verification:**
+    - Integration green 3× (+1) on `127.0.0.1:3307`, 34/34.
+    - Unit tests 474 suites / 5104 tests.
+    - Build 0, eslint 0.
+    - Six reds observed on production-code mutations:
+      - (a) `close` without the status filter: Expected 0, Received 1.
+      - (b) guard with an upper bound: Expected true, Received false.
+      - (c) `lastSentEndByCarnet` without the environment: Expected `"2090-01-17T08:00:00.000Z"`, Received `"2090-01-31T08:00:00.000Z"`.
+      - (d) writing `Date` objects instead of UTC strings: `slot_at` Received `"2090-01-04 02:00:00.123000"`.
+      - (e) without `su.is_active`: +1 address.
+      - (f) swallowing every error: `Received promise resolved instead of rejected` for the closed `DataSource` and for `ER_DATA_TOO_LONG`.
+  - **Evidence re-run (Leader, inline):** **VERIFIED.** Integration ×1 gave 34/34 on `127.0.0.1:3307`; unit tests 474/5104; build 0; eslint 0.
+  - **Leader probe (read-only, Dev `192.168.20.210:3306`):**
+    - `information_schema.TABLES`: `sec_users`, `agresso_contracts` and `pi_delegates` are all `utf8mb4_0900_ai_ci`. **P-8's utf8mb3 claim is stale.**
+    - `activeDelegateEmailsByCarnet` ran with the app's charset on 3 real carnets: no error; 3 PIs, with `[1,3,1]` emails.
+    - So the "no 1267" Delegates case is **moot** on both scratch and Dev. Judged accepted by both Reviewers.
+  - **Reviewer, Resilience + Readability (`akili-reviewer`, Opus): FAIL.**
+    - **Issue 1, discovered:** the diff adds `repositories/pi-digest-slot.ts` and `repositories/pi-digest-recipients.ts`. They are unimported copies of the T-02 files (same exports), with 0 % coverage. That creates an auto-import drift risk for T-04/T-05.
+      - **Violated:** tasks.md T-03 Scope (three repositories plus the UTC helper); reviewer.md §2; `src/CLAUDE.md` §9.
+      - **Remediation:** delete both, then re-run the tests, build and eslint.
+    - **Leader confirmed it inline:** `diff -q` against `schedule/` and `recipients/` reports them identical, and the importer grep finds only the T-02 specs, which import the originals.
+  - **Reviewer, Reliability + Risk (`akili-reviewer`, Opus): FAIL.** The SQL semantics all hold: DD-3, DD-13 (no upper bound, no status filter), F-4, DD-4, DD-15 and DD-10, plus the forward pointer from T-01 and P-17.
+    - **Issue 1, discovered:** the KZ-017 paragraph in the header of `test/pi-digest-delivery.integration-spec.ts` claims a 1267 "cannot arise on this host" because Dev's legacy tables are utf8mb3. That is false per the probe, and the protection the comment cites does not cover the recipients join.
+      - **Violated:** root `CLAUDE.md` §4.3 K-004/KZ-014 ("not in a code comment").
+      - **Remediation:** rewrite the comment to state the observed fact: all three legacy tables are `utf8mb4_0900_ai_ci` on scratch and Dev (probed 2026-12-04). The Leader amends P-8 and §3.2 as doc reconciliation.
+  - **Leader adjudication:** both issues are in scope for T-03 and are not a spec gap. Attempt 1 is consumed. The rework goes to the same retained Implementer (owner rule). **Effort ceiling: held xhigh.** T-02 was already at the T2 ceiling, and the fix is mechanical, so the Leader is not escalating the tier. The Reviewer pair is unchanged (Opus ≠ Sonnet).
+  - **ADVISORY (both Reviewers; recorded only — these never become scope):**
+    - No null-case test for `lastSentRunStart`.
+    - `olderThan` reads like a duration; `startedBefore` would be clearer.
+    - `lastSentRunStart` hard-codes `'SENT'` instead of binding the enum.
+    - `Number(insertId)` can produce NaN silently.
+    - The closed-connection case asserts only `rejects.toBeDefined()`.
+    - The `ER_DATA_TOO_LONG` case depends on strict `sql_mode` and bypasses the id-recording helper.
+    - The tasks.md Delegates row (utf8mb3) is stale.
+- **Attempt 2 — PASS (2026-12-04).** The same retained Implementer (Sonnet) received both FAIL reports verbatim, plus a one-line attempt history. Effort was held at xhigh.
+  - **Files:** deleted `repositories/pi-digest-slot.ts` and `repositories/pi-digest-recipients.ts` (`diff -q` against the T-02 originals was empty beforehand). Rewrote the KZ-017 header comment in `test/pi-digest-delivery.integration-spec.ts`, lines 24–32. It now states that the three legacy tables are `utf8mb4_0900_ai_ci` on scratch and Dev (probed 2026-12-04), and that no test can guard against future drift.
+  - **Implementer verification:**
+    - `repositories/` holds only the four intended files.
+    - Integration: 34/34 on `127.0.0.1:3307`.
+    - Unit tests: 474/5104.
+    - Build 0, eslint 0.
+  - **Evidence re-run (Leader, inline):** **VERIFIED**, identical.
+  - **Reviewer:** narrow re-review by `akili-reviewer` (Opus) → **PASS**.
+    - Both attempt-1 issues are resolved.
+    - No `utf8mb3` assertion remains in the diff.
+    - Code and comment agree with the four doc reconciliations.
+    - The hunk line counts show the rework added nothing else. The Reviewer's stated limit: it compared line counts, not bytes.
+    - One rework Reviewer instead of two lenses: the rework touched only the two FAIL sites. That is override (e) satisfied by a scoped review.
+- **Execute-time spec edits (made at attempt 2; meaning unchanged; recorded when made):**
+  - `design.md` §3.2 "Charset and collation": corrected. The joined legacy tables are `utf8mb4_0900_ai_ci`.
+  - `design.md` §10 integration row: "utf8mb3 tables" removed.
+  - `design.md` §14 P-8: the stale `utf8mb3` claim corrected, and the Dev probe cited.
+  - `tasks.md` T-03 Tests table, Delegates row: the "utf8mb3, so no 1267" case marked moot.
+  - **Carry into the T-04 Reviewer brief** as named conformance checks (§3.2, P-8).
+- **Implementer judgment calls (accepted by both lens Reviewers):**
+  - Synthetic environment tags in tests.
+  - The `pi-digest-utc.ts` helper (`toUtcSql`, `fromUtcSql`, `utcColumnSql` via `DATE_FORMAT`).
+  - `claim(slot, env, {frequency, timezone}, now)` returns the record without re-reading it.
+  - `close(runId, status, counts|null, error|null, finishedAt = new Date())`.
+  - `sweepInterrupted(env, olderThan, now)`, where `olderThan` is a cutoff instant.
+  - `insert` returns the new id.
+  - `lastSentEndByCarnet` returns `Map<string, Date>`.
+- **Forward pointers:**
+  - **To T-05:** `sweepInterrupted` takes a cutoff **instant**. T-05 passes `now − 4 h`, not a duration (both Reviewers, advisory).
+  - **To T-04:** `lastSentRunStart(env)` returns `null` on the first run, and T-04 must then use `defaultStart`. The null path has no integration case (advisory), so T-04's service spec covers the first-run case with a fake.
+- **Requirements covered:**
+  - R-PDS-002: cycle guard query.
+  - R-PDS-003: two ticks, two instances (the DB key), not retried, non-Prod on the Prod DB.
+  - R-PDS-005: consecutive digests; a failed digest does not move the start; environment scoping.
+  - R-PDS-006: two projects, revoked, inactive account.
+  - R-PDS-010: append-only.
+  - R-PDS-011: sweep and conditional close.
+- **spawns:**
+  - implementer akili-implementer (attempt 1): 32 calls, 197,414 tokens, ended complete.
+  - reviewer akili-reviewer (resilience+readability): 8 calls, 89,978 tokens, ended fail.
+  - reviewer akili-reviewer (reliability+risk): 10 calls, 99,527 tokens, ended fail.
+  - implementer (attempt 2, resumed): 2 calls (host total 202,600 tokens cumulative), ended complete.
+  - reviewer akili-reviewer (re-review): 10 calls, 47,269 tokens, ended pass.
+- **Running totals.** Measured with `git diff --numstat 42f05998b` on `server/researchindicators`, insertions:
+
+  | Measure | Actual | Budget |
+  |---|---|---|
+  | Tasks | 3 of 6 | 6 |
+  | LOC | **2,984** (production 1,113 · tests 1,871) | ≈ 2,800 |
+  | Review rounds | 6 (T-01 ×1, T-02 ×2, T-03 ×3) | ≈ 10 |
+
+  The per-task split is T-01 + T-02 = 1,759 and T-03 = 1,225.
+
+## Budget tripwire: after T-03 (2026-12-04)
+
+- **Trigger:** actual LOC is 2,984 against the ≈ 2,800 budget (+7 %), with 3 of 6 tasks done.
+- **Cause:**
+  - The tests run ≈ 1.7× the production code. The design assumed ≈ 1.9 : 1 (950 production : 1,850 tests) for the **whole** spec.
+  - T-01 to T-03 alone already carry 1,871 test lines: the 96-case TZ matrix, and the 34-case scratch integration suite with its fixtures.
+  - Production code is on plan: 1,113 against ≈ 950 for the whole spec, with T-04/T-05 still to add the service, the broker method and the scheduler.
+- **Projection (Leader estimate, not a measurement):**
+  - T-04 ≈ 1,300–1,500: the broker method plus the delivery service, and two specs with ≈ 17 listed cases plus the snapshot re-render.
+  - T-05 ≈ 500–700: the scheduler, the cron and the wiring, plus four spec files.
+  - T-06 ≈ 0–50: docs only.
+  - **Projected total ≈ 4,800–5,200 LOC; review rounds ≈ 11–12.**
+- **Stop:** per `/akili-execute` §2.4. "No mandate widens pre-approval: an owner brief that says 'never stop' or 'treat every gate as approved' pre-approves routine gates only." The tripwire is not logged auto-approved. **Waiting for the owner's decision** on whether to continue with a re-estimate.
