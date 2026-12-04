@@ -537,3 +537,119 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
 - Server `kpi-list-attributes.seed.spec.ts`: 17/17 passed.
 - **Next:** the owner's visual pass in light mode. Checks: A1, A2, A4, A5, A9, A11, the deadline row, the table badges and dot, the 2-line clamp, the magnifier, the pressed focus ring, and the footer banner margin. Then commit T-14…T-17, flip `[x]`, and the owner applies migration `1795100000003` on Dev.
 - **Owner approval (2026-12-02):** the owner looked at the reworked screens, judged them good, and asked for the commit. They will move it to test themselves and will keep reviewing details there. T-14…T-17 are committed and marked `done`. Remaining: T-12 (waits on the owner's xlsx) and T-18. The owner applies migration `1795100000003` on Dev.
+
+### T-12 — Seed the 2026 KPIs: source and owner decisions (2026-12-03, before implementation)
+
+**Source (P-23 settled):**
+- File: `/Users/pelitos/Downloads/2026_Strategic-Objectives-Tracking-Tool(Institutional Objectives 2026).csv`
+- It is the owner's CSV export of the sheet *Institutional Objectives 2026*. The owner provided it as the approved source instead of the .xlsx.
+- Dated 2026-12-03 15:18. sha256 `3b956b1a96aec5c93e6b815496d40956f0db709f91ab3611b8d64d9996b3dd8d`.
+- Size: 165 physical lines, which parse to 2 header rows and 134 data rows of 42 cells each.
+
+**Local DB (P-24 settled):** read-only scout against `ari_scratch_test`.
+- `SeedStrategyFramework1795000000003` is applied, and so is every `179510000000x` migration up to `…0004`.
+- Lists 1–4 and values 1–17 are present. There are 117 org units.
+- Portfolio 2 has 48 framework elements and 28 IOBs for 2026 (IOB-1…IOB-28).
+- The KPI tables are empty.
+- The scout scripts were throw-away and are kept in the session scratchpad. Each mapping line below names how it was established (KZ-008).
+
+**Scout findings:**
+- **Ids:** 134 Ids, KPI-001…KPI-134, with no duplicates. **62 rows hold only the Id** and the carried-down area, dimension and indicator, with no statement. 72 rows have data.
+- **Indicators:** 31 codes, of which 28 resolve. Sheet `4.1.2` and `4.1.3` do not exist in the framework, and sheet `4.4.1` resolves by code to a *different* indicator. By name they are framework `4.4.1`, `4.4.2` and `4.5.1`.
+- **KPI-017/018:** no target in the CSV. Regions (all), Africa, Americas and Asia are marked; Europe is not.
+- **Values that fit no control-list entry:** frequency `Bi-annual` (008–010) and `Once` (036, 037, 039, 051, 055, 085, 086); `NA` across KPI-068.
+- **Text targets:**
+  - 010 "na"
+  - 044 "YES"
+  - 053 a list by country
+  - 068 "NA"
+  - 073 a list by region
+  - 098, 099, 107, 128, 131 "Build the baseline…"
+- **Baseline too long:** KPI-015's baseline is 187 characters; the column holds 100.
+- **No objective:** KPI-035, 036 and 037. Their indicator 1.3.2 has no framework link.
+- **Department columns:** `PISA` and `Regions (all)` match no org unit by acronym. The other columns map as ADG Research→2, OPD→17, BOF→64, Ethics→51, Legal→50, POD→53, SPEC→75, DT→82, Africa→89, Americas→103, Asia→96, Europe→112. This was checked against the `org-structure.seed.ts` ids and the local DB.
+- **src §12 is out of date:**
+  - OPD's KPIs are 002, 005, 006 and 019 (not 017, 130, 131).
+  - KPI-135 does not exist.
+  - KPI-029 is a blank row.
+  - IOB-3 and IOB-28 exist but no KPI uses them.
+
+**Owner decisions (David, 2026-12-03, AskUserQuestion):**
+1. **Blank rows:** the 62 Id-only rows are **skipped**. The 72 KPIs with data keep their official Ids. The next-code sequence continues after the highest seeded Id (KPI-131), so the next code issued is **KPI-132**. KPI-132…134 were Id-only rows and are reused. Skipped Ids below 131 are never reused. This is the option text the owner chose: "New KPIs continue from KPI-132". The wording was corrected 2026-12-03 after the T-12 review.
+2. **Indicators:** the **framework wins**. Sheet 4.1.2 becomes 4.4.1, 4.1.3 becomes 4.4.2, and 4.4.1 becomes 4.5.1, resolved by name. This affects KPI-111…118 and 131…134 (only the seeded ones). Each remap is recorded in the generator output.
+3. **KPI-017/018:** seeded with their marked contributing units and **no target**. ODS sets the targets in STAR. **This amends R-KPI-022 Details and AC.1**: the 4/3/3/2 and 10/6/5/4 unit targets are not seeded, because they are not in the source.
+4. **Bad values:** the field is left **empty** and the original text is **appended to the KPI's comments**. `Bi-annual` maps to Semi-annual (value 13). **(Amended below: Bi-annual → empty + comment.)** `Once`, `NA`, the text targets and the over-long baseline go to comments.
+5. **Org units:** PISA maps to unit #12 ("Policy, Inclusion and Socio-Economic Analyses for Impact and Learning"). Regions (all) maps to #88 "Regional".
+6. **Defaults accepted:**
+   - KPI-035, 036 and 037 are seeded with no objective (`objective_id` is nullable).
+   - Empty unit, direction, frequency and level stay NULL (KPI-047, 055, 087, 088).
+   - KPI-007 and 055 have no contributing unit.
+   - KPI-035 keeps "Percentage" as in the sheet; ODS fixes it in STAR.
+   - Yes/No targets `YES` and `1` become 1. Thousands separators are parsed. Whitespace is trimmed.
+   - Incomplete KPIs show as incomplete (R-KPI-006).
+7. **Migration name:** `1795100000005-seedKpisAsOf20261203.ts`, as the owner asked ("kpi + current date"). `…0003` is taken by `addPeriodToKpiLevelHints`. **This amends tasks.md T-12 and design.md §11**, which named `1795100000003-seedInstitutionalKpis`.
+
+**Dev pre-check (owner, before the deploy):** the seed is idempotent by `uq_ikpi_portfolio_code`. If testers have already created KPIs on Dev with codes like `KPI-001`, those codes would be **silently skipped**. Before merging to `dev`, run on Dev (read-only):
+- `SELECT COUNT(*) FROM institutional_kpis WHERE portfolio_id = 2;`
+- the reporting-deadline row for 2026
+
+**Amendments after the T-12 review (2026-12-03):**
+- **Decision 4 amended (owner, AskUserQuestion):** `Bi-annual` on KPI-008, 009 and 010 is **no longer mapped to Semi-annual**. The frequency is left empty and `[Source sheet] Measurement Frequency: Bi-annual` is appended to comments, the same as `Once`.
+  - Why: the data reviewer found that the sheet itself means *every two years*. KPI-009's comment reads "Survey will be bi-annual (every 2 years)", and KPI-010's reads "No survey in 2026". The list has no "every 2 years" value.
+- **Default recorded:** KPI-037's blank joint-reporting cell is seeded `false`, the column default. KPI-044's baseline "YES" is seeded as 1, the same rule as Yes/No targets.
+- **Attempt 1, review result:**
+  - Reviewer A (data mapping, opus): **PASS**. About 30 of 72 KPIs were checked field by field, with no mismatch.
+  - Reviewer B (seed mechanics, opus): **FAIL**.
+    - Issue 1: `down` deletes by code, not by origin. A pre-existing hand-made KPI with a seeded code would be deleted with its history. This violates design §11.
+    - Issue 2: decision 1 wording. This was the Leader's record and is fixed above.
+    - Issue 3: post-build dist check. The Leader's re-run closes it: `dist/db/seeds/seed-data/institutional-kpis.data.js` is 70,990 bytes after `npm run build`.
+  - Attempt 2 goes to the same implementer with effort bumped.
+
+#### T-12 — Seed the 2026 KPIs — **PASS on attempt 2** (2026-12-03), uncommitted pending the owner's look
+
+- **Implementer:** Claude `akili-implementer` (sonnet). The same worker did both attempts and the continuation.
+- **Spawns:**
+  - implementer: attempt 1, 43 calls, 208,044 tokens; continuation, 51 calls; attempt 2, 8 calls; ended complete
+  - scout (general-purpose): 35 calls, 159,322 tokens
+  - reviewers (opus): A data mapping, B seed mechanics, C attempt-2 re-review
+- **Continuation (owed items from the task):**
+  - Committed integration spec `test/institutional-kpis-seed.integration-spec.ts`.
+  - The forward pointer "T-12 asserts K11 returns the seeded 2026 year" (R-KPI-021 AC.1): `readYear(2,2026)` returns 72 details, and `readYear(2,2027)` returns `[]`. This reaches the service layer, not HTTP.
+  - Reds observed:
+    - Validating inside the loop: `kpis 72→73`.
+    - Wrong year: `Expected length 72 Received 0`.
+- **Attempt 1:**
+  - Reviewer A: **PASS**.
+  - Reviewer B: **FAIL** on issue 1, `down` deleting by code rather than by origin (recorded above).
+- **Attempt 2:**
+  - `down` now selects the KPI ids that carry a `seed` change-log row, then deletes years, KPIs and logs by those ids. The deadline is deleted only while it still holds the seeded text. An empty id list sends no KPI delete.
+  - Data file regenerated with gen.js for the Bi-annual decision. The header now states that KPI-132 is the next code.
+  - R-KPI-022 amended to name the CSV source and the 62 skipped rows.
+  - Red with the old by-code delete restored: `Tests: 2 failed, 9 passed, 11 total`, including "deletes no KPI, year or log when no KPI carries a seed log row… `- Expected - 0 + Received + 3`".
+- **Evidence re-run (Leader inline): VERIFIED**
+  - Full `npm test -- --silent`: 6854 / 6855 tests. The one failure was `strategy-framework.controller.spec.ts` "A1 roles [1] true" (`Expected 200 Received 404`). T-12 did not touch that module, and `git diff --stat HEAD -- src/domain/entities/strategy-framework` is empty. Re-run alone 3×: 103/103 each time. It is classed as a flake.
+  - `npm run test:integration -- institutional-kpis`: 6 suites / 69 tests
+  - eslint on the 6 files: exit 0
+  - `npm run build`: exit 0, and `dist/db/seeds/seed-data/institutional-kpis.data.js` is 71,143 bytes
+- **Re-review C: PASS.**
+  - The delete order is safe: the change log has no foreign key to the KPI table.
+  - An empty id list sends no `IN ()`.
+  - The `seed` literal is quoted, and every `?` is bound.
+  - The Bi-annual rows and the header are correct. R-KPI-022 is amended.
+- **ADVISORY (recorded):**
+  1. The integration survives-case was argued to discriminate against the old delete, but its red was **not observed**. The unit test is the observed red.
+  2. Decision 4's inline wording was fixed by the Leader.
+  3. `removeInstitutionalKpisSeed([])` would send `IN ()`. There is no caller with an empty list.
+  4. `down` also deletes a seeded KPI that testers edited later (origin = seed). This was accepted.
+  5. Reviewer B's attempt-1 advisories:
+     - a carried-forward seeded KPI makes `down` fail on a raw foreign-key error (safe, but the message is opaque);
+     - the seed should log skipped codes by name.
+  6. Reviewer A's advisories, the ones not acted on:
+     - KPI-037 joint reporting defaults to false (recorded);
+     - KPI-044 baseline YES becomes 1 (recorded).
+- **Scratch DB:**
+  - The migration is left applied: 72 KPIs / 72 years / 94 units / 72 logs / 1 deadline.
+  - KPI-008/009/010 frequency is null, with the comment suffix.
+  - The cross-check covers all 72 rows: 0 mismatches.
+- **Still owed before Dev:** the owner's read-only Dev pre-check.
+- **Gate:** the owner looks at it locally, then the Leader commits. T-12 stays `[~]` until the commit.

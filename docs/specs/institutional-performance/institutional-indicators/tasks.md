@@ -247,17 +247,17 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 ### Phase C — Seed
 
 ### T-12 — Seed the 2026 KPIs
-- **Status:** todo · **Size:** L · **Depends:** T-04, T-05 (and T-07 entities/validation for the generator's checks)
+- **Status:** done · **Size:** L · **Depends:** T-04, T-05 (and T-07 entities/validation for the generator's checks)
 - **Requirements:** R-KPI-022 (all Details; AC.1, AC.2), R-KPI-017 (2026 deadline), src §12 issues
 - **Design:** §3.4 (`seedInstitutionalKpis`, generator, Dev pre-check), §11; P-23, P-24, P-26, P-30
 - **Scope:**
   - **First step (P-23):** the owner downloads `2026_Strategic-Objectives-Tracking-Tool.xlsx`; record file date, sha256, the sheet's KPI row count and columns.
   - **First step (P-24):** `npm run typeorm migration:show -- -d ./src/db/config/mysql/orm.config.ts` on the local DB (strip ANSI before counting, K-014) → `1795000000003-seedStrategyFramework` applied.
   - Settle src §12 issues with ODS (KPI-035 unit, OPD/regions mapping, objective gaps, KPI-029) and record each decision.
-  - Throw-away generator → committed `seed-data/institutional-kpis.data.ts` (indicator code, IOB code, value ids 1–17, unit ids, KPI-017 4/3/3/2, KPI-018 10/6/5/4); seed function + migration `1795100000003-seedInstitutionalKpis.ts` (dedicated runner + transaction; fails naming the KPI on any unresolved reference).
+  - Throw-away generator → committed `seed-data/institutional-kpis.data.ts` (indicator code, IOB code, value ids 1–17, unit ids, KPI-017/018 units only, no unit targets — owner decision 2026-12-03, execution.md T-12); seed function + migration `1795100000005-seedKpisAsOf20261203.ts` (renamed: owner decision 2026-12-03, execution.md T-12; `…0003` is taken by `addPeriodToKpiLevelHints`) (dedicated runner + transaction; fails naming the KPI on any unresolved reference).
   - **Dev pre-check** (read-only, owner runs or approves): lists 1–4 and values 1–17 present; extra values listed; every indicator code, IOB code and unit id resolves. Result recorded here before the PR merges.
   - Backend route: stack NestJS; implement lead `nestjs-expert`.
-- **Tests:** data-file spec (count = recorded row count; KPI-017/018 unit targets and sums; every value id in 1–17; no duplicate Id); integration: migration twice → second run 0; a data fixture with an unknown indicator code → fails naming the KPI; post-build `ls dist/db/seeds/seed-data/institutional-kpis.data.js` (K-017).
+- **Tests:** data-file spec (count = recorded row count = 72 seeded of 134 Ids; KPI-017/018 marked units and no target — owner decision 2026-12-03, execution.md T-12; every value id in 1–17; no duplicate Id); integration: migration twice → second run 0; a data fixture with an unknown indicator code → fails naming the KPI; post-build `ls dist/db/seeds/seed-data/institutional-kpis.data.js` (K-017).
 - **Falsifier:** resolve indicator by name instead of code → a fixture with a renamed indicator fails to resolve → red; idempotence by statement instead of code → second run duplicates.
 - **Red run:** predicted — greenfield artifact (observed in T-12).
 - **Disqualifier:** a mapping row is "verified" only with the command or query that verified it recorded (KZ-008); a row-count match alone does not verify the mapping.
