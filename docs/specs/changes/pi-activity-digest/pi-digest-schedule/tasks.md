@@ -101,7 +101,7 @@ graph TD
 
 ### T-02 — Pure logic: config parsing, due slot, cycle window, recipients
 
-- **Status:** [ ] todo · **Size:** L · **Dependencies:** none (sequential after T-01)
+- **Status:** [x] done · **Size:** L · **Dependencies:** none (sequential after T-01)
 - **Requirements covered:**
   - R-PDS-001:
     - the scenario "Invalid value", its BUT (no guessed time) and its AND IT MUST (missing row, unknown frequency or day, bad enabled value);

@@ -80,3 +80,57 @@
   - reviewer, akili-reviewer: not reported by host; ended pass.
 - **Running totals (budget tripwire):** tasks 1/6. LOC ≈ 700 (diff lines incl. tests) of ≈ 2,800. Review rounds 1 of ≈ 10. Within budget.
 - **Gate:** auto-approved (owner standing rule).
+
+### T-02 — Pure logic: config parsing, due slot, cycle window, recipients — PASS (2026-12-04)
+
+- **Attempts:** 1. Implementer `akili-implementer` (Sonnet; Grok still out of usage), effort **xhigh** (the DST/scheduling algorithm), skills `nestjs-expert` + `tdd`.
+- **Files changed** (under `server/researchindicators/`):
+  - `src/domain/entities/pi-digest/delivery/config/pi-digest-config.parser.ts` and its `.spec.ts`
+  - `src/domain/entities/pi-digest/delivery/schedule/pi-digest-slot.ts` and its `.spec.ts`
+  - `src/domain/entities/pi-digest/delivery/recipients/pi-digest-recipients.ts` and its `.spec.ts`
+  - `package.json`: the script `test:pi-digest-tz` runs the three specs under `TZ=America/Bogota`, then `TZ=UTC`, with `PI_DIGEST_EXPECT_TZ` set to the same zone each time.
+- **Implementer verification:**
+  - `npm run test:pi-digest-tz`: Bogota 3 suites / 96 tests pass; UTC 3 / 96 pass. The guard asserts the Intl zone and `getTimezoneOffset`. Its red was observed: `Expected: "America/Bogota"  Received: "UTC"`.
+  - `npm test -- --silent`: 474/474 suites, 5104/5104 tests.
+  - build exit 0, eslint exit 0.
+- **Evidence re-run (Leader, inline):** **VERIFIED**, identical (96/96 ×2, 474/5104, 0, 0).
+- **Reds** (each mutation applied to production code, then reverted):
+  - **(a)** `adjusted>=slot` changed to `now>=slot` → `07:59:59.995 is due: a tick 5 ms early counts (F-1)`: `Expected: "2026-03-23T07:00:00.000Z"  Received: undefined`. The 23:45 case also went red.
+  - **(b)** `slot − N×24 h` → `the DST week: 30 Mar 2026 weekly gives 24 Mar 08:00 CET (calendar days, not 144 h)`: `Expected: "2026-03-24T07:00:00.000Z"  Received: "2026-03-24T06:00:00.000Z"`. The autumn case also went red.
+  - **(c)** `adjusted.getDay()||7` under `TZ=America/Bogota` → `00:15 Paris Monday is due although it is still Sunday in UTC and in Bogota`: `Expected: "2026-12-06T23:15:00.000Z"  Received: undefined`. The 05:00 Paris case goes red only under Bogota.
+  - **(d)** Dropped `key === piKey` → `removes the PI from CC, ignoring case and spaces`: `+ "PI@Example.org"`.
+  - **(e)** `isProd = environment !== PROD` → 7 red, including `Prod › To is the PI and CC the delegates; actual equals intended`.
+- **Reviewers.** Parallel lens mode, because the effort was xhigh. Both ran on the `akili-reviewer` wrapper (Opus):
+  - Reliability + Risk: **PASS**.
+  - Resilience + Readability: **PASS**.
+  - Named check carried from T-01: §14 P-17 amended. Both found no contradiction; the diff has no SQL.
+- **Implementer judgment calls (Not Done / Assumptions, assumptions only, nothing owed).** Both reviewers accepted all of these:
+  - **Config result shape:** `{ok:true,config} | {ok:false,disabled:true,errors:[]} | {ok:false,disabled:false,errors}`. When ENABLED is missing or invalid, only that error is reported.
+  - **Timezone:** `config.timezone` plus the flag `timezoneFallback`.
+  - **Test addresses:** `testAddresses: string[]`; a missing row gives `[]`.
+  - **`wouldHaveRun`:** `wouldHaveRun(slot, enabledSince: Date, runsSince: boolean)`, with a strict `<`.
+  - **Extra exports:** `isOutsideLateWindow` (for T-05, §5.3 step 2, condition 1) and `TICK_TOLERANCE_MS`.
+  - **Redirect:** every environment other than `PROD` is redirected (fail-safe).
+  - **Duplicates:** the first spelling of a duplicate address is kept.
+  - **DST gaps:** local times that fall in a DST gap are not special-cased.
+- **Forward pointers (copy each into that task's brief):**
+  - **To T-04 (RISK advisory):** in Prod, `buildRecipients('  ', ['d@x.org'], PROD, [])` returns `actual = {to: [], cc: ['d@x.org']}`. T-04 must prove with a test that a blank-email PI **with delegates** is never sent (R-PDS-006 BUT). The design §5.4 step 6 check is the only guard.
+  - **To T-04 (RESILIENCE advisory):** the run summary or log line should print `config.timezone`, because `isValidTimezone` accepts non-canonical aliases (`utc`, `EST`).
+  - **To T-05 (RESILIENCE advisory):** `wouldHaveRun` needs a `Date` for `enabledSince`. T-05 must decide what a null `updated_at` on the enabled row means. The likely answer is no warning.
+  - **To T-06 (RELIABILITY advisory):** add `npm run test:pi-digest-tz` to the full gates. Plain `npm test` runs the TZ guard as a no-op, so falsifier (c) can only go red under that script.
+- **Known limit (RELIABILITY advisory; recorded, no code):** zones that change clocks at local midnight on a weekday, such as Africa/Cairo, can make a `00:xx` slot nonexistent. The slot still runs once: the deterministic slot key plus the claim and cycle guard ensure it. But its local date can shift by a day. The zone is the owner-controlled `date-format` row (Europe/Paris), so this is not reachable with the current seed.
+- **ADVISORY (4R, recorded, not gating):**
+  - **Resilience / KZ-001:** the `latestPastSlot` test "uses the zone date, not the host date" does not discriminate. A fixture that would: `now = 2026-12-06T23:30Z` with `paris('00:15')` → `2026-12-06T23:15:00.000Z`. Not covered by any T-02 falsifier.
+  - **Readability:** the `normalize()` doc comment says "Trim, then lower-case", but the function only trims.
+  - **Readability:** the `date` column in the DST `it.each` is decorative.
+- **Requirements covered:** R-PDS-001 (invalid value, normalization, enabled invalid or missing), R-PDS-002 (late window, before-slot, UTC fallback, the scenarios listed in tasks.md T-02), R-PDS-006 (de-dup, PI not copied, no email, no delegates), R-PDS-008 (redirect rule, Prod).
+- **spawns:**
+  - implementer akili-implementer: 26 calls, 162,218 tokens; ended complete.
+  - reviewer akili-reviewer (reliability+risk): not reported by host; ended pass.
+  - reviewer akili-reviewer (resilience+readability): 14 calls, 77,534 tokens; ended pass.
+- **Running totals (budget tripwire):**
+  - tasks: 2 of 6
+  - LOC (diff lines incl. tests): ≈ 1,870 (T-01 709 + T-02 1,162) of ≈ 2,800
+  - review rounds: 3 (one T-01 verdict + two T-02 lens verdicts) of ≈ 10
+  - **Watch:** two of six tasks have used 67 % of the LOC budget. The tripwire has not fired yet; the projection is checked at T-03.
+- **Gate:** auto-approved (owner standing rule).
