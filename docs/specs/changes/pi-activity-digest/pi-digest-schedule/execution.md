@@ -397,3 +397,12 @@
   - Review rounds: 10, against the re-estimate of ≈ 12.
   - Within the re-estimate.
 - **Gate:** auto-approved (owner standing rule).
+
+### T-06 — Dev HITL: a live run, measurements, full gates — waiting on the owner (2026-12-04)
+
+- **Dependency check** (Leader, read-only on Dev `192.168.20.210:3306`):
+  - `SELECT name FROM migrations WHERE name LIKE '%PiDigestDelivery%'` → `[]`.
+  - `SHOW TABLES LIKE 'pi_digest%'` → `[]`.
+  - `app_config` `EMAIL.PI_DIGEST.%` → `[]`.
+  - **Migration `1796400219042-createPiDigestDelivery` is not applied on Dev.** T-06 cannot start. The owner applies the migration (standing rule: the agent never applies migrations to a shared DB).
+- **Not started; status left `[ ]`.** Handed to the owner with the HITL steps.
