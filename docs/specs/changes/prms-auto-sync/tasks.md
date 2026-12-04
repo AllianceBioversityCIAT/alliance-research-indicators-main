@@ -192,6 +192,24 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 - **Skills:** `angular-developer`, `systematic-debugging`, `tdd`
 - **Size:** S · **Status:** [x] done (PASS attempt 3, 2026-12-03; commit held for visual approval; HITL part 1 open → T-09)
 
+### T-08c — Client: failed-push notice (added 2026-12-04, owner-approved)
+
+- **Origin:** owner, 2026-12-04, after the T-07/T-08/T-08b visual approval: a failed push must be visible; admins (who see Sync) are told to retry later and then contact support, everyone else to contact support. Copy written by the Leader, approved with the scope.
+- **Requirements covered:** R-PAS-008 (all scenarios); R-PAS-007 clause "if PRMS rejects or the transport fails, the card shows the outcome"
+- **Files touched (intended):** `result-sidebar.component.{ts,html,spec.ts}`; `shared/interfaces/prms-sync.interface.ts` only if the outcome type needs widening
+- **Scope:**
+  - A computed failure kind from the status `last_attempt` (`technical` | `data` | `null`), using the real `PrmsSyncOutcome` values (server enum `tools/prms-normalizer/enum/prms-sync-outcome.enum.ts`). An `IN_FLIGHT` attempt older than the live window counts as technical; reuse the T-08b live-window helper, do not duplicate the constant.
+  - The notice renders in the PRMS area, hidden while `prmsSendingToPrms()` is true. Copy per R-PAS-008, chosen by whether the Sync button is rendered (the same condition as the template's `@if`, not `isAdmin()` alone; amended 2026-12-04 after Reviewer FAIL attempt 1) and the kind.
+  - Existing error tokens only, `pi pi-exclamation-triangle` (or the icon the sidebar already uses for errors), text visible and announced (`role="status"` or the existing pattern).
+- **Tests:**
+  - One per scenario: admin technical, admin data, non-admin (both kinds), aged `IN_FLIGHT` → technical, no attempt / `ACCEPTED` → no notice, live `IN_FLIGHT` → no notice.
+  - Transition (KZ-015): build with a trigger and an `IN_FLIGHT` status, advance the refresh to a failed status → the notice appears without re-creating the component.
+- **Falsifiers:** drop the admin branch → the admin tests go red; drop the "hidden while sending" condition → the live `IN_FLIGHT` test goes red.
+- **Disqualifier:** a test that asserts the computed without rendering the template does not prove the notice shows (KZ-001).
+- **Review:** `full`
+- **Skills:** `angular-developer`, `ui-ux-pro-max`, `tdd`
+- **Size:** S · **Status:** [x] done (PASS attempt 2, 2026-12-04; commit held for visual approval)
+
 ### T-09 — HITL on Dev (owner)
 
 - **Requirements covered:** R-PAS-001…007 end to end; NFR-PAS-005 (a11y of copy); the defect class *real background behaviour* (no automated gate, requirements §7)
@@ -228,6 +246,7 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 | R-PAS-005 visibility + admin on live row; BUT not enabled-then-409 | T-08 |
 | R-PAS-006 approval true / false / absent; save copy | T-07 |
 | R-PAS-007 pending review visible; 40 s window; BUT no indefinite polling | T-08 |
+| R-PAS-008 failed-push notice (admin technical / admin data / non-admin; clears; no new colour) | T-08c |
 | NFR-PAS-001/002/003 | T-04 |
 | NFR-PAS-004 | T-02 |
 | NFR-PAS-005 | T-07, T-09 |
@@ -242,4 +261,4 @@ Server tasks (T-01…T-06) and client tasks (T-07, T-08) run in sequence within 
 |---|---|---|---|---|---|
 | RB-1 | 2026-12-03 | `prms-sync.e2e-spec` may need env (TEST DB) to run | Report as a gap if it cannot run; never as a pass | Leader | open |
 | RB-2 | 2026-12-03 | Branch now contains `dev` (merge `b2f541386`); PR diff to `main` will include dev's commits | Owner decides the PR target (`dev` recommended) | D. Casañas | open |
-| RB-3 | 2026-12-03 | `BilateralService` is already transitively request-scoped (4 indicator handlers → `CurrentUserUtil`), contradicting its own "SINGLETON-SCOPED BY DESIGN" header (`bilateral.service.ts:147-157`); whether the v2/results breakage that header predicts is happening is unknown | Separate follow-up outside this spec (owner, 2026-12-03); T-06 pins "no new edge" meanwhile | D. Casañas | open |
+| RB-3 | 2026-12-03 | `BilateralService` is already transitively request-scoped (4 indicator handlers → `CurrentUserUtil`), contradicting its own "SINGLETON-SCOPED BY DESIGN" header (`bilateral.service.ts:147-157`); whether the v2/results breakage that header predicts is happening is unknown | Separate follow-up outside this spec (owner, 2026-12-03); T-06 pins "no new edge" meanwhile. Ticket **AC-1831** opened 2026-12-04 for the BI decision (investigate or park) | D. Casañas | open → AC-1831 |

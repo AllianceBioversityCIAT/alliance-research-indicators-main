@@ -3880,6 +3880,9 @@ describe('PRMS in progress after an auto-push (T-08b)', () => {
   let fixture: ComponentFixture<ResultSidebarComponent>;
   let component: ResultSidebarComponent;
   let triggered: WritableSignal<number | null>;
+  let isAdminSig: WritableSignal<boolean>;
+  let alignmentSig: WritableSignal<AlignmentResponse | null>;
+  let syncFlagSig: WritableSignal<boolean>;
   let versionParams$: Subject<Params>;
   let api: Record<string, jest.Mock>;
   let cache: Record<string, any>;
@@ -3896,6 +3899,9 @@ describe('PRMS in progress after an auto-push (T-08b)', () => {
     jest.useFakeTimers();
     jest.setSystemTime(T0);
     triggered = signal<number | null>(null);
+    isAdminSig = signal(true);
+    alignmentSig = signal<AlignmentResponse | null>(alignment);
+    syncFlagSig = signal(true);
     versionParams$ = new Subject<Params>();
     cache = {
       currentMetadata: signal({ indicator_id: 1, result_title: 'T', status_id: 6 }),
@@ -3955,12 +3961,12 @@ describe('PRMS in progress after an auto-push (T-08b)', () => {
             queryParams: versionParams$.asObservable()
           }
         },
-        { provide: RolesService, useValue: { isAdmin: computed(() => true) } },
+        { provide: RolesService, useValue: { isAdmin: isAdminSig } },
         { provide: CurrentResultService, useValue: { validateOpenResult: jest.fn(), openEditRequestdOicrsModal: jest.fn() } },
         {
           provide: BilateralService,
           useValue: {
-            currentAlignment: signal<AlignmentResponse | null>(alignment),
+            currentAlignment: alignmentSig,
             getAlignment: jest.fn().mockResolvedValue(null),
             markPrmsAutoSyncTriggered: jest.fn(),
             prmsAutoSyncTriggered: triggered
@@ -3968,7 +3974,7 @@ describe('PRMS in progress after an auto-push (T-08b)', () => {
         },
         {
           provide: PoolFundingFlagsService,
-          useValue: { sectionEnabled: signal(true), prmsSyncButtonEnabled: signal(true), load: jest.fn().mockResolvedValue(undefined) }
+          useValue: { sectionEnabled: signal(true), prmsSyncButtonEnabled: syncFlagSig, load: jest.fn().mockResolvedValue(undefined) }
         }
       ]
     }).compileComponents();
@@ -4110,6 +4116,151 @@ describe('PRMS in progress after an auto-push (T-08b)', () => {
 
     expect(sending()).toBeNull();
     expect(button()?.disabled).toBe(false);
+  });
+
+  describe('failed-push notice (T-08c, R-PAS-008)', () => {
+    const notice = (): HTMLElement | null => fixture.nativeElement.querySelector('[data-testid="prms-sync-failed-notice"]');
+    const ADMIN_TECHNICAL = "This result couldn't be sent to PRMS. Please try again later with Sync. If the problem continues, contact support.";
+    const ADMIN_DATA = "PRMS didn't accept this result, so trying again won't help. Please contact support.";
+    const NON_ADMIN = "This result couldn't be sent to PRMS. Please contact support.";
+    const arrive = async () => {
+      // KZ-015: the page is built first; the failed read arrives afterwards.
+      versionParams$.next({ version: '2027' });
+      await flush();
+      await flush();
+    };
+    const technical = ['TRANSPORT_FAILED', 'RETRYABLE', 'UNKNOWN', 'AUTH_FAILED'];
+    const data = ['REJECTED_BY_PRMS', 'REFUSED_BY_STAR'];
+
+    it.each(technical)('admin, technical failure %s: retry-later copy, announced', async outcome => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus(outcome, T0 - 600_000));
+      await arrive();
+
+      expect(notice()?.textContent?.trim()).toBe(ADMIN_TECHNICAL);
+      expect(notice()?.getAttribute('role')).toBe('status');
+    });
+
+    it.each(data)('admin, data failure %s: contact-support copy, no retry advice', async outcome => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus(outcome, T0 - 600_000));
+      await arrive();
+
+      expect(notice()?.textContent?.trim()).toBe(ADMIN_DATA);
+    });
+
+    it.each([...technical, ...data])('non-admin, %s: contact-support copy only', async outcome => {
+      isAdminSig.set(false);
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus(outcome, T0 - 600_000));
+      await arrive();
+
+      expect(notice()?.textContent?.trim()).toBe(NON_ADMIN);
+    });
+
+    it('admin on a version_locked alignment: no Sync button, so the contact-support copy', async () => {
+      alignmentSig.set({ ...alignment, version_locked: true, has_pool_funding_data: true });
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('TRANSPORT_FAILED', T0 - 600_000));
+      await arrive();
+
+      expect(button()).toBeNull();
+      expect(notice()?.textContent?.trim()).toBe(NON_ADMIN);
+    });
+
+    it('admin with the Sync kill switch off: no Sync button, so the contact-support copy', async () => {
+      syncFlagSig.set(false);
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('TRANSPORT_FAILED', T0 - 600_000));
+      await arrive();
+
+      expect(button()).toBeNull();
+      expect(notice()?.textContent?.trim()).toBe(NON_ADMIN);
+    });
+
+    it('admin on a display_only alignment: no Sync button, so the contact-support copy', async () => {
+      alignmentSig.set({ ...alignment, display_only: true });
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('TRANSPORT_FAILED', T0 - 600_000));
+      await arrive();
+
+      expect(button()).toBeNull();
+      expect(notice()?.textContent?.trim()).toBe(NON_ADMIN);
+    });
+
+    it('admin with the Sync button rendered keeps the retry-later copy (control for the three above)', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('TRANSPORT_FAILED', T0 - 600_000));
+      await arrive();
+
+      expect(button()).not.toBeNull();
+      expect(notice()?.textContent?.trim()).toBe(ADMIN_TECHNICAL);
+    });
+
+    it('an IN_FLIGHT attempt older than the live window counts as technical', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('IN_FLIGHT', T0 - 600_000));
+      await arrive();
+
+      expect(notice()?.textContent?.trim()).toBe(ADMIN_TECHNICAL);
+    });
+
+    it('a live IN_FLIGHT attempt shows "Sending to PRMS…" and no notice', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('IN_FLIGHT', T0 - 10_000));
+      await arrive();
+
+      expect(sending()).not.toBeNull();
+      expect(notice()).toBeNull();
+    });
+
+    it('a live IN_FLIGHT attempt that ages out on an open page turns into the technical notice, with no reload', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('IN_FLIGHT', T0 - 10_000));
+      await arrive();
+      expect(notice()).toBeNull();
+
+      await flush(10 * 60 * 1000);
+
+      expect(sending()).toBeNull();
+      expect(notice()?.textContent?.trim()).toBe(ADMIN_TECHNICAL);
+    });
+
+    it('no notice when there is no attempt', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue({
+        successfulRequest: true,
+        data: { push_status: { year: 2026, status: 'never_pushed', resubmittable: true }, last_attempt: null }
+      });
+      await arrive();
+
+      expect(notice()).toBeNull();
+    });
+
+    it('no notice when the last attempt is ACCEPTED', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('ACCEPTED', T0 - 600_000, 'pending_review'));
+      await arrive();
+
+      expect(notice()).toBeNull();
+    });
+
+    it('transition: a trigger with IN_FLIGHT shows Sending; when the refresh observes the failure the notice appears without re-creating the component', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValueOnce(settledStatus('IN_FLIGHT', T0 - 1000)).mockResolvedValue(settledStatus('TRANSPORT_FAILED', T0 + 6000));
+      const before = fixture.componentInstance;
+      await trigger();
+      expect(sending()).not.toBeNull();
+      expect(notice()).toBeNull();
+
+      await flush(5000);
+      expect(sending()).not.toBeNull();
+      expect(notice()).toBeNull();
+      await flush(5000);
+
+      expect(fixture.componentInstance).toBe(before);
+      expect(sending()).toBeNull();
+      expect(notice()?.textContent?.trim()).toBe(ADMIN_TECHNICAL);
+    });
+
+    it('the notice clears when a later attempt is ACCEPTED', async () => {
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('REJECTED_BY_PRMS', T0 - 600_000));
+      await arrive();
+      expect(notice()).not.toBeNull();
+
+      api['GET_PrmsPushStatus'].mockResolvedValue(settledStatus('ACCEPTED', T0, 'pending_review'));
+      await trigger();
+      await flush(5000);
+
+      expect(notice()).toBeNull();
+    });
   });
 
   describe('a live IN_FLIGHT read without a trigger (reload, second admin)', () => {

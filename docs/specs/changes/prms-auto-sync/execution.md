@@ -723,3 +723,32 @@
 ### Owner visual approval: T-07, T-08, T-08b (2026-12-04)
 
 The owner re-ran the HITL flow on local (fill the live row, approve from the review modal) and asked for the commit. T-07, T-08 and T-08b are committed together, with no push. HITL part 1 (the card not showing without a reload) stays tracked under T-09 on Dev.
+
+### Scope amendment: T-08c failed-push notice (2026-12-04)
+
+The owner asked that a failed push be visible: admins (who see Sync) are told to retry later and contact support if it persists; everyone else to contact support. The Leader added the split by failure kind (technical vs data, from `last_attempt.outcome`) because a retry cannot fix a data rejection, and wrote the English copy. Added R-PAS-008 to `requirements.md` and T-08c to `tasks.md`. RB-3 moved to Jira AC-1831 (linked to AC-1829) for a BI decision.
+
+### T-08c — attempt 1: FAIL (Reviewer, 2026-12-04)
+
+Implementer report: 22 new rendered-DOM tests (16 red / 3 green pre-change), falsifiers 9 / 6 / 3 red, sidebar 254/254 (Leader re-run 254/254), full client 9203 green, tsc set unchanged, lint and build clean.
+
+Reviewer FAIL, issue 1 (verbatim summary): the notice picks its wording by `roles.isAdmin()` only, while the Sync button's template `@if` also requires `poolFundingFlags.prmsSyncButtonEnabled()`, `version_locked !== true` and `display_only !== true`. An admin on a prior-year version, with the kill switch off, or on a `display_only` result is told to "try again later with Sync" while no button is rendered. Violates R-PAS-008 ("depends on whether the user can retry with Sync"; "a user who cannot see the Sync button"). Root cause: the T-08c task text (written by the Leader) narrowed the requirement to `isAdmin()`; the requirement wins. Task text amended. Remediation: one computed for the button's visibility used by both the template and the notice, plus three KZ-015 tests and a falsifier.
+
+Advisories (not blocking, to HITL T-09): live-row notice says "try again with Sync" while Sync is disabled with its off-version tooltip; live region inserted with its text may not be announced (same pattern as T-08b).
+Verified by Reviewer: a previously ACCEPTED result cannot show the notice while PRMS holds it (gates `not_already_synced` / `prms_resubmittable` write no row).
+
+### T-08c — attempt 2 (2026-12-04)
+
+Implementer: `prmsSyncButtonVisible` computed (same condition as the template `@if`) drives both the button and the notice wording. 4 new tests (3 red pre-fix: `Expected: "This result couldn't be sent to PRMS. Please contact support." / Received: "…Please try again later with Sync…"`), falsifier `isAdmin()` alone → 3 red, restored. Sidebar 258/258 (Leader re-run 258/258), full client 9207 green, tsc set unchanged, lint and build clean.
+
+Owner decision (2026-12-04): a refused push (`REJECTED_BY_PRMS`) does NOT show the raw reason ("puede ser muy técnico… hay un histórico para saber qué pasó en la db"). Copy stays as in R-PAS-008; requirement gained a BUT clause recording the narrowing of AC-1829 criterion 5.
+
+### T-08c — attempt 2: PASS (Reviewer, 2026-12-04)
+
+Issue 1 resolved: `prmsFailureNotice` gives admin wording only when `prmsSyncButtonVisible()` is true; the button's condition is unchanged (same four checks, now one computed shared by template and notice); no existing test edited. `has_pool_funding_data: true` in the version_locked test is required because the whole Pool Funding block is hidden otherwise. Amended spec text matches the code; `failure_reason` is never shown.
+Advisories to T-09 HITL: live-row retry copy vs disabled Sync; live region inserted with text may not be announced; past-year version with no pool-funding data shows no PRMS area and so no notice (coherent).
+Commit held for the owner's visual approval.
+
+### Owner visual approval: T-08c (2026-12-04)
+
+The owner tested the failed-push notice on local and asked for the commit. Committed with no push.

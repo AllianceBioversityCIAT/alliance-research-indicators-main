@@ -181,7 +181,7 @@
 
   @if (hasPoolFundingOption()) {
     <div class="flex flex-col mx-[25px] mt-2 mb-6">
-      @if (roles.isAdmin() && poolFundingFlags.prmsSyncButtonEnabled() && bilateralService.currentAlignment()?.version_locked !== true && bilateralService.currentAlignment()?.display_only !== true) {
+      @if (prmsSyncButtonVisible()) {
         <button
           type="button"
           class="font-medium cursor-pointer disabled:cursor-default disabled:bg-[#E8EBED] disabled:text-[#A2A9AF] text-sm text-white px-6 py-2.5 rounded-xl transition-all duration-300 flex items-center justify-center gap-2"
@@ -211,6 +211,16 @@
           aria-live="polite">
           <i class="pi pi-spinner pi-spin" aria-hidden="true"></i>
           <span>Sending to PRMS…</span>
+        </div>
+      }
+      @if (prmsFailureNotice(); as failureNotice) {
+        <div
+          class="mt-2 flex items-start gap-2 text-[13px] text-[var(--ac-pfm-danger-fg)]"
+          data-testid="prms-sync-failed-notice"
+          role="status"
+          aria-live="polite">
+          <i class="pi pi-exclamation-triangle mt-[3px]" aria-hidden="true"></i>
+          <span>{{ failureNotice }}</span>
         </div>
       }
       @if (prmsHistoryPhase() === 'loading') {

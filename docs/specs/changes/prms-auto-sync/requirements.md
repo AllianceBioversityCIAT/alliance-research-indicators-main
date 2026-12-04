@@ -225,6 +225,38 @@ The client SHALL refresh the result's PRMS sync status after an auto-push so the
 - AND the refresh window covers the Normalizer's 30 s transport ceiling (every 5 s, up to 40 s)
 - BUT it must NOT poll indefinitely: refresh stops after the window or once a new history entry appears
 
+### R-PAS-008 — A failed push is visible (added 2026-12-04, owner-approved after HITL)
+
+The client SHALL tell the user when the last PRMS push for the result did not go through, with a message that depends on the failure kind and on whether the user can retry with Sync.
+
+Failure kinds, from `last_attempt.outcome` in `GET prms-sync`:
+- **Technical** (a retry may work): `TRANSPORT_FAILED`, `RETRYABLE`, `UNKNOWN`, `AUTH_FAILED`, and an `IN_FLIGHT` attempt older than the live window (R-PAS-005 "Push in progress"; the server stopped mid-push).
+- **Data** (a retry will fail the same way): `REJECTED_BY_PRMS`, `REFUSED_BY_STAR`.
+
+#### Scenario: Admin, technical failure
+- GIVEN the last attempt failed for a technical reason
+- WHEN the sidebar renders for an admin
+- THEN the PRMS area shows *"This result couldn't be sent to PRMS. Please try again later with Sync. If the problem continues, contact support."*
+
+#### Scenario: Admin, data failure
+- GIVEN the last attempt failed for a data reason
+- WHEN the sidebar renders for an admin
+- THEN the PRMS area shows *"PRMS didn't accept this result, so trying again won't help. Please contact support."*
+
+#### Scenario: Non-admin, any failure
+- GIVEN the last attempt failed for any reason
+- WHEN the sidebar renders for a user who cannot see the Sync button
+- THEN the PRMS area shows *"This result couldn't be sent to PRMS. Please contact support."*
+
+#### Scenario: The notice clears
+- GIVEN a failure notice is shown
+- WHEN a later attempt is `ACCEPTED`, or a push is in progress
+- THEN the notice is not shown ("Sending to PRMS…" wins while a push is live)
+- AND when the bounded refresh observes the failure, the notice appears without a reload
+- BUT it must NOT show for a result with no attempt, or whose last attempt is `ACCEPTED`
+- BUT it must NOT use a new colour: existing error tokens and a PrimeNG icon only, and the text is exposed to assistive tech (not tooltip-only)
+- BUT it must NOT show the raw `failure_reason` returned for a refused push: it can be very technical, and the attempt log keeps it for support (owner decision 2026-12-04; narrows AC-1829 criterion 5 "the rejection reason returned by PRMS is shown" to PRMS review decisions, which the PRMS card already shows)
+
 ## 6. Non-Functional Requirements
 
 | ID | Category | Target | How verified |
@@ -259,6 +291,7 @@ The client SHALL refresh the result's PRMS sync status after an auto-push so the
 | R-PAS-005 | Manual Sync is admin-only |
 | R-PAS-006 | Confirmation messages |
 | R-PAS-007 | Status visible after an auto-push |
+| R-PAS-008 | A failed push is visible (added 2026-12-04) |
 | NFR-PAS-001…005 | Reliability, performance, observability, security, a11y |
 
 ## 9. Assumptions, Dependencies, Risks

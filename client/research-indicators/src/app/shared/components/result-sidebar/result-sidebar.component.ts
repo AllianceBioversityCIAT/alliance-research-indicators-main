@@ -226,6 +226,49 @@ export class ResultSidebarComponent {
     return this.prmsRefreshActive() || this.prmsAttemptIsLive(this.prmsLastAttempt());
   });
 
+  /**
+   * Why the last PRMS push did not go through (R-PAS-008): `technical` (a retry
+   * may work; includes an IN_FLIGHT attempt past the live window, i.e. the server
+   * stopped mid-push), `data` (a retry fails the same way), or null (no attempt,
+   * ACCEPTED, or a push still live). Depends on `prmsLiveClock` through
+   * `prmsSendingToPrms`, so an open page flips from "Sending" to the notice when
+   * the attempt ages out.
+   */
+  readonly prmsFailureKind = computed<'technical' | 'data' | null>(() => {
+    if (this.prmsSendingToPrms()) return null;
+    switch (this.prmsLastAttempt()?.outcome) {
+      case 'TRANSPORT_FAILED':
+      case 'RETRYABLE':
+      case 'UNKNOWN':
+      case 'AUTH_FAILED':
+      case 'IN_FLIGHT':
+        return 'technical';
+      case 'REJECTED_BY_PRMS':
+      case 'REFUSED_BY_STAR':
+        return 'data';
+      default:
+        return null;
+    }
+  });
+
+  /** Whether the PRMS SYNC button is rendered at all; the failure notice's "try again with Sync" wording depends on it. */
+  readonly prmsSyncButtonVisible = computed(
+    () =>
+      this.roles.isAdmin() &&
+      this.poolFundingFlags.prmsSyncButtonEnabled() &&
+      this.bilateralService.currentAlignment()?.version_locked !== true &&
+      this.bilateralService.currentAlignment()?.display_only !== true
+  );
+
+  readonly prmsFailureNotice = computed(() => {
+    const kind = this.prmsFailureKind();
+    if (!kind) return null;
+    if (!this.prmsSyncButtonVisible()) return "This result couldn't be sent to PRMS. Please contact support.";
+    return kind === 'technical'
+      ? "This result couldn't be sent to PRMS. Please try again later with Sync. If the problem continues, contact support."
+      : "PRMS didn't accept this result, so trying again won't help. Please contact support.";
+  });
+
   /** Bumped by the single expiry timer when the attempt in `prmsLastAttempt` passes its live bound. */
   private readonly prmsLiveClock = signal(0);
   private prmsLiveExpiryTimer: ReturnType<typeof setTimeout> | null = null;
