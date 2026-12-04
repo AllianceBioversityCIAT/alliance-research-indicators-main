@@ -1,11 +1,8 @@
-<div class="grid grid-cols-1 gap-4 lg:grid-cols-2" data-testid="pfm-stats-tab">
-  <app-pfm-sp-coverage-card [rows]="summary().sp_coverage" [scope]="scope()" (openSp)="openQueue.emit({ sp: $event })" />
-  <app-pfm-prms-status-card [pipeline]="summary().pipeline" (open)="openQueue.emit({ chip: $event })" />
-  <app-pfm-synced-by-type-card [types]="summary().synced_by_type ?? []" (openType)="openQueue.emit({ chip: 'synced', type: $event })" />
-  <app-pfm-sync-activity-card
-    [monthly]="summary().monthly"
-    [syncedThisYear]="summary().synced_this_year"
-    [reportYear]="summary().report_year ?? null"
-    [scope]="scope()"
-    (openMonth)="openQueue.emit({ synced_month: $event })" />
+<div class="flex flex-col gap-4" data-testid="pfm-stats-tab">
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="pfm-stats-grid">
+    <app-pfm-sp-coverage-card [rows]="summary().sp_coverage" [selected]="store.sentFilter()" (pick)="store.pickSentFilter($event)" />
+    <app-pfm-prms-status-card [pipeline]="summary().pipeline" [selected]="store.sentFilter()" (pick)="store.pickSentFilter($event)" />
+    <app-pfm-synced-by-type-card [types]="summary().synced_by_type ?? []" [selected]="store.sentFilter()" (pick)="store.pickSentFilter($event)" />
+  </div>
+  <app-pfm-sent-results />
 </div>

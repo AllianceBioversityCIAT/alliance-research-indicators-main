@@ -117,7 +117,7 @@
                 [(projectsFilter)]="store.coverageProjectsFilter"
                 (openQueue)="store.openQueue($event)" />
             } @else {
-              <app-pfm-stats-tab [summary]="summary" [scope]="store.scope()" (openQueue)="store.openQueue($event)" />
+              <app-pfm-stats-tab [summary]="summary" />
             }
           }
         }
