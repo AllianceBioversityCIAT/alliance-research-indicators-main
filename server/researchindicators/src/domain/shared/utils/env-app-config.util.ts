@@ -211,6 +211,81 @@ export class EnvAppConfigUtil {
 
     return { value, defaulted: false };
   }
+
+  /**
+   * Raw read of one `EMAIL.PI_DIGEST.<field>` row, for the PI digest scheduler.
+   * A missing row and an `is_active = 0` row both read as `found: false`.
+   * Never throws and never logs (built on `tryGetConfig`); the scheduler's
+   * config reader parses and validates the string and owns the error log.
+   */
+  private async readPiDigestField(
+    field: AppConfigField,
+  ): Promise<{ value: string | null; found: boolean }> {
+    const config = await this.tryGetConfig({
+      key: this.getKey([
+        AppConfigCategory.EMAIL,
+        AppConfigSubcategory.PI_DIGEST,
+        field,
+      ]),
+    });
+
+    if (!config) {
+      return { value: null, found: false };
+    }
+
+    return { value: config.simple_value ?? null, found: true };
+  }
+
+  /** `EMAIL.PI_DIGEST.ENABLED`, raw. See `readPiDigestField`. */
+  async PI_DIGEST_ENABLED(): Promise<{ value: string | null; found: boolean }> {
+    return this.readPiDigestField(AppConfigField.ENABLED);
+  }
+
+  /** `EMAIL.PI_DIGEST.FREQUENCY`, raw. See `readPiDigestField`. */
+  async PI_DIGEST_FREQUENCY(): Promise<{
+    value: string | null;
+    found: boolean;
+  }> {
+    return this.readPiDigestField(AppConfigField.FREQUENCY);
+  }
+
+  /** `EMAIL.PI_DIGEST.SEND_DAY`, raw. See `readPiDigestField`. */
+  async PI_DIGEST_SEND_DAY(): Promise<{
+    value: string | null;
+    found: boolean;
+  }> {
+    return this.readPiDigestField(AppConfigField.SEND_DAY);
+  }
+
+  /** `EMAIL.PI_DIGEST.SEND_TIME`, raw. See `readPiDigestField`. */
+  async PI_DIGEST_SEND_TIME(): Promise<{
+    value: string | null;
+    found: boolean;
+  }> {
+    return this.readPiDigestField(AppConfigField.SEND_TIME);
+  }
+
+  /** `EMAIL.PI_DIGEST.TEST_TO_EMAIL`, raw. See `readPiDigestField`. */
+  async PI_DIGEST_TEST_TO_EMAIL(): Promise<{
+    value: string | null;
+    found: boolean;
+  }> {
+    return this.readPiDigestField(AppConfigField.TEST_TO_EMAIL);
+  }
+
+  /**
+   * Raw `json_value.timezone.iana` of the `date-format` row, or `null` when the
+   * row is missing or inactive or carries no string zone. The caller validates
+   * the zone (`Intl.DateTimeFormat`) and decides on the UTC fallback.
+   * Never throws and never logs.
+   */
+  async DATE_FORMAT_TIMEZONE(): Promise<string | null> {
+    const config = await this.tryGetConfig({ key: 'date-format' });
+    const iana = (
+      config?.json_value as { timezone?: { iana?: unknown } } | null | undefined
+    )?.timezone?.iana;
+    return typeof iana === 'string' ? iana : null;
+  }
 }
 
 export enum TypeResponseAppConfig {

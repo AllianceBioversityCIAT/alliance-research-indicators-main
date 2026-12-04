@@ -39,7 +39,7 @@ graph TD
 
 ### T-01 — Schema, seed and config reads
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** none
+- **Status:** [x] done · **Size:** M · **Dependencies:** none
 - **Requirements covered:**
   - R-PDS-001: the parameter table (five keys, seeded values) and the scenario "Seeded state sends nothing" (the seed half; the tick half is T-05)
   - R-PDS-003: "Two instances": the AND IT MUST (the database guarantees it) — the `UNIQUE(slot_at, environment)` key exists

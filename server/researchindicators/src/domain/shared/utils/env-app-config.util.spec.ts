@@ -147,4 +147,112 @@ describe('EnvAppConfigUtil', () => {
       expect(errorSpy).not.toHaveBeenCalled();
     });
   });
+
+  // Design §5.1 "Reading the rows": raw reads, never throw, never log. The
+  // repository mock honours `is_active` the way the real query does, so an
+  // inactive row reads as missing only if the method filters on it.
+  describe('PI digest config reads', () => {
+    const buildActiveAwareUtil = (
+      row: Record<string, unknown> | null,
+    ): { util: EnvAppConfigUtil; findOne: jest.Mock } => {
+      const findOne = jest
+        .fn()
+        .mockImplementation(
+          async (options: { where: { is_active?: boolean } }) =>
+            row && options.where.is_active && row.is_active === false
+              ? null
+              : row,
+        );
+      const dataSource = {
+        getRepository: jest.fn().mockReturnValue({ findOne }),
+      } as unknown as DataSource;
+      return { util: new EnvAppConfigUtil(dataSource), findOne };
+    };
+
+    const methods = [
+      ['PI_DIGEST_ENABLED', 'EMAIL.PI_DIGEST.ENABLED', 'true'],
+      ['PI_DIGEST_FREQUENCY', 'EMAIL.PI_DIGEST.FREQUENCY', 'biweekly'],
+      ['PI_DIGEST_SEND_DAY', 'EMAIL.PI_DIGEST.SEND_DAY', 'FRIDAY'],
+      ['PI_DIGEST_SEND_TIME', 'EMAIL.PI_DIGEST.SEND_TIME', '08:15'],
+      ['PI_DIGEST_TEST_TO_EMAIL', 'EMAIL.PI_DIGEST.TEST_TO_EMAIL', 'a@x.org'],
+    ] as const;
+
+    describe.each(methods)('%s', (method, key, stored) => {
+      it('present row: raw stored string, found true, reads its own key', async () => {
+        const { util, findOne } = buildActiveAwareUtil({
+          simple_value: stored,
+          is_active: true,
+        });
+        await expect(util[method]()).resolves.toEqual({
+          value: stored,
+          found: true,
+        });
+        expect(findOne.mock.calls[0][0].where.key).toBe(key);
+      });
+
+      it('missing row: {value: null, found: false}, no throw, no error log', async () => {
+        const { util } = buildActiveAwareUtil(null);
+        await expect(util[method]()).resolves.toEqual({
+          value: null,
+          found: false,
+        });
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+
+      it('inactive row (is_active = 0): found false even though a value is stored', async () => {
+        const { util } = buildActiveAwareUtil({
+          simple_value: stored,
+          is_active: false,
+        });
+        await expect(util[method]()).resolves.toEqual({
+          value: null,
+          found: false,
+        });
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    it('present row with a null simple_value is found with value null (raw, T-02 parses)', async () => {
+      const { util } = buildActiveAwareUtil({
+        simple_value: null,
+        is_active: true,
+      });
+      await expect(util.PI_DIGEST_ENABLED()).resolves.toEqual({
+        value: null,
+        found: true,
+      });
+    });
+
+    describe('DATE_FORMAT_TIMEZONE', () => {
+      it('returns json_value.timezone.iana from the date-format row', async () => {
+        const { util, findOne } = buildActiveAwareUtil({
+          json_value: { timezone: { iana: 'Europe/Paris' } },
+          is_active: true,
+        });
+        await expect(util.DATE_FORMAT_TIMEZONE()).resolves.toBe('Europe/Paris');
+        expect(findOne.mock.calls[0][0].where.key).toBe('date-format');
+      });
+
+      it.each([
+        ['missing row', null],
+        [
+          'inactive row',
+          {
+            is_active: false,
+            json_value: { timezone: { iana: 'Europe/Paris' } },
+          },
+        ],
+        ['null json_value', { is_active: true, json_value: null }],
+        ['no timezone object', { is_active: true, json_value: {} }],
+        [
+          'non-string iana',
+          { is_active: true, json_value: { timezone: { iana: 5 } } },
+        ],
+      ])('%s: null, no throw, no error log', async (_label, row) => {
+        const { util } = buildActiveAwareUtil(row);
+        await expect(util.DATE_FORMAT_TIMEZONE()).resolves.toBeNull();
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
+    });
+  });
 });
