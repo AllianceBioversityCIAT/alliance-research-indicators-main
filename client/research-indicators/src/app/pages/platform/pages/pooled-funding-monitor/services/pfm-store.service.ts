@@ -20,10 +20,16 @@ import {
   PfmResultRow,
   PfmScope,
   PfmSectionState,
+  PfmSentFilter,
   PfmSummary,
+  PfmSyncedResultsPage,
+  PfmSyncedResultsQuery,
   PfmTab
 } from '../pfm.interfaces';
 import { PfmGroupView, savePfmReturnState, takePfmReturnState } from '../pfm-return-state';
+
+/** Typing in the sent-results search waits this long before it asks the server. */
+const SENT_SEARCH_DEBOUNCE_MS = 300;
 
 const EMPTY_FILTERS: PfmFilters = { project: null, sp: null, type: null, synced_month: null };
 
@@ -57,11 +63,51 @@ export class PfmStoreService {
   /** After a return from a result: the result to scroll back to, once its row is on screen. */
   readonly focusResult = signal<string | null>(null);
 
+  // ─── Stats tab: "Results sent to CGIAR" list (loads only while it is open) ───
+  readonly sentOpen = signal(false);
+  /** The chart row the list is filtered by; picking it again clears it. */
+  readonly sentFilter = signal<PfmSentFilter | null>(null);
+  readonly sentSearch = signal('');
+  readonly sentPage = signal(1);
+  readonly sentSize = 10;
+  /** Last page loaded; null until the list has been opened with the current scope. */
+  readonly sent = signal<PfmSyncedResultsPage | null>(null);
+  readonly sentState = signal<PfmSectionState>({ loading: false, error: false });
+
+  /**
+   * The N of "Show list (N)": the number the chart row showed while a filter is picked, the PRMS total
+   * otherwise, and the list's own total once it is loaded, so the button never disagrees with the list.
+   */
+  readonly sentTotal = computed<number | null>(() => {
+    const loaded = this.sent();
+    if (loaded && !this.sentState().loading && !this.sentState().error) return loaded.total;
+    const filter = this.sentFilter();
+    if (filter) return filter.count;
+    const stages = this.summary()?.pipeline.stages;
+    if (!stages) return null;
+    return stages.filter(x => ['approved', 'pending_review', 'rejected'].includes(x.key)).reduce((a, x) => a + x.value, 0);
+  });
+
+  readonly sentQuery = computed<PfmSyncedResultsQuery>(() => {
+    const f = this.sentFilter();
+    return {
+      scope: this.scope(),
+      sp: f?.kind === 'sp' ? f.value : null,
+      type: f?.kind === 'type' ? f.value : null,
+      status: f?.kind === 'status' ? f.value : null,
+      search: this.sentSearch().trim() || null,
+      page: this.sentPage(),
+      limit: this.sentSize
+    };
+  });
+
   readonly query = computed<PfmQueueQuery>(() => ({ scope: this.scope(), ...this.filters(), chip: this.chip() }));
 
   // Stale-response guards: a slower old request must not overwrite a newer one.
   private summarySeq = 0;
   private queueSeq = 0;
+  private sentSeq = 0;
+  private sentTimer: ReturnType<typeof setTimeout> | null = null;
   private rowsSeq = 0;
   private readonly rowsInFlight = new Set<string>();
 
@@ -124,8 +170,70 @@ export class PfmStoreService {
     this.scope.set(scope);
     this.syncUrl();
     this.resetGroups();
+    // A program / type picked in the old scope may not exist in the new one, and its count is stale.
+    this.sentFilter.set(null);
+    this.sentPage.set(1);
+    this.reloadSent();
     void this.loadSummary();
     void this.loadQueue();
+  }
+
+  /** Show / hide the sent-results list; it is fetched on open, never while hidden. */
+  toggleSentList(): void {
+    if (this.sentOpen()) {
+      this.sentOpen.set(false);
+      this.cancelSentSearch();
+      // An answer still in flight belongs to a list nobody is looking at.
+      this.sentSeq++;
+      this.sentState.set({ loading: false, error: false });
+      return;
+    }
+    this.sentOpen.set(true);
+    void this.loadSent();
+  }
+
+  /** A chart row: the same row again clears the filter; any other sets it, opens the list on page 1. */
+  pickSentFilter(f: PfmSentFilter): void {
+    const cur = this.sentFilter();
+    if (cur && cur.kind === f.kind && cur.value === f.value) {
+      this.clearSentFilter();
+      return;
+    }
+    this.sentFilter.set(f);
+    this.sentPage.set(1);
+    this.sentOpen.set(true);
+    this.cancelSentSearch();
+    void this.loadSent();
+  }
+
+  clearSentFilter(): void {
+    if (!this.sentFilter()) return;
+    this.sentFilter.set(null);
+    this.sentPage.set(1);
+    this.cancelSentSearch();
+    this.reloadSent();
+  }
+
+  /** Back to page 1 straight away; the request waits for the typing to pause. */
+  setSentSearch(text: string): void {
+    this.sentSearch.set(text);
+    this.sentPage.set(1);
+    this.cancelSentSearch();
+    if (!this.sentOpen()) return;
+    this.sentTimer = setTimeout(() => {
+      this.sentTimer = null;
+      void this.loadSent();
+    }, SENT_SEARCH_DEBOUNCE_MS);
+  }
+
+  setSentPage(page: number): void {
+    if (!Number.isInteger(page) || page < 1 || page === this.sentPage()) return;
+    this.sentPage.set(page);
+    if (this.sentOpen()) void this.loadSent();
+  }
+
+  retrySent(): Promise<void> {
+    return this.loadSent();
   }
 
   setTab(tab: PfmTab): void {
@@ -233,6 +341,37 @@ export class PfmStoreService {
       if (seq !== this.queueSeq) return;
       this.queueState.set({ loading: false, error: true });
     }
+  }
+
+  async loadSent(): Promise<void> {
+    const seq = ++this.sentSeq;
+    this.sentState.set({ loading: true, error: false });
+    try {
+      const res = await this.api.GET_PfmSyncedResults(this.sentQuery());
+      if (seq !== this.sentSeq) return;
+      if (res?.successfulRequest === false || !res?.data) throw new Error('sent');
+      this.sent.set(res.data);
+      this.sentState.set({ loading: false, error: false });
+    } catch {
+      if (seq !== this.sentSeq) return;
+      this.sentState.set({ loading: false, error: true });
+    }
+  }
+
+  /** The key changed: refetch if the list is on screen, otherwise drop the page that no longer matches. */
+  private reloadSent(): void {
+    if (this.sentOpen()) {
+      void this.loadSent();
+      return;
+    }
+    this.sentSeq++;
+    this.sent.set(null);
+    this.sentState.set({ loading: false, error: false });
+  }
+
+  private cancelSentSearch(): void {
+    if (this.sentTimer) clearTimeout(this.sentTimer);
+    this.sentTimer = null;
   }
 
   private async loadGroupRows(code: string): Promise<void> {

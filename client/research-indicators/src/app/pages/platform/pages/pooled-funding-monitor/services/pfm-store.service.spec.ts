@@ -54,7 +54,7 @@ const row = (code: string): PfmResultRow =>
   ({ result_code: code, platform_code: 'STAR', official_code: 1, snapshot_years: [2026] }) as unknown as PfmResultRow;
 
 describe('PfmStoreService', () => {
-  let api: { GET_PfmSummary: jest.Mock; GET_PfmQueue: jest.Mock; GET_PfmProjectResults: jest.Mock };
+  let api: { GET_PfmSummary: jest.Mock; GET_PfmQueue: jest.Mock; GET_PfmProjectResults: jest.Mock; GET_PfmSyncedResults: jest.Mock };
   let router: { navigate: jest.Mock };
 
   const build = (params: Record<string, string> = {}): PfmStoreService => {
@@ -73,7 +73,8 @@ describe('PfmStoreService', () => {
     api = {
       GET_PfmSummary: jest.fn().mockImplementation((scope: 'mine' | 'all') => Promise.resolve(ok(summary(scope)))),
       GET_PfmQueue: jest.fn().mockResolvedValue(ok(queue('P1', 'P2'))),
-      GET_PfmProjectResults: jest.fn().mockImplementation((code: string) => Promise.resolve(ok([row(`${code}-r`)])))
+      GET_PfmProjectResults: jest.fn().mockImplementation((code: string) => Promise.resolve(ok([row(`${code}-r`)]))),
+      GET_PfmSyncedResults: jest.fn().mockResolvedValue(ok({ items: [], total: 0, page: 1, limit: 10 }))
     };
     router = { navigate: jest.fn().mockResolvedValue(true) };
   });
@@ -592,6 +593,269 @@ describe('PfmStoreService', () => {
       expect(store.filters().synced_month).toBeNull();
       expect(store.chip()).toBe('need_attention');
       expect(api.GET_PfmQueue).toHaveBeenLastCalledWith(expect.objectContaining({ synced_month: null, chip: 'need_attention' }));
+    });
+  });
+
+  describe('Results sent to CGIAR list (Stats tab)', () => {
+    const flushAll = () => new Promise(r => setTimeout(r));
+    const SP = { kind: 'sp', value: 'SP06', label: 'SP06 — Climate', count: 3 } as const;
+    const TYPE = { kind: 'type', value: 4, label: 'Policy Change', count: 2 } as const;
+    const REJECTED = { kind: 'status', value: 'rejected', label: 'Rejected in QA', count: 5 } as const;
+    const sentCalls = () => api.GET_PfmSyncedResults.mock.calls.map(c => c[0]);
+    const deferredPage = () => {
+      let resolve!: (v: unknown) => void;
+      const promise = new Promise(r => (resolve = r));
+      return { promise, resolve };
+    };
+
+    const ready = async (params: Record<string, string> = {}) => {
+      const store = build(params);
+      store.init();
+      await flushAll();
+      return store;
+    };
+
+    it('starts closed with no filter, page 1, size 10, and requests nothing', async () => {
+      const store = await ready();
+      expect(store.sentOpen()).toBe(false);
+      expect(store.sentFilter()).toBeNull();
+      expect(store.sentPage()).toBe(1);
+      expect(store.sentSize).toBe(10);
+      expect(store.sent()).toBeNull();
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+    });
+
+    it('opening the list (closed -> open) loads page 1 of the current scope; closing does not request', async () => {
+      const store = await ready();
+      store.toggleSentList();
+      await flushAll();
+      expect(store.sentOpen()).toBe(true);
+      expect(sentCalls()).toEqual([{ scope: 'mine', sp: null, type: null, status: null, search: null, page: 1, limit: 10 }]);
+      store.toggleSentList();
+      expect(store.sentOpen()).toBe(false);
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
+    });
+
+    it('a pick while closed sets the filter, opens the list on page 1 and loads with that filter', async () => {
+      const store = await ready();
+      store.setSentPage(3);
+      store.pickSentFilter(SP);
+      await flushAll();
+      expect(store.sentOpen()).toBe(true);
+      expect(store.sentFilter()).toEqual(SP);
+      expect(store.sentPage()).toBe(1);
+      expect(sentCalls().at(-1)).toEqual(expect.objectContaining({ sp: 'SP06', type: null, status: null, page: 1 }));
+    });
+
+    it('each kind maps to its own query param', async () => {
+      const store = await ready();
+      store.pickSentFilter(TYPE);
+      expect(sentCalls().at(-1)).toEqual(expect.objectContaining({ sp: null, type: 4, status: null }));
+      store.pickSentFilter(REJECTED);
+      expect(sentCalls().at(-1)).toEqual(expect.objectContaining({ sp: null, type: null, status: 'rejected' }));
+    });
+
+    it('picking the same row again clears the filter and reloads; another row replaces it', async () => {
+      const store = await ready();
+      store.pickSentFilter(SP);
+      await flushAll();
+      store.pickSentFilter({ ...SP, label: 'renamed' });
+      await flushAll();
+      expect(store.sentFilter()).toBeNull();
+      expect(store.sentOpen()).toBe(true);
+      expect(sentCalls().at(-1)).toEqual(expect.objectContaining({ sp: null, status: null }));
+      store.pickSentFilter(SP);
+      store.pickSentFilter(TYPE);
+      expect(store.sentFilter()).toEqual(TYPE);
+    });
+
+    it('the same value under another kind is a different filter', async () => {
+      const store = await ready();
+      store.pickSentFilter({ kind: 'type', value: 4, label: 't', count: 1 });
+      store.pickSentFilter({ kind: 'status', value: 'rejected', label: 's', count: 1 });
+      expect(store.sentFilter()?.kind).toBe('status');
+    });
+
+    it('clearSentFilter while open reloads; while closed it only drops the stale page', async () => {
+      const store = await ready();
+      store.pickSentFilter(SP);
+      await flushAll();
+      store.clearSentFilter();
+      await flushAll();
+      expect(sentCalls().at(-1)).toEqual(expect.objectContaining({ sp: null }));
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(2);
+
+      store.pickSentFilter(SP);
+      await flushAll();
+      store.toggleSentList();
+      api.GET_PfmSyncedResults.mockClear();
+      store.clearSentFilter();
+      await flushAll();
+      expect(store.sentFilter()).toBeNull();
+      expect(store.sent()).toBeNull();
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+    });
+
+    it('the search debounces (~300 ms), goes back to page 1 and trims', async () => {
+      jest.useFakeTimers();
+      try {
+        const store = build();
+        store.init();
+        await jest.advanceTimersByTimeAsync(0);
+        store.toggleSentList();
+        await jest.advanceTimersByTimeAsync(0);
+        store.setSentPage(4);
+        await jest.advanceTimersByTimeAsync(0);
+        api.GET_PfmSyncedResults.mockClear();
+
+        store.setSentSearch('ma');
+        store.setSentSearch('  maize ');
+        expect(store.sentPage()).toBe(1);
+        jest.advanceTimersByTime(299);
+        expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+        expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
+        expect(sentCalls()[0]).toEqual(expect.objectContaining({ search: 'maize', page: 1 }));
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('a search typed while the list is closed does not request, and is used when it opens', async () => {
+      const store = await ready();
+      store.setSentSearch('maize');
+      await new Promise(r => setTimeout(r, 350));
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+      store.toggleSentList();
+      expect(sentCalls()[0]).toEqual(expect.objectContaining({ search: 'maize' }));
+    });
+
+    it('closing the list cancels a pending search request', async () => {
+      const store = await ready();
+      store.toggleSentList();
+      await flushAll();
+      api.GET_PfmSyncedResults.mockClear();
+      store.setSentSearch('x');
+      store.toggleSentList();
+      await new Promise(r => setTimeout(r, 350));
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+    });
+
+    it('setSentPage loads that page while open; an invalid or repeated page does nothing', async () => {
+      const store = await ready();
+      store.toggleSentList();
+      await flushAll();
+      api.GET_PfmSyncedResults.mockClear();
+      store.setSentPage(2);
+      expect(sentCalls()[0]).toEqual(expect.objectContaining({ page: 2 }));
+      store.setSentPage(2);
+      store.setSentPage(0);
+      store.setSentPage(1.5);
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
+    });
+
+    it('a scope change while open reloads from page 1 with the new scope and drops the filter', async () => {
+      const store = await ready();
+      store.pickSentFilter(SP);
+      store.setSentPage(2);
+      await flushAll();
+      api.GET_PfmSyncedResults.mockClear();
+      store.setScope('all');
+      await flushAll();
+      expect(store.sentPage()).toBe(1);
+      expect(store.sentFilter()).toBeNull();
+      expect(sentCalls()).toEqual([{ scope: 'all', sp: null, type: null, status: null, search: null, page: 1, limit: 10 }]);
+    });
+
+    it('a scope change while closed requests nothing and forgets the old page', async () => {
+      const store = await ready();
+      store.toggleSentList();
+      await flushAll();
+      store.toggleSentList();
+      api.GET_PfmSyncedResults.mockClear();
+      store.setScope('all');
+      await flushAll();
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+      expect(store.sent()).toBeNull();
+    });
+
+    it('a stale response is ignored: a slow old filter cannot overwrite the newer one', async () => {
+      const slow = deferredPage();
+      api.GET_PfmSyncedResults.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(ok({ items: [], total: 2, page: 1, limit: 10 }));
+      const store = await ready();
+      store.pickSentFilter(SP);
+      store.pickSentFilter(TYPE);
+      await flushAll();
+      expect(store.sent()?.total).toBe(2);
+      slow.resolve(ok({ items: [], total: 99, page: 1, limit: 10 }));
+      await flushAll();
+      expect(store.sent()?.total).toBe(2);
+      expect(store.sentState()).toEqual({ loading: false, error: false });
+    });
+
+    it('a stale failure is ignored too', async () => {
+      let fail!: (e: Error) => void;
+      api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise((_, rej) => (fail = rej))).mockResolvedValueOnce(ok({ items: [], total: 2, page: 1, limit: 10 }));
+      const store = await ready();
+      store.pickSentFilter(SP);
+      store.pickSentFilter(TYPE);
+      await flushAll();
+      fail(new Error('late'));
+      await flushAll();
+      expect(store.sentState().error).toBe(false);
+    });
+
+    it('a response that arrives after the list was closed is ignored', async () => {
+      const slow = deferredPage();
+      api.GET_PfmSyncedResults.mockReturnValueOnce(slow.promise);
+      const store = await ready();
+      store.toggleSentList();
+      store.toggleSentList();
+      slow.resolve(ok({ items: [], total: 7, page: 1, limit: 10 }));
+      await flushAll();
+      expect(store.sent()).toBeNull();
+      expect(store.sentState().loading).toBe(false);
+    });
+
+    it('an error sets the section error and Retry recovers; an envelope without data is an error', async () => {
+      api.GET_PfmSyncedResults.mockRejectedValueOnce(new Error('boom'));
+      const store = await ready();
+      store.toggleSentList();
+      await flushAll();
+      expect(store.sentState()).toEqual({ loading: false, error: true });
+      await store.retrySent();
+      expect(store.sentState()).toEqual({ loading: false, error: false });
+      api.GET_PfmSyncedResults.mockResolvedValueOnce({ successfulRequest: false, data: null });
+      await store.retrySent();
+      expect(store.sentState().error).toBe(true);
+    });
+
+    it('sentTotal: the PRMS total of the summary, then the filter count, then the loaded list total', async () => {
+      const store = await ready();
+      expect(store.sentTotal()).toBe(0);
+      store.summary.set({
+        ...summary('mine'),
+        pipeline: {
+          ...summary('mine').pipeline,
+          stages: [
+            { key: 'approved', group: 'in_prms', value: 5 },
+            { key: 'pending_review', group: 'in_prms', value: 4 },
+            { key: 'rejected', group: 'in_prms', value: 2 },
+            { key: 'ready_to_sync', group: 'in_star', value: 9 }
+          ]
+        }
+      });
+      expect(store.sentTotal()).toBe(11);
+      const slow = deferredPage();
+      api.GET_PfmSyncedResults.mockReturnValueOnce(slow.promise);
+      store.pickSentFilter(SP);
+      expect(store.sentTotal()).toBe(3);
+      slow.resolve(ok({ items: [], total: 3, page: 1, limit: 10 }));
+      await flushAll();
+      expect(store.sentTotal()).toBe(3);
+      api.GET_PfmSyncedResults.mockResolvedValueOnce(ok({ items: [], total: 4, page: 1, limit: 10 }));
+      await store.retrySent();
+      expect(store.sentTotal()).toBe(4);
     });
   });
 });

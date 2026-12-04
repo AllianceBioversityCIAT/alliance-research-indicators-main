@@ -2404,6 +2404,11 @@ describe('ApiService', () => {
       expect(urlOf()).toBe('pooled-funding-monitor/queue?scope=mine&sp=SP01&type=3');
     });
 
+    it('synced results carry the filters and paging, and omit the empty ones', () => {
+      service.GET_PfmSyncedResults({ scope: 'all', sp: 'SP01', type: null, status: 'pending_review', search: 'a b', page: 2, limit: 10 });
+      expect(urlOf()).toBe('pooled-funding-monitor/synced-results?scope=all&sp=SP01&status=pending_review&search=a%20b&page=2&limit=10');
+    });
+
     it('project results encode the code and reuse the query', () => {
       service.GET_PfmProjectResults('A 1/2', { scope: 'all', chip: 'synced' });
       expect(urlOf()).toBe('pooled-funding-monitor/queue/projects/A%201%2F2/results?scope=all&chip=synced');
