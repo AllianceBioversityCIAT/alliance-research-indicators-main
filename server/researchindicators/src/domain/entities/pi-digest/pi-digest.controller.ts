@@ -131,12 +131,12 @@ export class PiDigestController {
   @ApiOperation({
     summary: 'Send the digest of one PI now',
     description:
-      'Sends the digest of the PI named by carnet, without waiting for the slot. The period is the last 7 days (weekly) or 14 days (biweekly), from the configured FREQUENCY. Works whether ENABLED is true or false. Writes nothing to the run table or the delivery log. Outside Prod the email goes only to the configured test address, with an empty CC; with no test address nothing is sent.',
+      'Sends the digest of the PI named by carnet, without waiting for the slot. The period is the last 7 days (weekly) or 14 days (biweekly), from the configured FREQUENCY. Works whether ENABLED is true or false. Writes nothing to the run table or the delivery log. Outside Prod, when a test address is configured the email goes only to it, with an empty CC; with none configured it goes to the real recipients (the non-Prod mail environment has a mediator).',
   })
   @ApiBody({ type: PiDigestManualSendDto })
   @ApiOkResponse({
     description:
-      'The send was confirmed. Returns carnet, environment, frequency, period (ISO UTC), subject and the actual to and cc. 400 invalid carnet or FREQUENCY, 404 not a PI, 422 PI without email or non-Prod without a test address, 502 send not confirmed.',
+      'The send was confirmed. Returns carnet, environment, frequency, period (ISO UTC), subject and the actual to and cc. 400 invalid carnet or FREQUENCY, 404 not a PI, 422 PI without email, 502 send not confirmed.',
   })
   @UsePipes(
     new ValidationPipe({

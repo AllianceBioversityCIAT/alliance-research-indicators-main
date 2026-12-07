@@ -255,19 +255,25 @@ describe('PiDigestDeliveryService', () => {
           subject: `Digest C1 ${BASE_START.toISOString()}`,
           to: ['pi1@example.org'],
           cc: [],
-          message: { text: '<html><body>Digest C1</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>Digest C1</body></html>'),
+          },
         },
         {
           subject: `Digest C2 ${BASE_START.toISOString()}`,
           to: ['pi2@example.org'],
           cc: [],
-          message: { text: '<html><body>Digest C2</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>Digest C2</body></html>'),
+          },
         },
         {
           subject: `Digest C3 ${BASE_START.toISOString()}`,
           to: ['pi3@example.org'],
           cc: [],
-          message: { text: '<html><body>Digest C3</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>Digest C3</body></html>'),
+          },
         },
       ]);
       expect(rows().map((r) => [r.carnet, r.status, r.error_message])).toEqual([
@@ -486,7 +492,9 @@ describe('PiDigestDeliveryService', () => {
           subject: `Digest C1 ${BASE_START.toISOString()}`,
           to: ['qa@example.org', 'qa2@example.org'],
           cc: [],
-          message: { text: '<html><body>Digest C1</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>Digest C1</body></html>'),
+          },
         },
       ]);
       const row = rowOf('C1');
@@ -500,7 +508,7 @@ describe('PiDigestDeliveryService', () => {
       ]);
     });
 
-    it('TEST with no test address: every PI FAILED, zero sends, no fallback to the real recipients', async () => {
+    it('TEST with no test address: SENT to the real recipients, intended = actual', async () => {
       digest.aggregateAll.mockResolvedValue(threePis());
       recipientsRepo.activeDelegateEmailsByCarnet.mockResolvedValue(
         new Map([['C1', ['d1@example.org']]]),
@@ -510,22 +518,48 @@ describe('PiDigestDeliveryService', () => {
 
       await service.run(makeRun(TEST), config);
 
-      expect(messages.sendEmailConfirmed).not.toHaveBeenCalled();
+      expect(messages.sendEmailConfirmed).toHaveBeenCalledTimes(3);
+      expect(sent()[0]).toStrictEqual({
+        subject: `Digest C1 ${BASE_START.toISOString()}`,
+        to: ['pi1@example.org'],
+        cc: ['d1@example.org'],
+        message: {
+          socketFile: Buffer.from('<html><body>Digest C1</body></html>'),
+        },
+      });
       expect(rows()).toHaveLength(3);
       for (const row of rows()) {
-        expect(row.status).toBe(PiDigestLogStatusEnum.FAILED);
-        expect(row.error_message).toBe('no test address configured');
-        expect(row.to_emails).toEqual([]);
-        expect(row.cc_emails).toEqual([]);
+        expect(row.status).toBe(PiDigestLogStatusEnum.SENT);
+        expect(row.error_message).toBeNull();
+        expect(row.to_emails).toEqual(row.intended_to_emails);
+        expect(row.cc_emails).toEqual(row.intended_cc_emails);
       }
-      expect(rowOf('C1').intended_to_emails).toEqual(['pi1@example.org']);
-      expect(rowOf('C1').intended_cc_emails).toEqual(['d1@example.org']);
+      expect(rowOf('C1').to_emails).toEqual(['pi1@example.org']);
+      expect(rowOf('C1').cc_emails).toEqual(['d1@example.org']);
       expect(runs.close).toHaveBeenCalledWith(
         7,
         PiDigestRunStatusEnum.COMPLETED,
-        { pi_count: 3, sent_count: 0, failed_count: 3 },
+        { pi_count: 3, sent_count: 3, failed_count: 0 },
         null,
       );
+    });
+
+    it('the body is the rendered HTML in socketFile as a Buffer, and text is unset (KZ-001)', async () => {
+      digest.aggregateAll.mockResolvedValue([
+        makePayload('C1', 'pi1@example.org'),
+      ]);
+
+      await service.run(makeRun(), makeConfig());
+
+      const message = sent()[0].message as {
+        socketFile?: unknown;
+        text?: unknown;
+      };
+      expect(Buffer.isBuffer(message.socketFile)).toBe(true);
+      expect((message.socketFile as Buffer).toString()).toBe(
+        '<html><body>Digest C1</body></html>',
+      );
+      expect(message.text).toBeUndefined();
     });
 
     it('PROD: the real recipients, the test address ignored, no Bcc', async () => {
@@ -543,7 +577,9 @@ describe('PiDigestDeliveryService', () => {
           subject: `Digest C1 ${BASE_START.toISOString()}`,
           to: ['pi1@example.org'],
           cc: ['d1@example.org'],
-          message: { text: '<html><body>Digest C1</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>Digest C1</body></html>'),
+          },
         },
       ]);
       const row = rowOf('C1');
@@ -887,7 +923,9 @@ describe('PiDigestDeliveryService', () => {
       );
       expect(again.subject).toBe(row.subject);
       expect(sent()[0].subject).toBe(again.subject);
-      expect(sent()[0].message.text).toBe(again.html);
+      expect((sent()[0].message.socketFile as Buffer).toString()).toBe(
+        again.html,
+      );
     });
   });
 });

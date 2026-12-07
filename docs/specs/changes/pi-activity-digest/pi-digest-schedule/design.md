@@ -233,7 +233,7 @@ The whole body is inside **one run-level try/catch**. Any throw that escapes a p
    | Aggregation failed (step 3) | FAILED, that error |
    | Render `ok: false` | FAILED, render error |
    | `pi.email` blank | FAILED, *PI has no email address* |
-   | `TEST` and no test address | FAILED, *no test address configured* |
+   | `TEST` and no test address | ~~FAILED, *no test address configured*~~ → sent to the real recipients, intercepted by the non-Prod mediator (T-08, DD-5 amended) |
    | Otherwise: `await sendEmailConfirmed(...)`, with no Bcc (OQ-6) | SENT; a rejection **or a timeout (30 s)** → FAILED with the error |
 
    The row is inserted **after** the outcome. A failed insert is logged as an error naming the carnet and the outcome, and the run continues (DD-7). That leaves the accepted overlap risk (C-4, requirements R-PDS-005 note).
@@ -248,7 +248,7 @@ The whole body is inside **one run-level try/catch**. Any throw that escapes a p
 3. Period = `defaultPeriod(frequency, now)` (DD-18).
 4. `PiDigestService.aggregateForPi(carnet, period)`; its `NotFoundException` passes through as 404.
 5. Blank PI email → 422 before any delegate lookup or send.
-6. Non-Prod with no test address → 422 (R-PDS-008, no fallback).
+6. ~~Non-Prod with no test address → 422~~ Removed at T-08: non-Prod with no test address sends to the real recipients and the mediator intercepts it (DD-5 amended).
 7. `activeDelegateEmailsByCarnet([carnet])` → `buildRecipients` → `renderer.render(payload)` → `MessageMicroservice.sendEmailConfirmed`. A rejection or timeout → 502 (`BadGatewayException`).
 8. No write to `pi_digest_runs` or `pi_digest_delivery_log` (DD-19). One application log line, `pi-digest manual send carnet=<c> env=<e> outcome=<sent|failed> reason=<code>`, with no address and no body (NFR-PDS-003).
 
@@ -268,7 +268,7 @@ None.
 ## 8. Security & authorization
 
 - **Parameters:** editing remains SYSTEM_ADMIN + TECHNICAL_SUPPORT (OQ-3).
-- **Manual send (amendment 2026-12-07):** `POST /api/pi-digest/send` is SYSTEM_ADMIN only, through the controller's class-level guard. It returns the actual recipients to that admin; it never logs them. Outside Prod it can only reach the test address (R-PDS-008).
+- **Manual send (amendment 2026-12-07):** `POST /api/pi-digest/send` is SYSTEM_ADMIN only, through the controller's class-level guard. It returns the actual recipients to that admin; it never logs them. Outside Prod it reaches the test address when one is configured, otherwise the real recipients through the non-Prod mediator (R-PDS-008 as amended at T-08).
 - **Log contents:** the log holds addresses and payloads, and no endpoint exposes it.
 - **Environment decision:** `AppConfig.ARI_IS_PRODUCTION === true` → `PROD`; anything else → `TEST` (fail-safe). The value is stored on the run, and `TEST` runs never consume a Prod slot or move a Prod period (DD-15, S-3).
 - **Shared Dev database:** every developer's native server is `TEST` and competes for the same Dev slot. Whichever wins sends to the shared test address. At the HITL, the owner keeps only one server running with the digest enabled, or accepts that the winner may be a local process (P-9).

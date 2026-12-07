@@ -391,6 +391,43 @@ describe('PI digest preview mounted by the real AppModule (P-14)', () => {
         expect(body.to).toEqual(['qa@example.org']);
         expect(body.cc).toEqual([]);
         expect(JSON.stringify(body)).not.toContain('ada@example.org');
+        const message = body.message as {
+          socketFile?: unknown;
+          text?: unknown;
+        };
+        expect(Buffer.isBuffer(message.socketFile)).toBe(true);
+        expect((message.socketFile as Buffer).length).toBeGreaterThan(0);
+        expect((message.socketFile as Buffer).toString()).toContain('<html');
+        expect(message.text).toBeUndefined();
+      } finally {
+        sendConfirmed.mockRestore();
+        spies.forEach((spy) => spy.mockRestore());
+      }
+    });
+
+    it('SYSTEM_ADMIN with no test address receives 200 and the real recipients', async () => {
+      const raw = (value: string | null, found = true) => ({ value, found });
+      const spies = [
+        jest
+          .spyOn(EnvAppConfigUtil.prototype, 'PI_DIGEST_FREQUENCY')
+          .mockResolvedValue(raw('weekly')),
+        jest
+          .spyOn(EnvAppConfigUtil.prototype, 'PI_DIGEST_TEST_TO_EMAIL')
+          .mockResolvedValue(raw(null, false)),
+      ];
+      const sendConfirmed = jest
+        .spyOn(MessageMicroservice.prototype, 'sendEmailConfirmed')
+        .mockResolvedValue(undefined);
+      try {
+        const res = await request(app.getHttpServer())
+          .post('/api/pi-digest/send')
+          .send({ carnet: 'C12345' });
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.environment).toBe('TEST');
+        expect(res.body.data.to).toEqual(['ada@example.org']);
+        expect(sendConfirmed).toHaveBeenCalledTimes(1);
+        expect(sendConfirmed.mock.calls[0][0].to).toEqual(['ada@example.org']);
       } finally {
         sendConfirmed.mockRestore();
         spies.forEach((spy) => spy.mockRestore());

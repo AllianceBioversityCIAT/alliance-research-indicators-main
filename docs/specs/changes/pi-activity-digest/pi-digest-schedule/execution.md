@@ -462,3 +462,19 @@
 - **Owner ruling, same message:** remove the test-address validation. The non-Prod environment has a mediator that delivers every email to the owner. Leader choice, within that ruling: the test address stays as an optional override (redirect when set, real recipients when empty), which keeps the existing redirect tests valid.
 - **Budget:** T-07 added ≈ 735 diff lines, so the run is ≈ 5,850 against the approved ≈ 5,650. T-08 is ≈ +150. The overrun is reported to the owner and was not re-approved before dispatch, because this is a defect fix the owner asked for directly.
 - **Attempt 1:** fresh `akili-implementer` (Sonnet; Grok is out of usage), effort medium.
+
+### T-08 attempt 1 — Implementer evidence
+
+- Changed: both services now send `message: { socketFile: Buffer.from(html) }` (no `text`); `no_test_address` path, constant and reason codes removed from both; the manual 422 for it removed (the 422 for a blank PI email stays); `buildRecipients` returns `actual = copy of intended` for non-Prod with no test address; controller Swagger text updated.
+- Specs/e2e: body assertions (`Buffer.isBuffer`, `toString()` equals rendered HTML, `text` undefined) in both services' specs; old "TEST no address -> all FAILED" and "-> 422" cases replaced by SENT-to-real-recipients cases; `buildRecipients` empty-address case now `actual` deep-equals `intended`; e2e asserts the Buffer body and adds a no-test-address 200 case.
+- Falsifier (a), HTML back in `text` in both services: `Tests: 9 failed, 32 passed, 41 total` (body, redirect, PROD, 3-PI isolation and snapshot cases red in both specs). Restored.
+- Falsifier (b), no-test-address failure re-added in both services: `Tests: 2 failed, 39 passed, 41 total`. Reds: delivery "TEST with no test address: SENT to the real recipients, intended = actual", manual "TEST without a test address sends to the real To and CC". Restored.
+- Gates: `npm test -- --silent` 481 suites / 5192 tests passed; pi-digest e2e (local scratch container, 127.0.0.1:3307) 18 passed; `npm run build` ok; `npx eslint src/domain/entities/pi-digest test/pi-digest.e2e-spec.ts` clean (exit 0; first run caught an unused import, fixed).
+- **Reviewer attempt 1 (akili-reviewer, Opus): PASS.** All 7 checks hold.
+  - Doc advisories fixed by the Leader in the same commit: design §5.4 table, §5.5 step 6, §8, the R-PDS-012 bullet, and the T-06 step-2 recipient check (now conditional on whether a test address is configured).
+  - The optional e2e advisory (cc and Buffer on the no-address case) was not taken; the unit tests cover it.
+- **Leader re-measure:**
+  - `Test Suites: 481 passed, 481 total` / `Tests: 5192 passed, 5192 total`
+  - build exit 0
+  - eslint exit 0
+- **T-08 stays `[~]`** until the owner sees a non-empty body in the inbox.

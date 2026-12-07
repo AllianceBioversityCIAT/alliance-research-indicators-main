@@ -126,15 +126,20 @@ describe('buildRecipients', () => {
       expect(result.actual.to).toEqual(['qa@example.org', 'dev@example.org']);
     });
 
-    it('an empty test address list gives an empty actual To, never the real PI', () => {
+    it('an empty test address list gives actual = a copy of intended', () => {
       const result = buildRecipients(
         'pi@example.org',
         ['d@example.org'],
         TEST,
         [],
       );
-      expect(result.actual).toEqual({ to: [], cc: [] });
-      expect(result.intended.to).toEqual(['pi@example.org']);
+      expect(result.actual).toEqual(result.intended);
+      expect(result.actual).toEqual({
+        to: ['pi@example.org'],
+        cc: ['d@example.org'],
+      });
+      expect(result.actual.to).not.toBe(result.intended.to);
+      expect(result.actual.cc).not.toBe(result.intended.cc);
     });
 
     it('treats an unrecognised environment as non-Prod (fail safe)', () => {

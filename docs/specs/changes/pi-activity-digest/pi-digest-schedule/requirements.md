@@ -385,7 +385,7 @@ The application log carries one summary line per run, with the slot, the PI coun
 A SYSTEM_ADMIN SHALL be able to send the digest of **one** PI, named by carnet, on demand, without waiting for the slot. It exists to test the digest and to re-send one PI's digest when needed.
 
 - The period is `[now − 7 days, now)` for `weekly` or `[now − 14 days, now)` for `biweekly`, taken from the configured `FREQUENCY` at the moment of the request. It is **not** the PI's R-PDS-005 period.
-- Recipients and the non-Prod redirect follow R-PDS-006 and R-PDS-008 exactly: To the PI, CC the active delegates; outside Prod, To = the test address and CC empty.
+- Recipients and the non-Prod redirect follow R-PDS-006 and R-PDS-008 exactly: To the PI, CC the active delegates; outside Prod, To = the test address and CC empty **when a test address is configured**; otherwise the real recipients, intercepted by the non-Prod mediator (T-08).
 - It works whether `ENABLED` is `true` or `false`. `SEND_DAY` and `SEND_TIME` play no part.
 - It writes **nothing** to the run table or the delivery log, so the scheduled digest (its slot, cycle guard and every PI's period) is unaffected. The outcome is returned in the response and written as one application log line.
 

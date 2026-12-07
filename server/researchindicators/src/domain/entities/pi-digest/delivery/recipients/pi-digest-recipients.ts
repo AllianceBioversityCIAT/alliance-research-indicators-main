@@ -10,7 +10,7 @@ export interface PiDigestAddressees {
 export interface PiDigestRecipients {
   /** The Prod recipients, always computed and stored in the log row. */
   intended: PiDigestAddressees;
-  /** Where the email really goes: `intended` in Prod, the test addresses outside it. */
+  /** Where the email really goes: `intended` in Prod or with no test address, the test addresses otherwise. */
   actual: PiDigestAddressees;
 }
 
@@ -20,9 +20,10 @@ const normalizeAddress = (address: string): string =>
 /**
  * To = the PI. CC = the delegates, de-duplicated ignoring case and surrounding
  * spaces, blanks dropped, and the PI's own address removed (R-PDS-006).
- * Outside Prod the real recipients are replaced by the test addresses and CC is
- * emptied, while `intended` is kept for the log (R-PDS-008). Only `PROD` ever
- * reaches real people: any other value is redirected.
+ * Outside Prod, when test addresses are configured, the real recipients are
+ * replaced by them and CC is emptied; with none configured the email goes to
+ * `intended` (the non-Prod mail environment has a mediator). `intended` is
+ * always kept for the log (R-PDS-008).
  */
 export function buildRecipients(
   piEmail: string | null | undefined,
@@ -49,9 +50,10 @@ export function buildRecipients(
   };
 
   const isProd = environment === PiDigestEnvironmentEnum.PROD;
-  const actual: PiDigestAddressees = isProd
-    ? { to: [...intended.to], cc: [...intended.cc] }
-    : { to: [...testAddresses], cc: [] };
+  const redirect = !isProd && testAddresses.length > 0;
+  const actual: PiDigestAddressees = redirect
+    ? { to: [...testAddresses], cc: [] }
+    : { to: [...intended.to], cc: [...intended.cc] };
 
   return { intended, actual };
 }

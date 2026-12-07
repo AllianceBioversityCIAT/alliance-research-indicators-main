@@ -15,7 +15,6 @@ import {
 import { PiDigestService } from '../pi-digest.service';
 import type { PiDigestConfig } from './config/pi-digest-config.parser';
 import {
-  PiDigestEnvironmentEnum,
   PiDigestLogStatusEnum,
   PiDigestRunStatusEnum,
 } from './enum/pi-digest-delivery.enum';
@@ -35,14 +34,12 @@ import {
 } from './repositories/pi-digest-run.repository';
 
 const NO_PI_EMAIL = 'PI has no email address';
-const NO_TEST_ADDRESS = 'no test address configured';
 
 /** The `reason=<code>` of a per-PI failure line. Never an address or a body. */
 type FailureReason =
   | 'aggregation_failed'
   | 'render_failed'
   | 'no_pi_email'
-  | 'no_test_address'
   | 'send_failed'
   | 'unexpected';
 
@@ -273,12 +270,6 @@ export class PiDigestDeliveryService {
       if (entry.email.trim() === '') {
         return failed('no_pi_email', NO_PI_EMAIL, subject);
       }
-      if (
-        env !== PiDigestEnvironmentEnum.PROD &&
-        cfg.testAddresses.length === 0
-      ) {
-        return failed('no_test_address', NO_TEST_ADDRESS, subject);
-      }
       if (rendered?.ok !== true) {
         return failed('unexpected', 'No rendered email for the PI');
       }
@@ -287,7 +278,7 @@ export class PiDigestDeliveryService {
         subject: rendered.email.subject,
         to: recipients.actual.to,
         cc: recipients.actual.cc,
-        message: { text: rendered.email.html },
+        message: { socketFile: Buffer.from(rendered.email.html) },
       };
       try {
         await this.messages.sendEmailConfirmed(email);

@@ -135,7 +135,9 @@ describe('PiDigestManualSendService', () => {
           subject: 'STAR Portfolio Digest | test',
           to: [TEST_ADDRESS],
           cc: [],
-          message: { text: '<html><body>digest</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>digest</body></html>'),
+          },
         },
       ]);
       expect(result).toEqual({
@@ -152,6 +154,33 @@ describe('PiDigestManualSendService', () => {
       });
     });
 
+    it('the body is the rendered HTML in socketFile as a Buffer, and text is unset (KZ-001)', async () => {
+      await service.send('C1', NOW);
+
+      const message = sent()[0].message as {
+        socketFile?: unknown;
+        text?: unknown;
+      };
+      expect(Buffer.isBuffer(message.socketFile)).toBe(true);
+      expect((message.socketFile as Buffer).toString()).toBe(
+        '<html><body>digest</body></html>',
+      );
+      expect(message.text).toBeUndefined();
+    });
+
+    it('TEST without a test address sends to the real To and CC', async () => {
+      envConfig.PI_DIGEST_TEST_TO_EMAIL.mockResolvedValue(read(' , '));
+
+      const result = await service.send('C1', NOW);
+
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0].to).toEqual([PI_EMAIL]);
+      expect(sent()[0].cc).toEqual([DELEGATE]);
+      expect(result.environment).toBe('TEST');
+      expect(result.to).toEqual([PI_EMAIL]);
+      expect(result.cc).toEqual([DELEGATE]);
+    });
+
     it('PROD sends To the PI and CC the delegates', async () => {
       appConfig.ARI_IS_PRODUCTION = true;
       envConfig.PI_DIGEST_TEST_TO_EMAIL.mockResolvedValue(read(null));
@@ -163,7 +192,9 @@ describe('PiDigestManualSendService', () => {
           subject: 'STAR Portfolio Digest | test',
           to: [PI_EMAIL],
           cc: [DELEGATE],
-          message: { text: '<html><body>digest</body></html>' },
+          message: {
+            socketFile: Buffer.from('<html><body>digest</body></html>'),
+          },
         },
       ]);
       expect(result.environment).toBe('PROD');
@@ -184,16 +215,6 @@ describe('PiDigestManualSendService', () => {
   });
 
   describe('rejections send nothing', () => {
-    it('TEST without a test address is 422 and does not fall back', async () => {
-      envConfig.PI_DIGEST_TEST_TO_EMAIL.mockResolvedValue(read(' , '));
-
-      await expect(service.send('C1', NOW)).rejects.toBeInstanceOf(
-        UnprocessableEntityException,
-      );
-      expect(sent()).toEqual([]);
-      expect(messages.sendEmail).not.toHaveBeenCalled();
-    });
-
     it('a blank PI email is 422 before any delegate lookup', async () => {
       digest.aggregateForPi.mockResolvedValue(payload('   '));
 

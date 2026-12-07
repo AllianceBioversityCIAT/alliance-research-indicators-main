@@ -38,7 +38,6 @@ type ManualReason =
   | 'aggregation_failed'
   | 'render_failed'
   | 'no_pi_email'
-  | 'no_test_address'
   | 'send_failed';
 
 /**
@@ -111,17 +110,6 @@ export class PiDigestManualSendService {
         new UnprocessableEntityException('The PI has no email address'),
       );
     }
-    if (
-      environment !== PiDigestEnvironmentEnum.PROD &&
-      config.testAddresses.length === 0
-    ) {
-      throw failed(
-        'no_test_address',
-        new UnprocessableEntityException(
-          'No test address is configured; nothing was sent',
-        ),
-      );
-    }
 
     const delegates =
       await this.recipientsRepository.activeDelegateEmailsByCarnet([carnet]);
@@ -143,7 +131,7 @@ export class PiDigestManualSendService {
       subject: email.subject,
       to: actual.to,
       cc: actual.cc,
-      message: { text: email.html },
+      message: { socketFile: Buffer.from(email.html) },
     };
     try {
       await this.messages.sendEmailConfirmed(body);

@@ -367,7 +367,7 @@ graph TD
 
 ### T-08 — Fix: HTML body in `socketFile`, test address optional (2026-12-07, Dev HITL finding)
 
-- **Status:** [ ] todo · **Size:** S · **Dependencies:** T-07
+- **Status:** [~] code done, waiting owner inbox check · **Size:** S · **Dependencies:** T-07
 - **Requirements covered:** R-PDS-008 (amended), its "Test address empty outside Prod" scenario (amended), R-PDS-012 "Dev manual send" and "Email body"; DD-5 (amended), DD-20
 - **Scope:**
   - `D/pi-digest-delivery.service.ts` and `D/pi-digest-manual-send.service.ts`: build `message: { socketFile: Buffer.from(html) }` with no `text`.
@@ -384,8 +384,8 @@ graph TD
   - (b) Restore the `no_test_address` failure → the empty-address cases go red.
 - **Review:** `full`.
 - **Done when:**
-  - [ ] Both reds are quoted.
-  - [ ] `npm test -- --silent`, the pi-digest e2e, the build and `npx eslint` are green.
+  - [x] Both reds are quoted.
+  - [x] `npm test -- --silent`, the pi-digest e2e, the build and `npx eslint` are green.
   - [ ] The owner sees a non-empty body in the inbox (manual send on Dev).
 - **Skills:** `nestjs-expert`, `tdd`
 
@@ -407,7 +407,8 @@ graph TD
   2. After the slot passes, take read-only queries:
      - `pi_digest_runs` (1 row, COMPLETED)
      - log counts by status
-     - `SELECT COUNT(*) FROM pi_digest_delivery_log WHERE JSON_SEARCH(to_emails, 'one', '%@cgiar.org') IS NOT NULL AND environment = 'TEST'`, expected **0** unless the test address itself is a CGIAR mailbox; if it is, compare to that exact address instead.
+     - **With a test address configured:** `SELECT COUNT(*) FROM pi_digest_delivery_log WHERE JSON_SEARCH(to_emails, 'one', '%@cgiar.org') IS NOT NULL AND environment = 'TEST'`, expected **0** unless the test address itself is a CGIAR mailbox; if it is, compare to that exact address instead.
+     - **With no test address (allowed since T-08):** the check becomes `to_emails = intended_to_emails` and `cc_emails = intended_cc_emails` for every SENT row, and the owner confirms that the mediator caught the emails.
   3. The owner checks the inbox: subjects, a sample body, no CC.
   4. Measurements as listed under *Requirements covered*.
   5. To repeat the timing runs: the owner moves the send time to the next quarter hour on another weekday, or the agent runs `PiDigestDeliveryService.run` through a one-off script against Dev **with the TEST redirect active**. That is an owner decision at the HITL.
