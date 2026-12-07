@@ -322,7 +322,7 @@ graph TD
 
 ### T-06 — Dev HITL: a live run, measurements, full gates
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-05, and the owner has applied the T-01 migration on Dev (or the `dev` merge pipeline did)
+- **Status:** [~] in progress · **Size:** M · **Dependencies:** T-05, and the owner has applied the T-01 migration on Dev (or the `dev` merge pipeline did)
 - **Requirements covered:**
   - NFR-PDS-001: the pool connections measured during a live run (`SHOW PROCESSLIST` sampled every second; report the max), compared with DD-11 (≤ 8)
   - NFR-PDS-002: 3 timed full runs plus 3 timed `aggregateForPi` calls; report the spread

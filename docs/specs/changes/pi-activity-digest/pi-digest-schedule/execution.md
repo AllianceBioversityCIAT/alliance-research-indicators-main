@@ -406,3 +406,8 @@
   - `app_config` `EMAIL.PI_DIGEST.%` → `[]`.
   - **Migration `1796400219042-createPiDigestDelivery` is not applied on Dev.** T-06 cannot start. The owner applies the migration (standing rule: the agent never applies migrations to a shared DB).
 - **Not started; status left `[ ]`.** Handed to the owner with the HITL steps.
+- **Owner applied the migration on Dev (2026-12-04).** Owner: "ya apliqué la migración en Dev".
+  - Leader read-only check: `migrations` holds `CreatePiDigestDelivery1796400219042`.
+  - Tables `pi_digest_runs` and `pi_digest_delivery_log` exist.
+  - Seeds: ENABLED=`false`, FREQUENCY=`weekly`, SEND_DAY=`MONDAY`, SEND_TIME=`08:00`, TEST_TO_EMAIL=`''`.
+  - T-06 is now `[~]`, waiting on the owner's live-run setup.
