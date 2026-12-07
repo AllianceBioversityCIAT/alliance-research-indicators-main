@@ -81,6 +81,7 @@ import { InstitutionalKpisModule } from '../entities/institutional-kpis/institut
 import { StrategicObjectivesModule } from '../entities/strategic-objectives/strategic-objectives.module';
 import { ImpactOutcomesModule } from '../entities/impact-outcomes/impact-outcomes.module';
 import { PiDelegatesModule } from '../entities/pi-delegates/pi-delegates.module';
+import { PiDigestModule } from '../entities/pi-digest/pi-digest.module';
 import { PooledFundingMonitorModule } from '../entities/pooled-funding-monitor/pooled-funding-monitor.module';
 import { UsersModule } from '../entities/users/users.module';
 import { ImpersonationModule } from '../entities/impersonation/impersonation.module';
@@ -472,6 +473,10 @@ const children: Routes = [
   {
     path: 'pi-delegates',
     module: PiDelegatesModule,
+  },
+  {
+    path: 'pi-digest',
+    module: PiDigestModule,
   },
   {
     path: 'pooled-funding-monitor',

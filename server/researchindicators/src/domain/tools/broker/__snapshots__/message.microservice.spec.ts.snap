@@ -1,0 +1,41 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`MessageMicroservice sendEmail emits the message object under the "send" pattern, not awaited 1`] = `
+{
+  "auth": {
+    "password": "secret",
+    "username": "client-id",
+  },
+  "data": {
+    "emailBody": {
+      "bcc": [
+        "bcc@example.test",
+      ],
+      "cc": [
+        "cc@example.test",
+      ],
+      "message": {
+        "socketFile": {
+          "data": [
+            102,
+            105,
+            108,
+            101,
+          ],
+          "type": "Buffer",
+        },
+        "text": "<p>Body</p>",
+      },
+      "subject": "Subject",
+      "to": [
+        "to@example.test",
+      ],
+    },
+    "environment": "dev",
+    "from": {
+      "email": "from@example.test",
+      "name": "STAR",
+    },
+  },
+}
+`;

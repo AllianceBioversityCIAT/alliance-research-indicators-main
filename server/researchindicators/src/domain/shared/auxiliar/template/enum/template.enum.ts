@@ -13,6 +13,7 @@ export enum TemplateEnum {
   DIRECTLY_APPROVED = 'directly-approved',
   INNOVATION_LEVEL_SEVEN = 'innovation-level-seven',
   CAPDEV_BULK_UPLOAD_SUMMARY = 'capdev-bulk-upload-summary',
+  PI_ACTIVITY_DIGEST = 'pi-activity-digest',
 }
 
 export type WelcomeEmailTemplate = {

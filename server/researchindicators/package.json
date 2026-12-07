@@ -22,6 +22,7 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:pi-digest-tz": "TZ=America/Bogota PI_DIGEST_EXPECT_TZ=America/Bogota jest src/domain/entities/pi-digest/delivery && TZ=UTC PI_DIGEST_EXPECT_TZ=UTC jest src/domain/entities/pi-digest/delivery",
     "test:fixtures": "jest --config ./test/jest-fixtures.json",
     "test:integration": "jest --config ./test/jest-integration.json",
     "compose:up:dev": "docker-compose up dev -d",
