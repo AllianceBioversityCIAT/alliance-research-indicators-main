@@ -21,7 +21,7 @@ export class PfmSyncedByTypeCardComponent {
   pick = output<PfmSentFilter>();
 
   /** The steel blue of the Sync activity scale; the track is the card's neutral background. */
-  readonly barFill = 'var(--ac-pfm-month-5)';
+  readonly barFill = 'var(--ac-pfm-ov-bar-type)';
 
   view = computed(() => {
     const rows = this.types().filter(t => t.synced > 0);

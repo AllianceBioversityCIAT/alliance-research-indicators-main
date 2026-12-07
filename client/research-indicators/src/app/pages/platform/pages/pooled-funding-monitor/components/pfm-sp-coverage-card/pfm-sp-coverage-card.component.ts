@@ -21,7 +21,7 @@ export class PfmSpCoverageCardComponent {
   pick = output<PfmSentFilter>();
 
   /** The section's dark navy (the same fill the other bars of the tab use for "in PRMS"). */
-  readonly barFill = 'var(--ac-pfm-accent-navy)';
+  readonly barFill = 'var(--ac-pfm-ov-bar-sp)';
 
   /** Programs with results in PRMS, most first; a bar never shrinks below 3% so a small one stays visible. */
   view = computed(() => {
