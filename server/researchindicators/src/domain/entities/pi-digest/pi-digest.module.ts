@@ -3,6 +3,7 @@
 import { Module } from '@nestjs/common';
 import { MessageMicroservice } from '../../tools/broker/message.microservice';
 import { PiDigestDeliveryService } from './delivery/pi-digest-delivery.service';
+import { PiDigestManualSendService } from './delivery/pi-digest-manual-send.service';
 import { PiDigestScheduler } from './delivery/pi-digest-scheduler.service';
 import { PiDigestDeliveryLogRepository } from './delivery/repositories/pi-digest-delivery-log.repository';
 import { PiDigestRecipientsRepository } from './delivery/repositories/pi-digest-recipients.repository';
@@ -26,6 +27,7 @@ import { PiDigestRepository } from './repositories/pi-digest.repository';
     PiDigestEmailRenderer,
     PiDigestScheduler,
     PiDigestDeliveryService,
+    PiDigestManualSendService,
     PiDigestRunRepository,
     PiDigestDeliveryLogRepository,
     PiDigestRecipientsRepository,

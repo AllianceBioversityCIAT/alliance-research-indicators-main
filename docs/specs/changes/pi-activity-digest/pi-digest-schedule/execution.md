@@ -411,3 +411,46 @@
   - Tables `pi_digest_runs` and `pi_digest_delivery_log` exist.
   - Seeds: ENABLED=`false`, FREQUENCY=`weekly`, SEND_DAY=`MONDAY`, SEND_TIME=`08:00`, TEST_TO_EMAIL=`''`.
   - T-06 is now `[~]`, waiting on the owner's live-run setup.
+
+## T-07 — Manual send for one PI (amendment 2026-12-07)
+
+- **Amendment:** owner request 2026-12-07. R-PDS-012 + design §4/§5.5 + DD-17..DD-19 + T-07 committed in ed791ca97. Owner rulings: no run or log row; works with ENABLED=false; tracked as T-07 in this child.
+- **Budget tripwire:** 5,118 of ≈ 5,200 used before T-07. T-07 is ≈ +450 LOC. The owner approved the re-estimate to **≈ 5,650 LOC / 12 rounds**. Owner: "si dale" (2026-12-07).
+- **Order:** T-07 runs before T-06.
+- **Attempt 1:** Implementer = Grok (Cursor `grok-4.7-high`) via Orca, effort medium; skills `nestjs-expert`, `tdd`, `api-design-principles`, `error-handling-patterns`.
+- **Runtime event, attempt 1 (2026-12-07):** the owner reports Grok is out of usage, so the Leader stopped the worker (dispatch `ctx_8d17082450b6`). No code had reached the tree; `git status` showed only `execution.md`. This was a provider-limit death, so the attempt counter is unchanged. Fallback (same as 2026-12-03/04): Claude `akili-implementer` (Sonnet, T2), effort medium. The Reviewer stays `akili-reviewer` (Opus), which keeps author ≠ auditor.
+
+### T-07 Implementer evidence (attempt 2, Claude `akili-implementer`, effort medium, 2026-12-07)
+
+- **Files:** new `delivery/pi-digest-environment.ts`, `delivery/pi-digest-manual-send.service.ts` (+ spec), `dto/pi-digest-manual-send.dto.ts`; edited parser (+ spec), scheduler (delegates to `piDigestEnvironment`), controller (+ spec provider), module (+ spec), `test/pi-digest.e2e-spec.ts`.
+- **Falsifier reds (each observed, then the service restored byte-identical):**
+  - (a) `defaultPeriod` replaced by a fixed other start: `biweekly is exactly [now - 14d, now)` red: `- "start": 2026-11-23T10:30:00.000Z` / `+ "start": 2026-12-02T10:30:00.000Z`; also the weekly case and the TEST response case. 3 failed, 9 passed.
+  - (b) TEST redirect dropped (PROD recipients always): `TEST redirects to the test address with an empty CC` red: `- "cc": Array []` / `+ "cc": ["delegate@example.org"]`, `- "qa@example.org"` / `+ "pi@example.org"`. 1 failed, 11 passed.
+  - (c) routed through `parsePiDigestConfig` (reads ENABLED): `ENABLED=false does not stop the send (DD-17)` red, and every send case with it, because the fakes hold ENABLED=false: `Received: [BadRequestException: ENABLED is 'false'; it must be 'weekly' or 'biweekly']`.
+  - (d) `sendEmail` instead of `sendEmailConfirmed`: `a rejected send (R-PDS-009) › is 502...` red: `Received promise resolved instead of rejected`; the two recipient cases also red (`Expected` the EmailBody array, `Received Array []`).
+- **Gates (from `server/researchindicators`):** `npm test -- --silent` -> `Test Suites: 481 passed, 481 total / Tests: 5190 passed, 5190 total`. e2e `npx jest --config test/jest-e2e.json test/pi-digest.e2e-spec.ts` -> 15 passed (4 new: empty body 400, blank carnet 400, extra field 400, non-admin 403), booted against the local scratch `ari_scratch_test` on 127.0.0.1:3307 (the suite's own guard aborts otherwise; the container had to be started with `docker start research_indicators_server_test_mysql`). No email sent, Dev DB untouched. `npm run build` exit 0. `npx eslint <12 changed files>` exit 0.
+- **Structural check (DD-19):** the service spec's Nest testing module registers neither `PiDigestRunRepository` nor `PiDigestDeliveryLogRepository` and compiles.
+- **Reviewer attempt 1 (akili-reviewer, Opus): FAIL.** Checks 1–12 hold: DD-17/18/19, the redirect, 502, status codes, logs, Swagger, KZ-001, scheduler parity, and DD-17 isolated by `PI_DIGEST_ENABLED not.toHaveBeenCalled` (spec:182).
+  - Issue 1: no 200 path at the HTTP layer. T-07 requires it, and the disqualifier exemption does not apply because the suite boots on local scratch.
+  - Issue 2: a whitespace-only carnet reaches `aggregateForPi` and returns 404, against R-PDS-012's blank → 400.
+  - Advisories:
+    - the log test filters lines before checking;
+    - the 403 test does not prove that nothing ran;
+    - the blank-email test is missing the `sendEmail` assertion;
+    - a render throw surfaces as 500.
+  - Leader: the 500 is accepted and recorded in design §4, together with the trimmed DTO line. Rework goes to the same implementer at effort high (attempt 2).
+
+### T-07 rework (Reviewer FAIL, attempt 2, effort high)
+
+- Added: 200 e2e (spies on `EnvAppConfigUtil.PI_DIGEST_FREQUENCY`/`TEST_TO_EMAIL` and `MessageMicroservice.sendEmailConfirmed`; asserts envelope, `to=['qa@example.org']`, `cc=[]`, `environment=TEST`, and that the EmailBody never contains `ada@example.org`); whitespace-only carnet 400 (DTO `@Transform` trim); 403 e2e now asserts `PiDigestManualSendService.send` never called; log test checks `@`/`<html` over all logged lines; blank-email unit test asserts `sendEmail` not called.
+- Falsifier (i), trim `@Transform` removed: `✕ a whitespace-only carnet is 400` (`Expected: 400 / Received: 404`) and the 200 e2e (`Expected: 200 / Received: 404`, carnet ' C12345 ' untrimmed). 2 failed, 15 passed.
+- Falsifier (ii-a), description changed: `✕ SYSTEM_ADMIN receives 200 ...` `Expected: "PI digest sent" / Received: "sent"`. (ii-b), controller passes `'OTHER'`: same test `Expected: 200 / Received: 404`. Both restored.
+- e2e: 17 passed on local scratch.
+- **Reviewer attempt 2 (akili-reviewer, Opus): PASS.** Both issues are fixed in the files: the 200 e2e at `test/pi-digest.e2e-spec.ts:361-398`, and the trimmed DTO with the whitespace → 400 e2e. Advisories 3–5 are applied, with no regression or scope creep. Its advisory 1 (a stale e2e comment) was fixed by the Leader as a comment-only edit.
+- **Leader re-measure (2026-12-07, no agent active):**
+  - `npm test -- --silent`: `Test Suites: 481 passed, 481 total` / `Tests: 5190 passed, 5190 total`.
+  - `npm run build`: exit 0.
+  - `npx eslint src/domain/entities/pi-digest test/pi-digest.e2e-spec.ts`: exit 0.
+  - e2e `test/pi-digest.e2e-spec.ts` (scratch): `Tests: 17 passed, 17 total`.
+- **The T-07 HITL folds into T-06:** the owner calls `POST /api/pi-digest/send` on Dev for one PI and confirms the inbox.
+- **T-07 DONE**, attempts 2 (1 FAIL, 1 PASS). The scratch MySQL container was started by the Implementer and is still running.

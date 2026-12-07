@@ -12,6 +12,7 @@ import {
   PiDigestRenderException,
 } from './email/pi-digest-email.errors';
 import { PiDigestEmailRenderer } from './email/pi-digest-email.renderer';
+import { PiDigestManualSendService } from './delivery/pi-digest-manual-send.service';
 import { PiDigestController } from './pi-digest.controller';
 import { PiDigestService } from './pi-digest.service';
 
@@ -31,6 +32,7 @@ describe('PiDigestController', () => {
       providers: [
         { provide: PiDigestService, useValue: { aggregateForPi } },
         { provide: PiDigestEmailRenderer, useValue: { render } },
+        { provide: PiDigestManualSendService, useValue: { send: jest.fn() } },
       ],
     }).compile();
     app = moduleRef.createNestApplication();

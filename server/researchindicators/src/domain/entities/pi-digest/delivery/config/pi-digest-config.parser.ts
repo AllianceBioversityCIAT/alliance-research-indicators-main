@@ -149,6 +149,30 @@ export function parsePiDigestConfig(
   };
 }
 
+export type PiDigestManualConfigResult =
+  | { ok: true; frequency: PiDigestFrequency; testAddresses: string[] }
+  | { ok: false; error: PiDigestConfigError };
+
+/**
+ * The config the manual send (R-PDS-012) needs: `FREQUENCY` and the test
+ * addresses. Same normalization as `parsePiDigestConfig`, but `ENABLED`,
+ * `SEND_DAY` and `SEND_TIME` are never read (DD-17). Pure.
+ */
+export function parsePiDigestManualConfig(
+  raw: Pick<PiDigestRawConfig, 'frequency' | 'testToEmail'>,
+): PiDigestManualConfigResult {
+  const frequencyRaw = normalize(raw.frequency);
+  const frequencyLower = frequencyRaw?.toLowerCase() ?? null;
+  if (frequencyLower !== 'weekly' && frequencyLower !== 'biweekly') {
+    return { ok: false, error: { key: 'FREQUENCY', value: frequencyRaw } };
+  }
+  return {
+    ok: true,
+    frequency: frequencyLower,
+    testAddresses: splitTestAddresses(normalize(raw.testToEmail)),
+  };
+}
+
 /** Comma-separated, each part trimmed, blanks dropped. No format validation. */
 export function splitTestAddresses(value: string | null): string[] {
   if (value == null) return [];

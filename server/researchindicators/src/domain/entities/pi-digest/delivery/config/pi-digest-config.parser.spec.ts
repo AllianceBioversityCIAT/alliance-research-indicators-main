@@ -4,6 +4,7 @@ import {
   PiDigestRawConfig,
   PiDigestRawRead,
   parsePiDigestConfig,
+  parsePiDigestManualConfig,
   splitTestAddresses,
 } from './pi-digest-config.parser';
 
@@ -243,5 +244,50 @@ describe('splitTestAddresses', () => {
   it('returns [] for null and for blanks', () => {
     expect(splitTestAddresses(null)).toEqual([]);
     expect(splitTestAddresses(' , ,')).toEqual([]);
+  });
+});
+
+describe('parsePiDigestManualConfig', () => {
+  const manual = (frequency: PiDigestRawRead, testToEmail = found('')) =>
+    parsePiDigestManualConfig({ frequency, testToEmail });
+
+  it.each([
+    ['biweekly', 'biweekly'],
+    [' WEEKLY ', 'weekly'],
+  ])('accepts %p as %p', (value, expected) => {
+    expect(manual(found(value))).toEqual({
+      ok: true,
+      frequency: expected,
+      testAddresses: [],
+    });
+  });
+
+  it.each([
+    ['missing', missing, null],
+    ['blank', found('   '), ''],
+    ['monthly', found(' monthly '), 'monthly'],
+  ])('rejects %s FREQUENCY naming the key and the value', (_, read, value) => {
+    expect(manual(read)).toEqual({
+      ok: false,
+      error: { key: 'FREQUENCY', value },
+    });
+  });
+
+  it('splits the test addresses like the scheduled parser', () => {
+    expect(
+      manual(found('weekly'), found(' qa@example.org , dev@example.org')),
+    ).toEqual({
+      ok: true,
+      frequency: 'weekly',
+      testAddresses: ['qa@example.org', 'dev@example.org'],
+    });
+  });
+
+  it('does not take ENABLED, SEND_DAY or SEND_TIME as input', () => {
+    // The scheduled parser returns `disabled` for this input; the manual one has no such path.
+    expect(parsePiDigestConfig(raw({ enabled: found('false') }))).toMatchObject(
+      { ok: false, disabled: true },
+    );
+    expect(manual(found('weekly'))).toMatchObject({ ok: true });
   });
 });

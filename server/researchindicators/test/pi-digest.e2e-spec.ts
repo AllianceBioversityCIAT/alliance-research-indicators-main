@@ -11,6 +11,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { PI_ACTIVITY_DIGEST_TEMPLATE_HTML } from '../src/db/migrations/1796050481943-insertPiActivityDigestTemplate';
+import { PiDigestManualSendService } from '../src/domain/entities/pi-digest/delivery/pi-digest-manual-send.service';
+import { EnvAppConfigUtil } from '../src/domain/shared/utils/env-app-config.util';
+import { MessageMicroservice } from '../src/domain/tools/broker/message.microservice';
 import { PiDigestEventEnum } from '../src/domain/entities/pi-digest/enum/pi-digest-event.enum';
 import { PiDigestRepository } from '../src/domain/entities/pi-digest/repositories/pi-digest.repository';
 import { Template } from '../src/domain/shared/auxiliar/template/entities/template.entity';
@@ -298,5 +301,100 @@ describe('PI digest preview mounted by the real AppModule (P-14)', () => {
     expect(res.status).toBe(500);
     expect(res.body.description).toBe('PiDigestRenderException');
     expect(res.body.errors).toContain('Parse error');
+  });
+  describe('POST /api/pi-digest/send (R-PDS-012)', () => {
+    // The 200 path spies the config reads and the broker: no email leaves the
+    // process. Real delivery is checked at the T-06 HITL.
+    it('an empty body is 400', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/pi-digest/send')
+        .send({});
+
+      expect(res.status).toBe(400);
+    });
+
+    it('a blank carnet is 400', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/pi-digest/send')
+        .send({ carnet: '' });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('an extra field is 400', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/pi-digest/send')
+        .send({ carnet: 'C12345', extra: true });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('a whitespace-only carnet is 400', async () => {
+      const send = jest.spyOn(PiDigestManualSendService.prototype, 'send');
+      try {
+        const res = await request(app.getHttpServer())
+          .post('/api/pi-digest/send')
+          .send({ carnet: '   ' });
+
+        expect(res.status).toBe(400);
+        expect(send).not.toHaveBeenCalled();
+      } finally {
+        send.mockRestore();
+      }
+    });
+
+    it('a non-admin receives 403 and the service is never called', async () => {
+      roles = [SecRolesEnum.CONTRIBUTOR];
+      const send = jest.spyOn(PiDigestManualSendService.prototype, 'send');
+      try {
+        const res = await request(app.getHttpServer())
+          .post('/api/pi-digest/send')
+          .send({ carnet: 'C12345' });
+
+        expect(res.status).toBe(403);
+        expect(send).not.toHaveBeenCalled();
+      } finally {
+        send.mockRestore();
+      }
+    });
+
+    it('SYSTEM_ADMIN receives 200 with the actual recipients, redirected to the test address', async () => {
+      const raw = (value: string) => ({ value, found: true });
+      const spies = [
+        jest
+          .spyOn(EnvAppConfigUtil.prototype, 'PI_DIGEST_FREQUENCY')
+          .mockResolvedValue(raw('weekly')),
+        jest
+          .spyOn(EnvAppConfigUtil.prototype, 'PI_DIGEST_TEST_TO_EMAIL')
+          .mockResolvedValue(raw('qa@example.org')),
+      ];
+      const sendConfirmed = jest
+        .spyOn(MessageMicroservice.prototype, 'sendEmailConfirmed')
+        .mockResolvedValue(undefined);
+      try {
+        const res = await request(app.getHttpServer())
+          .post('/api/pi-digest/send')
+          .send({ carnet: ' C12345 ' });
+
+        expect(res.status).toBe(200);
+        expect(res.body.description).toBe('PI digest sent');
+        expect(res.body.status).toBe(200);
+        expect(res.body.errors).toBeNull();
+        expect(res.body.data.carnet).toBe('C12345');
+        expect(res.body.data.environment).toBe('TEST');
+        expect(res.body.data.frequency).toBe('weekly');
+        expect(res.body.data.to).toEqual(['qa@example.org']);
+        expect(res.body.data.cc).toEqual([]);
+
+        expect(sendConfirmed).toHaveBeenCalledTimes(1);
+        const body = sendConfirmed.mock.calls[0][0];
+        expect(body.to).toEqual(['qa@example.org']);
+        expect(body.cc).toEqual([]);
+        expect(JSON.stringify(body)).not.toContain('ada@example.org');
+      } finally {
+        sendConfirmed.mockRestore();
+        spies.forEach((spy) => spy.mockRestore());
+      }
+    });
   });
 });

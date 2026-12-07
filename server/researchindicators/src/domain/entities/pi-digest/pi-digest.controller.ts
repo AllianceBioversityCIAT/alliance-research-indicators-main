@@ -2,8 +2,10 @@
 import {
   BadRequestException,
   Controller,
+  Body,
   Get,
   HttpStatus,
+  Post,
   Query,
   UseGuards,
   UsePipes,
@@ -11,6 +13,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiExtraModels,
   ApiOkResponse,
   ApiOperation,
@@ -22,6 +25,7 @@ import { Roles } from '../../shared/decorators/roles.decorator';
 import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
 import { RolesGuard } from '../../shared/guards/roles.guard';
 import { ResponseUtils } from '../../shared/utils/response.utils';
+import { PiDigestManualSendDto } from './dto/pi-digest-manual-send.dto';
 import { PiDigestEmailDto } from './dto/pi-digest-email.dto';
 import { PiDigestPayloadDto } from './dto/pi-digest-payload.dto';
 import { PiDigestPreviewQueryDto } from './dto/pi-digest-preview.query.dto';
@@ -31,6 +35,7 @@ import {
   PiDigestPeriodBounds,
   validatePeriod,
 } from './period/pi-digest-period';
+import { PiDigestManualSendService } from './delivery/pi-digest-manual-send.service';
 import { PiDigestService } from './pi-digest.service';
 
 @ApiTags('PI Digest')
@@ -43,6 +48,7 @@ export class PiDigestController {
   constructor(
     private readonly piDigestService: PiDigestService,
     private readonly piDigestEmailRenderer: PiDigestEmailRenderer,
+    private readonly piDigestManualSendService: PiDigestManualSendService,
   ) {}
 
   @Get('preview')
@@ -116,6 +122,34 @@ export class PiDigestController {
     return ResponseUtils.format({
       data,
       description: 'PI digest payload',
+      status: HttpStatus.OK,
+      errors: null,
+    });
+  }
+
+  @Post('send')
+  @ApiOperation({
+    summary: 'Send the digest of one PI now',
+    description:
+      'Sends the digest of the PI named by carnet, without waiting for the slot. The period is the last 7 days (weekly) or 14 days (biweekly), from the configured FREQUENCY. Works whether ENABLED is true or false. Writes nothing to the run table or the delivery log. Outside Prod the email goes only to the configured test address, with an empty CC; with no test address nothing is sent.',
+  })
+  @ApiBody({ type: PiDigestManualSendDto })
+  @ApiOkResponse({
+    description:
+      'The send was confirmed. Returns carnet, environment, frequency, period (ISO UTC), subject and the actual to and cc. 400 invalid carnet or FREQUENCY, 404 not a PI, 422 PI without email or non-Prod without a test address, 502 send not confirmed.',
+  })
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  )
+  async send(@Body() body: PiDigestManualSendDto) {
+    const data = await this.piDigestManualSendService.send(body.carnet);
+    return ResponseUtils.format({
+      data,
+      description: 'PI digest sent',
       status: HttpStatus.OK,
       errors: null,
     });

@@ -9,6 +9,7 @@ import {
   PiDigestConfigResult,
 } from './config/pi-digest-config.parser';
 import { PiDigestEnvironmentEnum } from './enum/pi-digest-delivery.enum';
+import { piDigestEnvironment } from './pi-digest-environment';
 import { PiDigestDeliveryService } from './pi-digest-delivery.service';
 import { PiDigestRunRepository } from './repositories/pi-digest-run.repository';
 import {
@@ -112,9 +113,7 @@ export class PiDigestScheduler {
 
   /** `ARI_IS_PRODUCTION === true` is PROD; anything else is TEST (DD-15). */
   private environment(): PiDigestEnvironmentEnum {
-    return this.appConfig.ARI_IS_PRODUCTION === true
-      ? PiDigestEnvironmentEnum.PROD
-      : PiDigestEnvironmentEnum.TEST;
+    return piDigestEnvironment(this.appConfig);
   }
 
   private async readConfig(): Promise<PiDigestConfigResult> {

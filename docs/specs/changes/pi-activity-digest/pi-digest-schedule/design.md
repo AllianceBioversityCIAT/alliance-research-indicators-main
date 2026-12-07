@@ -143,13 +143,14 @@ flowchart TD
 
 ```
 POST /api/pi-digest/send
-Body: { "carnet": "C12345" }          // PiDigestManualSendDto: @IsString @IsNotEmpty, whitelist + forbidNonWhitelisted
+Body: { "carnet": "C12345" }          // PiDigestManualSendDto: trimmed, then @IsString @IsNotEmpty (whitespace-only = blank → 400), whitelist + forbidNonWhitelisted
 200 → ServerResponseDto<{
   carnet, environment: 'PROD'|'TEST', frequency: 'weekly'|'biweekly',
   period: { start, end },             // ISO UTC
   subject, to: string[], cc: string[] // actual recipients (after the TEST redirect)
 }>
 400 blank carnet · invalid FREQUENCY   404 not a PI   422 PI without email · TEST without test address   502 send not confirmed
+500 a render failure (e.g. missing template) passes through unchanged; nothing is sent (accepted at T-07 review, 2026-12-07)
 ```
 
 Swagger: `@ApiOperation`, `@ApiBody`, `@ApiOkResponse` (root `CLAUDE.md` §4.1).
