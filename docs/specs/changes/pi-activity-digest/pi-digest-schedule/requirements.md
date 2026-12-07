@@ -379,6 +379,44 @@ Each run SHALL be recorded with:
 
 The application log carries one summary line per run, with the slot, the PI count, Sent, Failed and the duration.
 
+### R-PDS-012 — Manual send for one PI (amendment 2026-12-07, owner request)
+
+A SYSTEM_ADMIN SHALL be able to send the digest of **one** PI, named by carnet, on demand, without waiting for the slot. It exists to test the digest and to re-send one PI's digest when needed.
+
+- The period is `[now − 7 days, now)` for `weekly` or `[now − 14 days, now)` for `biweekly`, taken from the configured `FREQUENCY` at the moment of the request. It is **not** the PI's R-PDS-005 period.
+- Recipients and the non-Prod redirect follow R-PDS-006 and R-PDS-008 exactly: To the PI, CC the active delegates; outside Prod, To = the test address and CC empty.
+- It works whether `ENABLED` is `true` or `false`. `SEND_DAY` and `SEND_TIME` play no part.
+- It writes **nothing** to the run table or the delivery log, so the scheduled digest (its slot, cycle guard and every PI's period) is unaffected. The outcome is returned in the response and written as one application log line.
+
+#### Scenario: Biweekly manual send
+- GIVEN `FREQUENCY` is `biweekly` and `ENABLED` is `false`
+- WHEN the admin sends the digest for PI P
+- THEN P's digest for the last 14 days is rendered and sent, and the response gives the subject, the period and the actual To and CC
+- AND no row is added to `pi_digest_runs` or `pi_digest_delivery_log`
+
+#### Scenario: The scheduled digest is unaffected
+- GIVEN the admin sent P's digest manually today
+- WHEN the next slot runs
+- THEN P's period is still computed by R-PDS-005 from P's last scheduled Sent row, and the slot is not blocked by the manual send
+
+#### Scenario: Dev manual send
+- GIVEN a non-Prod process with a test address configured
+- WHEN the admin sends P's digest
+- THEN the email goes only to the test address with an empty CC
+- BUT with no test address configured, nothing is sent and the request fails with a clear error; it must NOT fall back to the real recipients
+
+#### Scenario: Rejected requests
+- GIVEN the carnet is missing or blank → 400 and nothing is read or sent
+- GIVEN `FREQUENCY` is missing or invalid → 400 naming the key and the value, nothing sent
+- GIVEN the carnet is not a PI → 404, nothing sent
+- GIVEN the PI has no email → 422, nothing sent, never to the delegates alone
+- GIVEN the broker rejects or times out → 502, and the response says it was not confirmed
+
+#### Scenario: Not an admin
+- GIVEN a user without SYSTEM_ADMIN
+- WHEN they call the endpoint
+- THEN 403, and nothing is read or sent
+
 ---
 
 ## 5. Non-Functional Requirements
@@ -405,7 +443,8 @@ The largest Dev payload SHALL be measured **before the digest is enabled** (at t
 
 ## 7. API surface delta
 
-None. The parameters are edited with the existing `PATCH /api/configuration/:key`.
+- The parameters are edited with the existing `PATCH /api/configuration/:key`.
+- **Amendment 2026-12-07:** `POST /api/pi-digest/send` (R-PDS-012), SYSTEM_ADMIN only. Unversioned, like the existing `GET /api/pi-digest/preview`.
 
 ## 8. Cross-system impact
 

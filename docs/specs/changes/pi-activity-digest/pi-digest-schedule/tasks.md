@@ -7,7 +7,7 @@
 - **Status:** not-started · **Owner:** David Casañas / ARI · **Last updated:** 2026-12-03
 - **Linked:** [`requirements.md`](requirements.md) · [`design.md`](design.md) · [`judgment.md`](judgment.md) (APPROVED, plus a post-judgment adjustment F-1…F-6 that was fixed but not re-judged)
 - **Branch:** `AC-1825-PI-Oriented-Periodic-Activity-Digest-Instead-of-Per-Event-Delegate-Notifications`
-- **Budget (design §13):** 6 tasks · ≈ 2,800 LOC · ≈ 10 review rounds. The design estimated 5 tasks; decomposition split the services from the wiring (T-04 / T-05), so this is +1 task and +1 round at the same LOC. `/akili-execute` stops and escalates when actuals exceed the budget.
+- **Budget (design §13):** 6 tasks, **+ T-07 (amendment 2026-12-07, ≈ +450 LOC, re-estimate to ≈ 5,650 LOC / 12 rounds pending owner approval)**. Originally 6 tasks · ≈ 2,800 LOC · ≈ 10 review rounds. The design estimated 5 tasks; decomposition split the services from the wiring (T-04 / T-05), so this is +1 task and +1 round at the same LOC. `/akili-execute` stops and escalates when actuals exceed the budget.
 
 All paths are relative to `server/researchindicators/`, with these shorthands:
 
@@ -28,10 +28,11 @@ graph TD
   T02["T-02 Pure logic: config parse,<br/>slot, cycle window, recipients"] --> T04
   T03 --> T04["T-04 sendEmailConfirmed +<br/>PiDigestDeliveryService.run"]
   T04 --> T05["T-05 Scheduler, PiDigestCron,<br/>module wiring, startup"]
-  T05 --> T06["T-06 Dev HITL: run, timing,<br/>pool, size, inbox + full gates"]
+  T05 --> T07["T-07 Manual send for one PI<br/>POST /pi-digest/send"]
+  T07 --> T06["T-06 Dev HITL: run, timing,<br/>pool, size, inbox + full gates"]
 ```
 
-**Order:** T-01 → T-02 → T-03 → T-04 → T-05 → T-06. All six tasks are in the server package, so they run one after another (root `CLAUDE.md` §4.3). T-02 does not depend on T-01, but it is still sequential.
+**Order:** T-01 → T-02 → T-03 → T-04 → T-05 → T-07 → T-06 (T-07 added 2026-12-07 and run before the HITL, so the HITL can also exercise it). All seven tasks are in the server package, so they run one after another (root `CLAUDE.md` §4.3). T-02 does not depend on T-01, but it is still sequential.
 
 ---
 
@@ -320,6 +321,49 @@ graph TD
 
 ---
 
+### T-07 — Manual send for one PI (amendment 2026-12-07)
+
+- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-05
+- **Requirements covered:** R-PDS-012, every scenario; R-PDS-006 and R-PDS-008 on the manual path; NFR-PDS-003 on its log line
+- **Design refs:** §4, §5.5, §8, DD-15, DD-17, DD-18, DD-19
+- **Scope:**
+  - `D/config/pi-digest-config.parser.ts`: add pure `parsePiDigestManualConfig({ frequency, testToEmail })` → `{ ok: true, frequency, testAddresses } | { ok: false, error: PiDigestConfigError }`. Same normalization as `parsePiDigestConfig`; `ENABLED` is not read.
+  - `D/pi-digest-environment.ts` (new): `piDigestEnvironment(appConfig)`. `PiDigestScheduler.environment()` delegates to it; its behavior is unchanged.
+  - `D/pi-digest-manual-send.service.ts` (new): `send(carnet, now)` exactly as design §5.5. It must not inject `PiDigestRunRepository` or `PiDigestDeliveryLogRepository`.
+  - `M/dto/pi-digest-manual-send.dto.ts` (new) and the response shape in design §4.
+  - `M/pi-digest.controller.ts`: `POST send`, its own `ValidationPipe({ whitelist, forbidNonWhitelisted })`, full Swagger.
+  - `M/pi-digest.module.ts`: register the service.
+- **Tests:**
+  - Parser unit: `biweekly` / ` WEEKLY ` accepted; missing, blank and `monthly` rejected, naming `FREQUENCY` and the value; `ENABLED=false` not consulted.
+  - `pi-digest-manual-send.service.spec.ts` with fakes. Assert on **arguments** (KZ-001):
+    - the period passed to `aggregateForPi` is exactly `[now − 14d, now)` for biweekly and `[now − 7d, now)` for weekly;
+    - the actual `EmailBody` in TEST (To = test addresses, CC `[]`) and in PROD (To = PI, CC = delegates);
+    - TEST without a test address → 422 and zero sends;
+    - blank PI email → 422, zero sends, no delegate lookup;
+    - not a PI → 404 passes through; invalid FREQUENCY → 400;
+    - send rejects → 502;
+    - the logger spy has no `@` and no `<html`.
+  - The service's constructor takes no run or delivery-log repository. This is a structural check, so also assert that the Nest testing module compiles with neither provider registered.
+  - Controller e2e (`test/pi-digest*.e2e-spec.ts`, the existing preview suite's harness): 200 envelope; 400 on an empty body and on an extra field; 403 for a non-admin.
+  - `pi-digest-scheduler.service.spec.ts` stays green after the environment extraction.
+- **Falsifier:**
+  - (a) Use `lastSentEndByCarnet` / the R-PDS-005 period instead of `defaultPeriod` → the exact-period assertion goes red.
+  - (b) Drop the TEST redirect → the TEST `EmailBody` case goes red.
+  - (c) Route through `parsePiDigestConfig` (which returns `disabled` when `ENABLED=false`) → the "ENABLED=false still sends" case goes red.
+  - (d) Use `sendEmail` instead of `sendEmailConfirmed` → the 502 case goes red.
+- **Red run:** (a)–(d) `predicted — greenfield artifact (observed in T-07)`, each quoted in `execution.md`.
+- **Disqualifier:** a test that only checks that `sendEmailConfirmed` "was called" does not count for R-PDS-008 (KZ-001). The e2e suite boots against the DB named by its own config. If that is the shared Dev DB, it may run only the 400 and 403 paths, which write nothing. The 200 path stays at the unit level and in the T-06 HITL.
+- **Consumers:** `PiDigestScheduler` (environment extraction, behavior unchanged); `PiDigestController` (`GET preview` unchanged).
+- **Review:** `full` (it sends email to real people in Prod).
+- **Done when:**
+  - [ ] Four reds are quoted.
+  - [ ] `npm test -- --silent` is green; the build and `npx eslint` exit 0.
+  - [ ] The e2e paths listed above are green.
+  - [ ] HITL: the owner calls the endpoint on Dev for one PI and confirms the inbox (it can fold into T-06).
+- **Skills:** `nestjs-expert`, `tdd`, `api-design-principles`, `error-handling-patterns`
+
+---
+
 ### T-06 — Dev HITL: a live run, measurements, full gates
 
 - **Status:** [~] in progress · **Size:** M · **Dependencies:** T-05, and the owner has applied the T-01 migration on Dev (or the `dev` merge pipeline did)
@@ -402,6 +446,8 @@ graph TD
 | NFR-PDS-001 | Pool measured | T-06 |
 | NFR-PDS-002 · 004 | | T-06 |
 | NFR-PDS-003 | | T-04 |
+| R-PDS-012 | Biweekly manual send · Scheduled unaffected · Dev manual send (BUT) · Rejected requests · Not an admin | T-07 |
+| NFR-PDS-003 | Manual log line | T-07 |
 
 **`skip-eligible` tasks:** none.
 

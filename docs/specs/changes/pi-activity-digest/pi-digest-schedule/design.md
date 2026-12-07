@@ -139,7 +139,20 @@ flowchart TD
 
 ## 4. API surface
 
-No new endpoint.
+**Amendment 2026-12-07 (R-PDS-012):** one new endpoint on the existing `PiDigestController` (class-level `@Roles(SYSTEM_ADMIN)` + `RolesGuard`, unversioned):
+
+```
+POST /api/pi-digest/send
+Body: { "carnet": "C12345" }          // PiDigestManualSendDto: @IsString @IsNotEmpty, whitelist + forbidNonWhitelisted
+200 → ServerResponseDto<{
+  carnet, environment: 'PROD'|'TEST', frequency: 'weekly'|'biweekly',
+  period: { start, end },             // ISO UTC
+  subject, to: string[], cc: string[] // actual recipients (after the TEST redirect)
+}>
+400 blank carnet · invalid FREQUENCY   404 not a PI   422 PI without email · TEST without test address   502 send not confirmed
+```
+
+Swagger: `@ApiOperation`, `@ApiBody`, `@ApiOkResponse` (root `CLAUDE.md` §4.1).
 
 ---
 
@@ -227,6 +240,19 @@ The whole body is inside **one run-level try/catch**. Any throw that escapes a p
 
 ---
 
+### 5.5 Manual send (`PiDigestManualSendService.send(carnet, now)`, R-PDS-012)
+
+1. Read `FREQUENCY` and `TEST_TO_EMAIL` through `EnvAppConfigUtil`. A new pure `parsePiDigestManualConfig` in `config/pi-digest-config.parser.ts` validates `FREQUENCY` with the same normalization as R-PDS-001 and reuses `splitTestAddresses`. It ignores `ENABLED`, `SEND_DAY` and `SEND_TIME` (DD-17). Invalid → `BadRequestException` naming the key and value.
+2. Environment: the same rule as the scheduler (DD-15). Extract it to `delivery/pi-digest-environment.ts` and use it from both, so the rule cannot drift.
+3. Period = `defaultPeriod(frequency, now)` (DD-18).
+4. `PiDigestService.aggregateForPi(carnet, period)`; its `NotFoundException` passes through as 404.
+5. Blank PI email → 422 before any delegate lookup or send.
+6. Non-Prod with no test address → 422 (R-PDS-008, no fallback).
+7. `activeDelegateEmailsByCarnet([carnet])` → `buildRecipients` → `renderer.render(payload)` → `MessageMicroservice.sendEmailConfirmed`. A rejection or timeout → 502 (`BadGatewayException`).
+8. No write to `pi_digest_runs` or `pi_digest_delivery_log` (DD-19). One application log line, `pi-digest manual send carnet=<c> env=<e> outcome=<sent|failed> reason=<code>`, with no address and no body (NFR-PDS-003).
+
+---
+
 ## 6. Frontend impact
 
 None.
@@ -240,7 +266,8 @@ None.
 
 ## 8. Security & authorization
 
-- **No new endpoint.** Editing remains SYSTEM_ADMIN + TECHNICAL_SUPPORT (OQ-3).
+- **Parameters:** editing remains SYSTEM_ADMIN + TECHNICAL_SUPPORT (OQ-3).
+- **Manual send (amendment 2026-12-07):** `POST /api/pi-digest/send` is SYSTEM_ADMIN only, through the controller's class-level guard. It returns the actual recipients to that admin; it never logs them. Outside Prod it can only reach the test address (R-PDS-008).
 - **Log contents:** the log holds addresses and payloads, and no endpoint exposes it.
 - **Environment decision:** `AppConfig.ARI_IS_PRODUCTION === true` → `PROD`; anything else → `TEST` (fail-safe). The value is stored on the run, and `TEST` runs never consume a Prod slot or move a Prod period (DD-15, S-3).
 - **Shared Dev database:** every developer's native server is `TEST` and competes for the same Dev slot. Whichever wins sends to the shared test address. At the HITL, the owner keeps only one server running with the digest enabled, or accepts that the winner may be a local process (P-9).
@@ -292,6 +319,9 @@ None.
 | DD-14 | A new `MessageMicroservice.sendEmailConfirmed` awaits the emit with a **30-second timeout carried as the RMQ record option**, so `ChannelWrapper` drops the queued message and rejects. A rejected or timed-out emit is FAILED, does not move the period, and is not delivered later. `sendEmail` and its 21 callers are unchanged (S-2, R-A-2, F-3). **Residual (accepted, joins C-4):** a message already written to the broker but not yet confirmed when the timeout fires is removed from tracking, not unpublished, so it can still arrive under a FAILED row | An RxJS `timeout` alone: it only unsubscribes, and the queued message is published on reconnect under a FAILED row (F-3) |
 | DD-15 | `environment` on run and log rows; the claim key, cycle guard and period lookup are all scoped by it (S-3) | Environment-blind state: a non-Prod process on the Prod DB would steal the Prod slot and move real PIs' periods | R-PDS-003, 005, 008 |
 | DD-16 | Quarter-hour send times, matching the `*/15` tick (S-1) | Any minute plus a "last tick catches up" rule | R-PDS-001 |
+| DD-17 | The manual send works with `ENABLED=false` and validates only `FREQUENCY` (owner, 2026-12-07) | Require `ENABLED=true`: blocks testing before the cron is armed | R-PDS-012 |
+| DD-18 | The manual period is the fixed `defaultPeriod(frequency, now)`, not the PI's R-PDS-005 period | Since the PI's last Sent row: unpredictable for a test, and empty for every PI right after a run | R-PDS-012 |
+| DD-19 | The manual send writes no run row and no log row (owner, 2026-12-07) | A run row would trip the 6/13-day cycle guard and block the slot for every PI; a Sent log row would move the PI's next scheduled period; a `MANUAL` trigger column needs a migration | R-PDS-012 |
 
 **Reversion challenge (Step 2.3):** no DD removes, disables or inverts shipped behavior. `sendEmailConfirmed` is added beside `sendEmail`. `PiDigestModule` gains providers and loses none.
 
@@ -302,6 +332,7 @@ None.
 | Tasks | 5 (re-counted at Phase 3: **6**, because the services and the wiring were split into T-04 and T-05; same LOC, +1 review round) |
 | LOC | ≈ 2,800: about 950 production + migration, about 1,850 tests (round 1 adds the environment scope, the cycle guard, the startup sweep and the awaited emit) |
 | Review rounds | ≈ 9 |
+| **Amendment 2026-12-07 (T-07)** | +1 task, ≈ +450 LOC (≈ 130 production, ≈ 320 tests), +1–2 rounds. Running budget after T-05 was 5,118 of ≈ 5,200 approved, so T-07 needs a re-estimate to **≈ 5,650 LOC / 12 rounds** (owner approval at the T-07 tripwire). |
 
 ## 14. Premise Ledger
 
