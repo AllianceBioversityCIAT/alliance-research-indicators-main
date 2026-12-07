@@ -671,6 +671,52 @@ describe('KPI read service on the scratch schema (T-09)', () => {
     );
   });
 
+  it('K8: the Created entry names every id (labels, never ids) and leaves the stored log untouched (R-KPI-014)', async () => {
+    const w = await createKpiWorld(dataSource, fixtures, 'K8L');
+    const made = await fullKpi(w, { statement: 'Labelled KPI' });
+
+    const [entry] = await reader.getHistory(w.portfolioId, 2026, made.kpiId);
+    // Expected labels come from the K11 read, a separate path from the log.
+    const detail = (await reader.readYear(w.portfolioId, 2026)).find(
+      (d) => d.kpiId === made.kpiId,
+    );
+    const unitLabel = (u: { acronym: string | null; name: string }) =>
+      u.acronym ? `${u.acronym} · ${u.name}` : u.name;
+
+    expect(entry.action).toBe('create');
+    expect(entry.display.indicatorElementId.new).toBe(
+      `${detail.indicator.code} · ${detail.indicator.name}`,
+    );
+    expect(entry.display.objectiveId.new).toBe(
+      `${detail.objective.code} · ${detail.objective.statement}`,
+    );
+    expect(entry.display.unitValueId.new).toBe('Count');
+    expect(entry.display.directionValueId.new).toBe(detail.direction.label);
+    expect(entry.display.frequencyValueId.new).toBe(detail.frequency.label);
+    expect(entry.display.levelValueId.new).toBe(detail.level.label);
+    expect(entry.display.targetMode.new).toBe('Targets by unit');
+    expect(entry.display.units.new).toBe(
+      detail.units.map(unitLabel).join(', '),
+    );
+    expect(entry.display.unitTargets.new).toBe(
+      detail.units
+        .map((u) => `${u.acronym || u.name}: ${u.unitTarget}`)
+        .join(', '),
+    );
+    expect(entry.display.owners.new).toBe(
+      detail.owners.map((o) => o.name).join(', '),
+    );
+    expect(entry.display.custodians.new).toBe(
+      detail.custodians.map((o) => o.name).join(', '),
+    );
+    for (const side of Object.values(entry.display)) {
+      expect(side.new ?? '').not.toMatch(/^\d+$|removed/);
+    }
+    // The log still holds ids.
+    expect(entry.changes.indicatorElementId.new).toBe(w.indicatorA);
+    expect(entry.changes.unitValueId.new).toBe(UOM_COUNT);
+  });
+
   // ---------------------------------------------------------------- K10, K11
 
   it('K10: projects the org year view (id, code, name, acronym, level, parent)', async () => {

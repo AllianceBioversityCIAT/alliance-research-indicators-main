@@ -171,6 +171,14 @@ export interface KpiChangeEntry {
   by: string | null;
   at: string;
   changes: Record<string, { old: unknown; new: unknown }>;
+  /**
+   * Human-readable text for the fields of `changes` that hold an id or a
+   * carnet (indicator, objective, control-list values, units, people) and
+   * for `targetMode`, as the editor shows them. Additive: `changes` stays as
+   * stored, a field without a reference has no entry, a side that is empty is
+   * null. A reference whose row no longer exists reads `#<id> (removed)`.
+   */
+  display: Record<string, { old: string | null; new: string | null }>;
 }
 
 /** K10 (design 4): a projection of the org year view (P-9). */

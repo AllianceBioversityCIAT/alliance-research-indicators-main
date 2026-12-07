@@ -457,6 +457,14 @@ export class KpiChangeEntryDto {
     description: 'As stored: { field: { old, new } }, unknown keys included',
   })
   changes!: Record<string, { old: unknown; new: unknown }>;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Readable text for the fields of `changes` that hold an id or a carnet, as the editor shows them: { field: { old, new } }, a side is null when empty and a reference that no longer exists reads "#<id> (removed)". Fields without a reference have no entry.',
+  })
+  display!: Record<string, { old: string | null; new: string | null }>;
 }
 
 /** K9. */

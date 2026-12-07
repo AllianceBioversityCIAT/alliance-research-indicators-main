@@ -121,6 +121,14 @@ const boolOrNull = (
 ): boolean | null =>
   value === null || value === undefined ? null : flag(value);
 
+/** The history fields that hold a control-list value id. */
+const HISTORY_VALUE_FIELDS = [
+  'unitValueId',
+  'directionValueId',
+  'frequencyValueId',
+  'levelValueId',
+] as const;
+
 const compareCodes = (left: string, right: string): number =>
   left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
 
@@ -332,7 +340,7 @@ export class KpiReadService {
       code: string | null;
       user_name: string | null;
     }>;
-    return rows.map((row) => ({
+    const entries = rows.map((row) => ({
       id: num(row.id),
       kpiId: numOrNull(row.kpi_id),
       code: row.code ?? null,
@@ -344,7 +352,184 @@ export class KpiReadService {
         typeof row.changes === 'string'
           ? (JSON.parse(row.changes) as KpiChangeEntry['changes'])
           : row.changes,
+      display: {} as KpiChangeEntry['display'],
     }));
+    await this.attachDisplay(portfolio.id, year, entries);
+    return entries;
+  }
+
+  /**
+   * R-KPI-014: name every id the log holds, as the editor would show it. One
+   * query per reference type for ALL entries (a reference-free log costs
+   * none); the stored `changes` are read, never rewritten.
+   */
+  private async attachDisplay(
+    portfolioId: number,
+    year: number,
+    entries: KpiChangeEntry[],
+  ): Promise<void> {
+    const sides = (entry: KpiChangeEntry, keys: string[]): unknown[] =>
+      keys.flatMap((key) => {
+        const change = entry.changes?.[key];
+        return change ? [change.old, change.new] : [];
+      });
+    const ids = (keys: string[]): number[] => [
+      ...new Set(
+        entries
+          .flatMap((e) => sides(e, keys))
+          .filter((v): v is number => typeof v === 'number'),
+      ),
+    ];
+    const listed = (keys: string[]): unknown[] =>
+      entries.flatMap((e) =>
+        sides(e, keys).flatMap((v) => (Array.isArray(v) ? v : [])),
+      );
+
+    const valueIds = ids([...HISTORY_VALUE_FIELDS]);
+    const objectiveIds = ids(['objectiveId']);
+    const unitIds = [
+      ...new Set([
+        ...listed(['units']).filter((v): v is number => typeof v === 'number'),
+        ...listed(['unitTargets'])
+          .map((v) => (v as { orgUnitId?: unknown } | null)?.orgUnitId)
+          .filter((v): v is number => typeof v === 'number'),
+      ]),
+    ];
+    const carnets = [
+      ...new Set(
+        listed(['owners', 'custodians']).filter(
+          (v): v is string => typeof v === 'string',
+        ),
+      ),
+    ];
+    const needsIndicator = entries.some(
+      (e) => e.changes?.['indicatorElementId'] !== undefined,
+    );
+
+    const [elements, objectives, values, structure, people] = await Promise.all(
+      [
+        needsIndicator
+          ? this.loadElements(portfolioId)
+          : Promise.resolve(new Map<number, ElementInfo>()),
+        this.loadObjectiveLabels(objectiveIds),
+        this.loadValueLabels(valueIds),
+        this.loadStructure(year, unitIds),
+        this.loadPersonNames(carnets),
+      ],
+    );
+
+    const removed = (id: number | string) => `#${String(id)} (removed)`;
+    const unit = (id: unknown): UnitName | null =>
+      typeof id === 'number'
+        ? (structure.inYear.get(id) ?? structure.outside.get(id) ?? null)
+        : null;
+    const unitLabel = (id: unknown): string => {
+      const known = unit(id);
+      if (!known) return removed(String(id));
+      return known.acronym ? `${known.acronym} · ${known.name}` : known.name;
+    };
+    const lookups: Record<string, (value: unknown) => string> = {
+      indicatorElementId: (v) => {
+        const found = typeof v === 'number' ? elements.get(v) : undefined;
+        return found ? `${found.code} · ${found.name}` : removed(String(v));
+      },
+      objectiveId: (v) =>
+        (typeof v === 'number' ? objectives.get(v) : undefined) ??
+        removed(String(v)),
+      targetMode: (v) =>
+        v === KpiTargetMode.BY_UNIT
+          ? 'Targets by unit'
+          : v === KpiTargetMode.ORGANIZATION
+            ? 'Organization target'
+            : String(v),
+    };
+    for (const field of HISTORY_VALUE_FIELDS) {
+      lookups[field] = (v) =>
+        (typeof v === 'number' ? values.get(v) : undefined) ??
+        removed(String(v));
+    }
+    const peopleLabel = (v: unknown) =>
+      Array.isArray(v)
+        ? v.map((c) => people.get(String(c)) ?? removed(String(c))).join(', ')
+        : String(v);
+    const listLookups: Record<string, (value: unknown) => string> = {
+      owners: peopleLabel,
+      custodians: peopleLabel,
+      units: (v) =>
+        Array.isArray(v) ? v.map((id) => unitLabel(id)).join(', ') : String(v),
+      unitTargets: (v) =>
+        Array.isArray(v)
+          ? v
+              .map((item: { orgUnitId?: unknown; unitTarget?: unknown }) => {
+                const known = unit(item?.orgUnitId);
+                const name = known
+                  ? known.acronym || known.name
+                  : removed(String(item?.orgUnitId));
+                return `${name}: ${String(item?.unitTarget)}`;
+              })
+              .join(', ')
+          : String(v),
+    };
+    const side = (
+      resolve: (value: unknown) => string,
+      value: unknown,
+    ): string | null =>
+      value === null || value === undefined || value === ''
+        ? null
+        : Array.isArray(value) && value.length === 0
+          ? null
+          : resolve(value);
+
+    for (const entry of entries) {
+      for (const [key, change] of Object.entries(entry.changes ?? {})) {
+        const resolve = lookups[key] ?? listLookups[key];
+        if (!resolve || !change) continue;
+        entry.display[key] = {
+          old: side(resolve, change.old),
+          new: side(resolve, change.new),
+        };
+      }
+    }
+  }
+
+  private async loadObjectiveLabels(
+    ids: number[],
+  ): Promise<Map<number, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = (await this.dataSource.query(
+      `SELECT id, code, statement FROM institutional_objectives WHERE id IN (${marks(ids)})`,
+      ids,
+    )) as Array<{ id: number | string; code: string; statement: string }>;
+    return new Map(rows.map((r) => [num(r.id), `${r.code} · ${r.statement}`]));
+  }
+
+  private async loadValueLabels(ids: number[]): Promise<Map<number, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = (await this.dataSource.query(
+      `SELECT id, code, value FROM control_list_values WHERE id IN (${marks(ids)})`,
+      ids,
+    )) as Array<{ id: number | string; code: string; value: string }>;
+    return new Map(rows.map((r) => [num(r.id), r.value]));
+  }
+
+  private async loadPersonNames(
+    carnets: string[],
+  ): Promise<Map<string, string>> {
+    if (carnets.length === 0) return new Map();
+    const rows = (await this.dataSource.query(
+      `SELECT carnet, first_name, last_name FROM alliance_user_staff WHERE carnet IN (${marks(carnets)})`,
+      carnets,
+    )) as Array<{
+      carnet: string;
+      first_name: string | null;
+      last_name: string | null;
+    }>;
+    return new Map(
+      rows.map((r) => [
+        String(r.carnet),
+        personName(r.first_name, r.last_name) || String(r.carnet),
+      ]),
+    );
   }
 
   /** K10: a projection of the org year view (P-9, D-KPI-11). */

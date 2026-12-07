@@ -47,6 +47,40 @@ const FIELD_LABELS: Record<string, string> = {
 
 const EMPTY = 'empty';
 
+/** Fields the dialog never shows: `rowVersion` is internal bookkeeping. */
+const HIDDEN_FIELDS = new Set(['rowVersion']);
+
+/** The editor's field order; a key not listed here is shown after these, in the order it arrived. */
+const FIELD_ORDER = [
+  'reportingDeadline',
+  'carriedFromYear',
+  'code',
+  'indicatorElementId',
+  'objectiveId',
+  'statement',
+  'calculationMethod',
+  'unitValueId',
+  'baseline',
+  'targetValue',
+  'previousTarget',
+  'frequencyValueId',
+  'directionValueId',
+  'dataSource',
+  'evidence',
+  'targetMode',
+  'unitTargets',
+  'owners',
+  'custodians',
+  'levelValueId',
+  'presentToSmt',
+  'jointReporting',
+  'units',
+  'comments',
+  'readiness',
+  'legacyOwnerText',
+  'coercions'
+];
+
 export function actionLabel(action: string): string {
   return ACTION_LABELS[action as KpiChangeAction] ?? action;
 }
@@ -104,14 +138,37 @@ export interface KpiHistoryView {
   lines: KpiHistoryLine[];
 }
 
-function lineOf(action: KpiChangeAction | string, key: string, change: { old: unknown; new: unknown } | undefined): KpiHistoryLine {
+type Side = 'old' | 'new';
+
+/** The server's readable text for one side when it has one, else the stored value spelled out. */
+function sideText(entry: KpiChangeEntry, key: string, side: Side, stored: unknown): string {
+  return entry.display?.[key]?.[side] ?? valueText(stored, key);
+}
+
+function lineOf(entry: KpiChangeEntry, key: string, change: { old: unknown; new: unknown } | undefined): KpiHistoryLine {
   const label = fieldLabel(key);
   const { old, new: next } = change ?? { old: null, new: null };
   if (key === 'coercions') return { label, text: valueText(next, key) };
   // A delete holds the snapshot as it was; a create or carry forward holds what was set.
-  if (action === 'delete') return { label, text: valueText(old, key) };
-  if (action === 'create' || action === 'carry_forward' || action === 'seed') return { label, text: valueText(next, key) };
-  return { label, text: `${valueText(old, key)} → ${valueText(next, key)}` };
+  if (entry.action === 'delete') return { label, text: sideText(entry, key, 'old', old) };
+  if (entry.action === 'create' || entry.action === 'carry_forward' || entry.action === 'seed')
+    return { label, text: sideText(entry, key, 'new', next) };
+  return { label, text: `${sideText(entry, key, 'old', old)} → ${sideText(entry, key, 'new', next)}` };
+}
+
+function orderOf(key: string): number {
+  const index = FIELD_ORDER.indexOf(key);
+  return index === -1 ? FIELD_ORDER.length : index;
+}
+
+/** Visible keys in the editor's order. `code` is the badge already, so it shows only when it differs. */
+function visibleKeys(entry: KpiChangeEntry, changes: Record<string, { old: unknown; new: unknown }>): string[] {
+  return Object.keys(changes)
+    .filter(key => !HIDDEN_FIELDS.has(key))
+    .filter(key => key !== 'code' || (changes[key]?.new ?? changes[key]?.old) !== entry.code)
+    .map((key, position) => ({ key, position }))
+    .sort((a, b) => orderOf(a.key) - orderOf(b.key) || a.position - b.position)
+    .map(item => item.key);
 }
 
 export function toHistoryView(entry: KpiChangeEntry): KpiHistoryView {
@@ -123,7 +180,7 @@ export function toHistoryView(entry: KpiChangeEntry): KpiHistoryView {
     title: actionLabel(entry.action),
     by: entry.by && entry.by.trim() !== '' ? entry.by : 'Unknown user',
     at: entry.at,
-    lines: Object.entries(changes).map(([key, change]) => lineOf(entry.action, key, change))
+    lines: visibleKeys(entry, changes).map(key => lineOf(entry, key, changes[key]))
   };
 }
 

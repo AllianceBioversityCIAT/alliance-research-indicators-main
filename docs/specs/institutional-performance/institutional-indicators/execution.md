@@ -677,3 +677,21 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
 - **Attempt 2:** the Implementer restored the cards from HEAD and added subgrid rows (label `align-self:end`, input, messages); Fix 1 is unchanged. Results: kpi-setup 520/520, full client 10190/10190, lint, touched-file tsc and `ng build` clean. Leader re-run: kpi-setup jest and eslint green. Leader browser check: the wrapped OPD label and the one-line DT label have their inputs on the same line, the sum line sits under the cards, and 4 / −3 gives "Must be at least 0" with sum "—". Waiting for the owner's look before the commit.
 - **Attempt 3** (owner): unit labels now start on the same top line (`.kpi-target__label` set to `align-self: start`); the subgrid still keeps the inputs on one line. Implementer: kpi-setup 520/520, eslint and `ng build` clean. Leader browser check: the OPD (two-line) and DT labels share a top line, the inputs share a line, and 4 / −3 still gives sum "—".
 - **Attempt 4** (owner request): a unit target below the unit's `min` is clamped to `min` on blur or Enter, never on keystroke. The change is limited to the per-unit inputs; boolean units, read-only mode and units without a `min` are untouched. Implementer: observed red `Expected: "0"  Received: "-3"`; 5 new tests; kpi-setup 525/525; full client green apart from one zero-failure runner flake, which passed when re-run alone; lint, touched-file tsc and `ng build` clean. Leader re-run: kpi-setup jest green. Leader browser check: 4 and −3 while typing shows "Must be at least 0" with sum "—"; after Tab, DT shows 0, the error clears and the sum and 2026 target read 4.
+
+#### Rework R-KPI-014 — readable History (2026-12-07), uncommitted pending the owner's look
+- **Trigger (QA):** "The history displays information with internal IDs and it is not easily understood." The "Created KPI-001" entry showed raw ids for units, objective, unit of measure, level, direction, frequency and indicator; repeated the KPI Id; and listed fields in random order. This is a gap against R-KPI-014 ("readable before/after lists").
+- **Leader decision:** the server resolves names in `KpiReadService.getHistory`, as an additive `display` map per entry. `changes` and the stored log stay untouched, so old rows render too. One query per reference type; a missing reference reads `#<id> (removed)`. The client prefers `display`, keeps editor field order, hides `rowVersion` and a `code` that repeats the badge, and never drops unknown keys.
+- **Implementer** (Claude Sonnet wrapper), attempt 1. Server: `kpi-read.service.ts/.spec.ts`, `kpi-read.types.ts`, `dto/kpi-swagger.dto.ts`, `test/institutional-kpis-read.integration-spec.ts`. Client: `kpi-history.util.ts`, `kpi-history.util.spec.ts` (new), the history dialog spec, the shared interface. +487/−11, plus the new spec.
+  - Reds observed: server, e.g. expected `"1.1.1 · Ind A"`, got `{}`; client, `Expected "Count" Received "1"`, hidden fields shown, wrong order.
+  - Green: server full 6860, integration 6 suites / 70 tests, eslint, build; client full 10201, lint, tsc, `ng build`.
+  - The new integration test was never observed red (advisory).
+  - The implementer started Docker and the scratch MySQL container, then stopped it.
+- **Leader non-author re-run:** server institutional-kpis jest 625/625, eslint 0; client kpi-setup jest 531/531.
+- **Leader browser check** (owner's local app; the year History dialog): the QA's own "Created KPI-001" entry now reads "Indicator: 1.1.1 · Process efficiency", "Objective: IOB-1 · …", "Unit of measure: Percentage (%)", "Frequency: Annual", "Direction: Increase", "KPI level: Tactical" and "Contributing units: ADG Research · …, OPD · Office for Program Delivery (OPD)", in editor order, with no repeated KPI Id.
+- **Reviewer** (opus): **PASS**. Advisories:
+  1. The integration test was never observed red.
+  2. Duplicate label SQL in `loadValueLabels`.
+  3. A carnet missing from staff reads "(removed)", a wording question.
+- **Asked the owner:**
+  1. Shorten the long objective text?
+  2. Seeded entries show "Unknown user"; label them "System (initial load)"?

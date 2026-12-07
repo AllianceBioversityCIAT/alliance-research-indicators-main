@@ -33,6 +33,8 @@ interface Fx {
   units?: Array<Record<string, unknown>>;
   elements?: Array<Record<string, unknown>>;
   history?: Array<Record<string, unknown>>;
+  objectives?: Array<Record<string, unknown>>;
+  staff?: Array<Record<string, unknown>>;
   deadline?: string | null;
   inStructure?: number[];
   counts?: Array<{ year: number; n: number }>;
@@ -201,6 +203,17 @@ const build = (fx: Fx = {}) => {
       if (/FROM institutional_kpi_year_units/.test(sql)) return fx.units ?? [];
       if (/FROM framework_elements/.test(sql)) return fx.elements ?? ELEMENTS;
       if (/FROM control_list_values/.test(sql)) return VALUES;
+      if (/FROM institutional_objectives/.test(sql))
+        return (
+          fx.objectives ?? [{ id: 1, code: 'IOB-1', statement: 'Obj one' }]
+        );
+      if (/FROM alliance_user_staff/.test(sql))
+        return (
+          fx.staff ?? [
+            { carnet: 'C1', first_name: 'Luz', last_name: 'Mora' },
+            { carnet: 'C2', first_name: 'Ana', last_name: null },
+          ]
+        );
       if (/FROM org_units u/.test(sql))
         return [{ id: 999, code: 'ORG-999', name: 'Old unit', acronym: 'OU' }];
       if (/FROM institutional_kpi_change_log/.test(sql))
@@ -755,6 +768,163 @@ describe('KpiReadService K0, K3, K8, K10', () => {
     });
     const sql = queries.find((q) => /change_log/.test(q.sql));
     expect(sql.params).toEqual([2, YEAR]);
+  });
+
+  describe('display labels (R-KPI-014, QA rework)', () => {
+    const at = new Date('2026-05-02T08:00:00Z');
+    const entry = (
+      id: number,
+      action: string,
+      changes: Record<string, unknown>,
+    ) => ({
+      id,
+      kpi_id: 501,
+      action,
+      changes,
+      created_at: at,
+      code: 'KPI-001',
+      user_name: 'Ana Pérez',
+    });
+    const seedChanges = {
+      code: { old: null, new: 'KPI-001' },
+      indicatorElementId: { old: null, new: 31 },
+      objectiveId: { old: null, new: 1 },
+      unitValueId: { old: null, new: 2 },
+      directionValueId: { old: null, new: 8 },
+      frequencyValueId: { old: null, new: 14 },
+      levelValueId: { old: null, new: 15 },
+      targetMode: { old: null, new: 'BY_UNIT' },
+      owners: { old: null, new: ['C1', 'C2'] },
+      units: { old: null, new: [1, 999] },
+      unitTargets: {
+        old: null,
+        new: [
+          { orgUnitId: 1, unitTarget: 4 },
+          { orgUnitId: 999, unitTarget: 3 },
+        ],
+      },
+    };
+
+    it('resolves every reference type to what the editor shows', async () => {
+      const { service } = build({
+        history: [entry(1, 'create', seedChanges)],
+        inStructure: [1],
+      });
+
+      const [first] = await service.getHistory(2, YEAR);
+
+      expect(first.display).toEqual({
+        indicatorElementId: { old: null, new: '1.1.1 · Ind A' },
+        objectiveId: { old: null, new: 'IOB-1 · Obj one' },
+        unitValueId: { old: null, new: 'Count' },
+        directionValueId: { old: null, new: 'Increase' },
+        frequencyValueId: { old: null, new: 'Annual' },
+        levelValueId: { old: null, new: 'Strategic' },
+        targetMode: { old: null, new: 'Targets by unit' },
+        owners: { old: null, new: 'Luz Mora, Ana' },
+        units: { old: null, new: 'U1 · Unit 1, OU · Old unit' },
+        unitTargets: { old: null, new: 'U1: 4, OU: 3' },
+      });
+      // The log itself is untouched.
+      expect(first.changes).toEqual(seedChanges);
+    });
+
+    it('falls back to "#<id> (removed)" for a row that no longer exists', async () => {
+      const { service } = build({
+        history: [
+          entry(1, 'update', {
+            objectiveId: { old: 77, new: 1 },
+            owners: { old: ['ZZ'], new: ['C1'] },
+            levelValueId: { old: 123, new: 15 },
+            indicatorElementId: { old: 9999, new: 31 },
+          }),
+        ],
+        objectives: [{ id: 1, code: 'IOB-1', statement: 'Obj one' }],
+      });
+
+      const [first] = await service.getHistory(2, YEAR);
+
+      expect(first.display).toMatchObject({
+        objectiveId: { old: '#77 (removed)', new: 'IOB-1 · Obj one' },
+        owners: { old: '#ZZ (removed)', new: 'Luz Mora' },
+        levelValueId: { old: '#123 (removed)', new: 'Strategic' },
+        indicatorElementId: { old: '#9999 (removed)', new: '1.1.1 · Ind A' },
+      });
+    });
+
+    it('resolves delete snapshots and carry-forward entries too', async () => {
+      const { service } = build({
+        history: [
+          entry(3, 'carry_forward', {
+            carriedFromYear: { old: null, new: 2025 },
+            unitValueId: { old: null, new: 2 },
+          }),
+          entry(2, 'delete', {
+            unitValueId: { old: 2, new: null },
+            units: { old: [1], new: null },
+          }),
+          entry(1, 'seed', { directionValueId: { old: null, new: 8 } }),
+        ],
+        inStructure: [1],
+      });
+
+      const entries = await service.getHistory(2, YEAR);
+
+      expect(entries[0].display).toEqual({
+        unitValueId: { old: null, new: 'Count' },
+      });
+      expect(entries[1].display).toEqual({
+        unitValueId: { old: 'Count', new: null },
+        units: { old: 'U1 · Unit 1', new: null },
+      });
+      expect(entries[2].display).toEqual({
+        directionValueId: { old: null, new: 'Increase' },
+      });
+    });
+
+    it('issues one query per reference type for any number of entries', async () => {
+      const many = Array.from({ length: 12 }, (_, i) =>
+        entry(i + 1, 'create', seedChanges),
+      );
+      const small = build({ history: many.slice(0, 2), inStructure: [1] });
+      const large = build({ history: many, inStructure: [1] });
+
+      await small.service.getHistory(2, YEAR);
+      await large.service.getHistory(2, YEAR);
+
+      expect(large.queries.length).toBe(small.queries.length);
+      const count = (re: RegExp) =>
+        large.queries.filter((q) => re.test(q.sql)).length;
+      expect(count(/FROM framework_elements/)).toBe(1);
+      expect(count(/FROM institutional_objectives/)).toBe(1);
+      expect(count(/FROM control_list_values/)).toBe(1);
+      expect(count(/FROM alliance_user_staff/)).toBe(1);
+    });
+
+    it('adds no lookups when the log holds no reference fields (a deadline row)', async () => {
+      const { service, queries } = build({
+        history: [
+          {
+            ...entry(1, 'deadline', {
+              reportingDeadline: { old: null, new: 'Jan 31' },
+            }),
+            kpi_id: null,
+            code: null,
+          },
+        ],
+      });
+
+      const [first] = await service.getHistory(2, YEAR);
+
+      expect(first.display).toEqual({});
+      expect(
+        queries.filter((q) =>
+          /framework_elements|institutional_objectives|control_list_values|alliance_user_staff|org_units/.test(
+            q.sql,
+          ),
+        ),
+      ).toEqual([]);
+    });
   });
 
   it('narrows the history to one KPI when kpiId is given', async () => {
