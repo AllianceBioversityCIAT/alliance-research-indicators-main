@@ -323,7 +323,7 @@ graph TD
 
 ### T-07 — Manual send for one PI (amendment 2026-12-07)
 
-- **Status:** [ ] todo · **Size:** M · **Dependencies:** T-05
+- **Status:** [x] done · **Size:** M · **Dependencies:** T-05
 - **Requirements covered:** R-PDS-012, every scenario; R-PDS-006 and R-PDS-008 on the manual path; NFR-PDS-003 on its log line
 - **Design refs:** §4, §5.5, §8, DD-15, DD-17, DD-18, DD-19
 - **Scope:**
@@ -356,10 +356,10 @@ graph TD
 - **Consumers:** `PiDigestScheduler` (environment extraction, behavior unchanged); `PiDigestController` (`GET preview` unchanged).
 - **Review:** `full` (it sends email to real people in Prod).
 - **Done when:**
-  - [ ] Four reds are quoted.
-  - [ ] `npm test -- --silent` is green; the build and `npx eslint` exit 0.
-  - [ ] The e2e paths listed above are green.
-  - [ ] HITL: the owner calls the endpoint on Dev for one PI and confirms the inbox (it can fold into T-06).
+  - [x] Four reds are quoted.
+  - [x] `npm test -- --silent` is green; the build and `npx eslint` exit 0.
+  - [x] The e2e paths listed above are green.
+  - [x] HITL: the owner calls the endpoint on Dev for one PI and confirms the inbox (it can fold into T-06). **Folded into T-06** (still owed there).
 - **Skills:** `nestjs-expert`, `tdd`, `api-design-principles`, `error-handling-patterns`
 
 ---
