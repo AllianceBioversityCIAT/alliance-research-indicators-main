@@ -653,3 +653,27 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
   - The cross-check covers all 72 rows: 0 mismatches.
 - **Still owed before Dev:** the owner's read-only Dev pre-check.
 - **Gate:** the owner looks at it locally, then the Leader commits. T-12 stays `[~]` until the commit.
+
+#### Rework after T-16 — unit-target sum and table layout (2026-12-07), uncommitted pending the owner's look
+- **Trigger:** a QA finding: with unit targets 4 and −3, the −3 shows "Must be at least 0", yet the sum and the 2026 target showed 1. The QA asked whether the mock did this. It does not: the mock (`project/Report KPIs.dc.html`, `sumOf` = `parseFloat(...) || 0`) has no per-unit validation and would also show 1. The gap is ours. The owner added a second finding: unit inputs sat at different heights when a label wrapped.
+- **Owner decisions:**
+  1. Any invalid unit target means no sum: the sum shows "—" and the 2026 target stays empty until the value is corrected.
+  2. Adopt the mock's table layout: Unit | target, with a footer "Organization target (sum)".
+- **Implementer** (Claude Sonnet wrapper), attempt 1. Changed `kpi-editor.component.ts/.spec.ts` and `kpi-target-section.component.html/.scss`; +158/−54 LOC.
+  - Observed red: `Expected: "—"  Received: "1"`.
+  - Then green: kpi-setup 12 suites / 520 tests; full client 10185/10185, with one zero-failure runner flake that passed when re-run alone. Lint, touched-file tsc and `ng build` were clean.
+- **Leader non-author re-run:** kpi-setup jest 520/520; eslint on the touched folders exit 0.
+- **Leader browser check** at localhost:4200, editor with Count and OPD + DT:
+  - 4 and −3 gives "Must be at least 0", sum "—" and an empty 2026 target;
+  - 4 and 3 gives sum 7;
+  - the inputs line up in one column.
+  - Not covered: dark theme and narrow widths.
+- **Reviewer** (opus): **PASS**. Advisories:
+  1. Doc drift. Fixed: R-KPI requirements Details now record both decisions.
+  2. The confirm text still reads "Keep the current sum" when there is no sum. Open; offered to the owner.
+  3. Dark-theme contrast of the table background has not been measured. STAR has no reachable dark mode.
+  4. Layout is proven only visually.
+- **Owner correction (2026-12-07):** the table layout was a misread. The owner wants the original cards kept, with only the inputs aligned at the same height when a label wraps. I re-briefed the Implementer (attempt 2, effort high): revert to the cards and align the inputs with CSS subgrid rows. Fix 1 (no sum) stays as it is.
+- **Attempt 2:** the Implementer restored the cards from HEAD and added subgrid rows (label `align-self:end`, input, messages); Fix 1 is unchanged. Results: kpi-setup 520/520, full client 10190/10190, lint, touched-file tsc and `ng build` clean. Leader re-run: kpi-setup jest and eslint green. Leader browser check: the wrapped OPD label and the one-line DT label have their inputs on the same line, the sum line sits under the cards, and 4 / −3 gives "Must be at least 0" with sum "—". Waiting for the owner's look before the commit.
+- **Attempt 3** (owner): unit labels now start on the same top line (`.kpi-target__label` set to `align-self: start`); the subgrid still keeps the inputs on one line. Implementer: kpi-setup 520/520, eslint and `ng build` clean. Leader browser check: the OPD (two-line) and DT labels share a top line, the inputs share a line, and 4 / −3 still gives sum "—".
+- **Attempt 4** (owner request): a unit target below the unit's `min` is clamped to `min` on blur or Enter, never on keystroke. The change is limited to the per-unit inputs; boolean units, read-only mode and units without a `min` are untouched. Implementer: observed red `Expected: "0"  Received: "-3"`; 5 new tests; kpi-setup 525/525; full client green apart from one zero-failure runner flake, which passed when re-run alone; lint, touched-file tsc and `ng build` clean. Leader re-run: kpi-setup jest green. Leader browser check: 4 and −3 while typing shows "Must be at least 0" with sum "—"; after Tab, DT shows 0, the error clears and the sum and 2026 target read 4.

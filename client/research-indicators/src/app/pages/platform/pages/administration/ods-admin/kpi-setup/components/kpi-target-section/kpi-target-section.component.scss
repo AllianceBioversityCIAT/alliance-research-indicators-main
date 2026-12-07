@@ -39,6 +39,29 @@
 .kpi-target__rows {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  column-gap: 12px;
+  row-gap: 12px;
+}
+
+// Each card spans three rows of the shared grid (label / input / messages) via subgrid, so in one grid row the label cell
+// takes the tallest label's height and the inputs line up even when a label wraps. No fixed heights.
+.kpi-target__row {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 6px;
+  min-width: 0;
+}
+
+.kpi-target__label {
+  align-self: start;
+}
+
+.kpi-target__messages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .kpi-target__sum {

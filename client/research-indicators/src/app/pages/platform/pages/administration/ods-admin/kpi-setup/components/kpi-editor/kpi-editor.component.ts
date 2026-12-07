@@ -183,6 +183,10 @@ export class KpiEditorComponent implements OnInit {
   private readonly levelOption = computed(() => this.levelOptions().find(option => option.id === this.values().levelValueId) ?? null);
   private readonly unitOption = computed(() => this.unitOptions().find(option => option.id === this.values().unitValueId) ?? null);
   readonly unitMeta = computed(() => this.unitOption()?.metadata ?? null);
+  readonly unitMin = computed(() => {
+    const min = this.unitMeta()?.['min'];
+    return typeof min === 'number' ? min : null;
+  });
   readonly isBoolean = computed(() => this.unitMeta()?.['value_type'] === 'boolean');
   readonly levelAllowsSmt = computed(() => this.levelOption()?.metadata['allows_smt'] === true);
   readonly levelHint = computed(() => {
@@ -284,7 +288,12 @@ export class KpiEditorComponent implements OnInit {
   }));
   private readonly resolution = computed(() => resolveKpiRules({ stored: this.storedState(), values: this.valueRefs() }, this.rulesState()));
 
-  readonly sum = computed(() => sumUnitTargets(this.rulesState().units.map(unit => unit.unitTarget)));
+  /** Any unit target breaking a rule of its unit of measure means "no sum" until corrected (owner decision). */
+  readonly sum = computed(() =>
+    this.resolution().errors.some(item => item.field.startsWith('units.'))
+      ? null
+      : sumUnitTargets(this.rulesState().units.map(unit => unit.unitTarget))
+  );
   readonly sumText = computed(() => targetDisplay(this.sum(), this.unitMeta()));
   readonly targetShown = computed(() => (this.mode() === 'BY_UNIT' ? this.sumText() : this.values().target));
   readonly targetError = computed(() => {

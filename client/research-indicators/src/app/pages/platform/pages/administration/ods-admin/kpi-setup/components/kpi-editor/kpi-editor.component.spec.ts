@@ -470,6 +470,102 @@ describe('KpiEditorComponent (T-16)', () => {
       expect(body).not.toHaveProperty('targetValue');
     });
 
+    it('shows no sum while any unit target is invalid, and sums valid or blank ones', async () => {
+      await mount({ detail: kpiDetail({ units: fourUnits().units, targetValue: 1 }) });
+      await chooseUnits([1, 2]);
+      await press(el('mode-by-unit'));
+      const type = async (index: number, value: string) => {
+        const inputs = all('unit-target-input') as HTMLInputElement[];
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+      };
+
+      await type(0, '4');
+      expect(text('target-sum-value')).toBe('4'); // one blank + 4
+      await type(1, '-3');
+      expect(text('unit-target-error')).toBeTruthy();
+      expect(text('target-sum-value')).toBe('—');
+      expect(inputValue('field-target-sum')).toBe('');
+      await type(1, '3');
+      expect(text('target-sum-value')).toBe('7');
+      expect(inputValue('field-target-sum')).toBe('7');
+    });
+
+    it('does not carry a sum built from invalid unit targets into Organization', async () => {
+      await mount({ detail: kpiDetail({ units: fourUnits().units, targetValue: null }) });
+      await chooseUnits([1, 2]);
+      await press(el('mode-by-unit'));
+      const inputs = all('unit-target-input') as HTMLInputElement[];
+      for (const [index, value] of ['4', '-3'].entries()) {
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+      }
+      await press(el('mode-organization'));
+      expect(text('target-confirm')).not.toContain('(');
+      await press(el('target-confirm-yes'));
+      expect(inputValue('field-target')).toBe('');
+    });
+
+    describe('a unit target below the unit minimum', () => {
+      const typeUnit = async (index: number, value: string, event?: Event) => {
+        const inputs = all('unit-target-input') as HTMLInputElement[];
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+        if (event) {
+          inputs[index].dispatchEvent(event);
+          await flush();
+        }
+      };
+      const mountTwoUnits = async (lists?: Record<string, ControlListValue[]>, unit?: typeof UNIT_PERCENT_VIEW) => {
+        await mount({ detail: kpiDetail({ ...(unit ? { unit } : {}), units: fourUnits().units, targetValue: null }), ...(lists ? { lists } : {}) });
+        await chooseUnits([1, 2]);
+        await press(el('mode-by-unit'));
+      };
+
+      it('clamps to the minimum on blur: 4 and -3 -> 4 and 0, sum 4', async () => {
+        await mountTwoUnits();
+        await typeUnit(0, '4');
+        await typeUnit(1, '-3');
+        expect(text('unit-target-error')).toBe('Must be at least 0');
+        await typeUnit(1, '-3', new Event('blur'));
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('0');
+        expect(el('unit-target-error')).toBeNull();
+        expect(text('target-sum-value')).toBe('4');
+      });
+
+      it('also clamps on Enter', async () => {
+        await mountTwoUnits();
+        await typeUnit(1, '-3', new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('0');
+      });
+
+      it('does not clamp while typing: -3 without blur keeps the error and shows no sum', async () => {
+        await mountTwoUnits();
+        await typeUnit(0, '4');
+        await typeUnit(1, '-3');
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('-3');
+        expect(text('unit-target-error')).toBe('Must be at least 0');
+        expect(text('target-sum-value')).toBe('—');
+      });
+
+      it('leaves a non-number alone on blur', async () => {
+        await mountTwoUnits();
+        await typeUnit(0, 'abc', new Event('blur'));
+        expect((all('unit-target-input')[0] as HTMLInputElement).value).toBe('abc');
+        expect(el('unit-target-error')).not.toBeNull();
+      });
+
+      it('does nothing when the unit has no minimum', async () => {
+        const noMin = { ...UNIT_PERCENT_VIEW, id: 24, metadata: { value_type: 'decimal', decimals: 2, allows_unit_targets: true } };
+        await mountTwoUnits({ ...LISTS_BY_KEY, 'kpi.unit_of_measure': [listValue(24, 'Score', noMin.metadata)] }, noMin);
+        await typeUnit(1, '-3', new Event('blur'));
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('-3');
+      });
+    });
+
     it('adds and removes a unit row with its target and recalculates the sum', async () => {
       await mount({ detail: fourUnits() });
       expect(all('target-row')).toHaveLength(4);
