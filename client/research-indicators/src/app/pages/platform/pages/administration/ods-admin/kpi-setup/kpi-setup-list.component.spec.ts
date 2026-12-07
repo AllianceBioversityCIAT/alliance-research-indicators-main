@@ -658,8 +658,21 @@ describe('KpiSetupComponent list (T-15)', () => {
       const reads = api['GET_InstitutionalKpiContext'].mock.calls.length;
       button('carry-forward-button').click();
       await flush();
-      expect(toast).toHaveBeenCalledWith({ severity: 'error', summary: 'Carry forward blocked', detail: description });
+      expect(toast).toHaveBeenCalledWith({ severity: 'warn', summary: 'Carry forward not available yet', detail: description, life: 8000 });
       expect(api['GET_InstitutionalKpiContext'].mock.calls.length).toBe(reads);
+    });
+
+    it('keeps a real failure (500) as a red "Carry forward failed" toast', async () => {
+      await mount();
+      api['POST_InstitutionalKpiCarryForward'].mockResolvedValue({
+        data: undefined,
+        status: 500,
+        successfulRequest: false,
+        errorDetail: { description: 'Boom' }
+      });
+      button('carry-forward-button').click();
+      await flush();
+      expect(toast).toHaveBeenCalledWith({ severity: 'error', summary: 'Carry forward failed', detail: 'Boom' });
     });
 
     it('is unavailable in the last year of the portfolio, with the reason, and sends nothing', async () => {
@@ -859,8 +872,9 @@ describe('KpiSetupComponent list (T-15)', () => {
       button('carry-forward-button').click();
       await flush();
       expect(toast).toHaveBeenCalledWith({
-        severity: 'error',
-        summary: 'Carry forward blocked',
+        severity: 'warn',
+        summary: 'Carry forward not available yet',
+        life: 8000,
         detail: '2027 is read-only: years before the reporting year (2028) cannot be changed.'
       });
       expect(api['GET_InstitutionalKpiContext'].mock.calls.length).toBe(contextReads + 1);

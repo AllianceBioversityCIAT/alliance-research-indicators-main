@@ -130,11 +130,18 @@ export default class KpiSetupComponent implements OnInit {
       const response = await this.api.POST_InstitutionalKpiCarryForward({ portfolioId, fromYear });
       if (!response?.successfulRequest || !response.data) {
         if (response?.status !== 401) {
-          this.actions.showToast({
-            severity: 'error',
-            summary: response?.status === 409 ? 'Carry forward blocked' : 'Carry forward failed',
-            detail: frameworkErrorOf(response?.errorDetail)
-          });
+          // A 409 is a business rule (no objectives yet, next year already has KPIs), not a failure: amber, and kept up long enough to read.
+          // PrimeNG styles `warn`, not `warning`.
+          if (response?.status === 409) {
+            this.actions.showToast({
+              severity: 'warn',
+              summary: 'Carry forward not available yet',
+              detail: frameworkErrorOf(response?.errorDetail),
+              life: 8000
+            });
+          } else {
+            this.actions.showToast({ severity: 'error', summary: 'Carry forward failed', detail: frameworkErrorOf(response?.errorDetail) });
+          }
         }
         // @akili-spec changes/kpi-reporting-year T-04 — the reporting year moved under an open page: catch the phases up, no reload.
         if (isYearReadOnlyConflict(response)) void this.state.refreshContext();

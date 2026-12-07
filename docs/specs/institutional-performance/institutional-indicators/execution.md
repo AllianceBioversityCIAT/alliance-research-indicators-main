@@ -695,3 +695,16 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
 - **Asked the owner:**
   1. Shorten the long objective text?
   2. Seeded entries show "Unknown user"; label them "System (initial load)"?
+
+#### Rework R-KPI-016 — the blocked carry forward reads as a rule, not an error (2026-12-07)
+- **Trigger (QA):** "the carry forward to 2027 is not working".
+- **Leader diagnosis** (read-only Dev queries, plus a reproduction in the owner's local app against Dev): this is not a defect. Dev has 72 KPIs and 28 Institutional Objectives in 2026, and none in 2027. The server returns 409 "Add the 2027 Institutional Objectives first (ODS Admin › Institutional Objectives)." before any write, by design (Manuel, 2026-12-01). Re-checked after the click: still 0 KPI years in 2027. The UX was the problem: a red "Carry forward blocked" toast reads as a failure.
+- **Owner decision:** a rule is not an error. Show the 409 as an amber warning, "Carry forward not available yet", with the rule text; real failures stay red.
+- **Implementer**, attempt 1. Files: `kpi-setup.component.ts`, `kpi-setup-list.component.spec.ts`, `shared/interfaces/toast-message.interface.ts`.
+  - `'warn'` is added to the severity union. PrimeNG 19 styles only `warn`; the existing `'warning'` callers likely render unstyled today and were not touched.
+  - An optional `life` is added; this toast stays 8 s.
+  - Observed red: 4 failed, Expected `warn` / "Carry forward not available yet", Received `error` / "Carry forward blocked".
+  - Green: full client 10202; lint, touched-file tsc and `ng build` clean.
+- **Leader re-run:** kpi-setup jest green.
+- **Leader browser check:** the click shows the amber toast "Carry forward not available yet" with the rule text; nothing was written on Dev.
+- Review: the change is a small, single-purpose UI change, verified by the non-author re-run and the browser check; no Reviewer was spawned. Waiting for the owner's look.
