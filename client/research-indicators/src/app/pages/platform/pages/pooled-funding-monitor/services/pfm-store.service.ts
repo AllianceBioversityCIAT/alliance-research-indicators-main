@@ -24,6 +24,7 @@ import {
   PfmSectionState,
   PfmSentFilter,
   PfmSummary,
+  PfmSyncedResultRow,
   PfmSyncedResultsPage,
   PfmSyncedResultsQuery,
   PfmTab
@@ -40,6 +41,9 @@ const EMPTY_FILTERS: PfmFilters = { project: null, sp: null, type: null, synced_
  * scope and not in PRMS yet, the same results the "Not yet sent" number (pipeline.not_synced) counts.
  */
 export const PFM_NOT_SENT_CHIP: PfmChip = 'need_attention';
+
+/** Page size used to fetch every rejected result (the server maximum). */
+export const PFM_REJECTED_FETCH_SIZE = 100;
 
 /** Rows per page the Overview folders offer. */
 export const PFM_ATTENTION_PAGE_SIZES = [5, 10, 20] as const;
@@ -80,9 +84,14 @@ export class PfmStoreService {
   readonly attentionSearch = signal<Record<PfmAttentionTab, string>>({ nores: '', notsent: '', rej: '' });
   readonly attentionPage = signal<Record<PfmAttentionTab, number>>({ nores: 1, notsent: 1, rej: 1 });
   readonly attentionSize = signal<number>(10);
-  /** "Rejected in PRMS QA": one server page of the synced results with status=rejected. */
-  readonly rejected = signal<PfmSyncedResultsPage | null>(null);
+  /**
+   * "Rejected in PRMS QA": EVERY synced result with status=rejected (fetched page by page), grouped
+   * by project on screen; search and pages are client side. null until the folder is first opened.
+   */
+  readonly rejected = signal<PfmSyncedResultRow[] | null>(null);
   readonly rejectedState = signal<PfmSectionState>({ loading: false, error: false });
+  /** Rejected folder: projects expanded (separate from the not-sent folder's open groups). */
+  readonly rejectedOpen = signal<ReadonlySet<string>>(new Set());
 
   // ─── Stats tab: "Results sent to CGIAR" list (loads only while it is open) ───
   readonly sentOpen = signal(false);
@@ -130,7 +139,6 @@ export class PfmStoreService {
   private sentSeq = 0;
   private sentTimer: ReturnType<typeof setTimeout> | null = null;
   private rejectedSeq = 0;
-  private rejectedTimer: ReturnType<typeof setTimeout> | null = null;
   private rowsSeq = 0;
   private readonly rowsInFlight = new Set<string>();
 
@@ -212,22 +220,22 @@ export class PfmStoreService {
     if (tab === 'rej' && !this.rejected() && !this.rejectedState().loading) void this.loadRejected();
   }
 
-  /** Each folder searches on its own; a new search starts on page 1. The rejected list asks the server once typing pauses. */
+  toggleRejectedGroup(code: string): void {
+    const open = new Set(this.rejectedOpen());
+    if (open.has(code)) open.delete(code);
+    else open.add(code);
+    this.rejectedOpen.set(open);
+  }
+
+  /** Each folder searches on its own (client side); a new search starts on page 1. */
   setAttentionSearch(tab: PfmAttentionTab, text: string): void {
     this.attentionSearch.update(m => ({ ...m, [tab]: text }));
     this.attentionPage.update(m => ({ ...m, [tab]: 1 }));
-    if (tab !== 'rej') return;
-    this.cancelRejectedSearch();
-    this.rejectedTimer = setTimeout(() => {
-      this.rejectedTimer = null;
-      void this.loadRejected();
-    }, SENT_SEARCH_DEBOUNCE_MS);
   }
 
   setAttentionPage(tab: PfmAttentionTab, page: number): void {
     if (!Number.isInteger(page) || page < 1 || page === this.attentionPage()[tab]) return;
     this.attentionPage.update(m => ({ ...m, [tab]: page }));
-    if (tab === 'rej') void this.loadRejected();
   }
 
   /** Rows per page is shared by the three folders; every folder goes back to page 1. */
@@ -235,7 +243,6 @@ export class PfmStoreService {
     if (!(PFM_ATTENTION_PAGE_SIZES as readonly number[]).includes(size) || size === this.attentionSize()) return;
     this.attentionSize.set(size);
     this.attentionPage.set({ nores: 1, notsent: 1, rej: 1 });
-    this.reloadRejected();
   }
 
   retryRejected(): Promise<void> {
@@ -256,20 +263,20 @@ export class PfmStoreService {
     void this.loadSent();
   }
 
+  /** Every rejected result of the scope: pages of the server maximum until the total is reached. */
   async loadRejected(): Promise<void> {
     const seq = ++this.rejectedSeq;
     this.rejectedState.set({ loading: true, error: false });
     try {
-      const res = await this.api.GET_PfmSyncedResults({
-        scope: this.scope(),
-        status: 'rejected',
-        search: this.attentionSearch().rej.trim() || null,
-        page: this.attentionPage().rej,
-        limit: this.attentionSize()
-      });
-      if (seq !== this.rejectedSeq) return;
-      if (res?.successfulRequest === false || !res?.data) throw new Error('rejected');
-      this.rejected.set(res.data);
+      const all: PfmSyncedResultRow[] = [];
+      for (let page = 1; ; page++) {
+        const res = await this.api.GET_PfmSyncedResults({ scope: this.scope(), status: 'rejected', page, limit: PFM_REJECTED_FETCH_SIZE });
+        if (seq !== this.rejectedSeq) return;
+        if (res?.successfulRequest === false || !res?.data) throw new Error('rejected');
+        all.push(...res.data.items);
+        if (!res.data.items.length || all.length >= res.data.total) break;
+      }
+      this.rejected.set(all);
       this.rejectedState.set({ loading: false, error: false });
     } catch {
       if (seq !== this.rejectedSeq) return;
@@ -279,7 +286,7 @@ export class PfmStoreService {
 
   /** The key changed: refetch if the rejected folder is open, otherwise forget the page so it loads fresh on open. */
   private reloadRejected(): void {
-    this.cancelRejectedSearch();
+    this.rejectedOpen.set(new Set());
     if (this.attentionTab() === 'rej') {
       void this.loadRejected();
       return;
@@ -287,11 +294,6 @@ export class PfmStoreService {
     this.rejectedSeq++;
     this.rejected.set(null);
     this.rejectedState.set({ loading: false, error: false });
-  }
-
-  private cancelRejectedSearch(): void {
-    if (this.rejectedTimer) clearTimeout(this.rejectedTimer);
-    this.rejectedTimer = null;
   }
 
   /** Show / hide the sent-results list; it is fetched on open, never while hidden. */
