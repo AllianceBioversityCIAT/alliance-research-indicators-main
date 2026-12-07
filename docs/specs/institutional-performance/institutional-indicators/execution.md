@@ -708,3 +708,21 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
 - **Leader re-run:** kpi-setup jest green.
 - **Leader browser check:** the click shows the amber toast "Carry forward not available yet" with the rule text; nothing was written on Dev.
 - Review: the change is a small, single-purpose UI change, verified by the non-author re-run and the browser check; no Reviewer was spawned. Waiting for the owner's look.
+
+#### Amendment R-KPI-007 — the objective picker shows only the indicator's linked objectives (2026-12-07)
+- **Trigger:** the product owner (Manuel, relayed by the owner): the objectives list must be filtered to the objectives related to the indicator. Before, the picker showed linked objectives first and then all the others.
+- **Leader decisions:**
+  - With no indicator, the picker is disabled ("Select an indicator first").
+  - With no links: "No objectives linked to <code>".
+  - A single link is still preselected.
+  - A stored objective that is not linked stays visible as "(not linked to <code>)". Real cases: seeded KPI-111 → IOB-25 and KPI-131 → IOB-24.
+  - A user-driven indicator change clears a choice the new indicator does not link.
+  - Server unchanged.
+- **Implementer**, attempt 1. Files: `kpi-editor.util.ts`, `kpi-editor.util.spec.ts` (new), `kpi-editor.component.ts/.html/.spec.ts`; +125/−26 plus the new spec.
+  - Observed red: 13 failed (e.g. a transition test Received 501 where it expected the choice cleared).
+  - Green: full client 10218; lint, touched-file tsc and `ng build` clean.
+- **Leader re-run:** kpi-setup jest green.
+- **Leader browser check:**
+  - KPI-111 (indicator 4.4.1) lists only IOB-28, plus its stored IOB-25 marked "(not linked to 4.4.1)".
+  - A new KPI shows the picker disabled with "Select an indicator first".
+- requirements.md R-KPI-007 Details amended. A small, single-purpose UI change: no Reviewer spawned. Waiting for the owner's look.

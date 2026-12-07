@@ -30,6 +30,7 @@ import {
   buildIndicatorOptions,
   buildKpiOptions,
   buildObjectiveOptions,
+  isObjectiveLinked,
   completenessLabel,
   conflictOf,
   escapeHtml,
@@ -158,6 +159,16 @@ export class KpiEditorComponent implements OnInit {
         this.wasReadOnly = readOnly;
       });
     });
+    // R-KPI-007: with no indicator there is nothing to pick, so the objective control is disabled. Declared after the read-only effect so
+    // a read-only -> editable `form.enable()` is corrected here (its valueChanges re-runs this effect).
+    effect(() => {
+      const locked = this.state.readOnly() || this.values().indicatorId === null;
+      untracked(() => {
+        const control = this.form.controls.objectiveId;
+        if (locked && control.enabled) control.disable({ emitEvent: false });
+        else if (!locked && control.disabled) control.enable({ emitEvent: false });
+      });
+    });
   }
 
   readonly year = computed(() => this.state.year() ?? 0);
@@ -170,7 +181,16 @@ export class KpiEditorComponent implements OnInit {
 
   readonly indicatorOptions = computed<KpiIndicatorOption[]>(() => buildIndicatorOptions(this.state.framework(), this.detail()?.indicator ?? null));
   readonly selectedIndicator = computed(() => this.indicatorOptions().find(option => option.id === this.values().indicatorId) ?? null);
-  readonly objectiveOptions = computed<KpiObjectiveOption[]>(() => buildObjectiveOptions(this.objectives(), this.values().indicatorId));
+  readonly objectiveOptions = computed<KpiObjectiveOption[]>(() =>
+    buildObjectiveOptions(this.objectives(), this.values().indicatorId, this.selectedIndicator()?.code ?? null, this.values().objectiveId)
+  );
+  /** Why the objective list is empty, as the select's placeholder (R-KPI-007). */
+  readonly objectivePlaceholder = computed(() => {
+    const indicator = this.values().indicatorId;
+    if (indicator === null) return 'Select an indicator first';
+    if (this.objectiveOptions().length === 0) return `No objectives linked to ${this.selectedIndicator()?.code ?? 'the indicator'}`;
+    return 'Select an objective…';
+  });
   readonly storedIndicator = computed(() => this.detail()?.indicator ?? null);
   /** R-KPI-007: shown before saving a changed indicator of an existing KPI. */
   readonly moveText = computed(() => {
@@ -475,7 +495,7 @@ export class KpiEditorComponent implements OnInit {
     this.owners.set((detail?.owners ?? []).map(person => this.toPerson(person)));
     this.custodians.set((detail?.custodians ?? []).map(person => this.toPerson(person)));
     if (!detail && indicatorId !== null) {
-      const preselect = preselectObjective(buildObjectiveOptions(this.objectives(), indicatorId));
+      const preselect = preselectObjective(buildObjectiveOptions(this.objectives(), indicatorId, this.codeOfIndicator(indicatorId)));
       if (preselect !== null) this.form.controls.objectiveId.setValue(preselect);
     }
     this.opened.set(this.snapshot());
@@ -487,11 +507,20 @@ export class KpiEditorComponent implements OnInit {
 
   // ---- control handlers: each sets the control itself so a real change and a test event land the same way ----
 
+  private codeOfIndicator(id: number | null): string | null {
+    return this.indicatorOptions().find(option => option.id === id)?.code ?? null;
+  }
+
   onIndicator(id: number | null): void {
     this.form.controls.indicatorId.setValue(id);
     this.smtError.set(null);
+    // A chosen objective that the new indicator does not link is cleared; a single linked one is then preselected (R-KPI-007).
+    const chosen = this.form.controls.objectiveId.value;
+    if (chosen !== null && !this.objectives().some(objective => objective.id === chosen && isObjectiveLinked(objective, id))) {
+      this.form.controls.objectiveId.setValue(null);
+    }
     if (id !== null && this.form.controls.objectiveId.value === null) {
-      const preselect = preselectObjective(buildObjectiveOptions(this.objectives(), id));
+      const preselect = preselectObjective(buildObjectiveOptions(this.objectives(), id, this.codeOfIndicator(id)));
       if (preselect !== null) this.form.controls.objectiveId.setValue(preselect);
     }
   }

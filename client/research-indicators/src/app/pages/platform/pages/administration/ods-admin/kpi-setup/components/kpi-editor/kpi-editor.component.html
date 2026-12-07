@@ -81,7 +81,7 @@
             <div class="ods-field">
               <label for="kpiObjective" class="label"
                 >Institutional objective <span class="text-red-500" aria-hidden="true">*</span>&ngsp;<span class="kpi-editor__aside"
-                  >· linked to {{ selectedIndicator()?.code ?? 'the indicator' }} listed first</span
+                  >· linked to {{ selectedIndicator()?.code ?? 'the indicator' }}</span
                 ></label
               >
               <p-select
@@ -96,7 +96,7 @@
                 panelStyleClass="kpi-select-panel"
                 [styleClass]="empty('objective') ? 'w-full ods-field--empty' : 'w-full'"
                 ariaLabel="Institutional objective"
-                placeholder="Select an objective…"
+                [placeholder]="objectivePlaceholder()"
                 data-testid="field-objective">
               </p-select>
             </div>
