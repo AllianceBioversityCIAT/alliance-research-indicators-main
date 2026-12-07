@@ -100,3 +100,5 @@ JUDGMENT: APPROVED ✅
 ## Note after the terminal state (2026-12-07, not re-judged)
 
 The design's migrations were renumbered from `17952000000NN` to `17965000000NN`, after the newest migration on `origin/dev` (`1796400219042`). JD-S5's `1795200000001 extendKpiChangeLogActions` is now `1796500000001`. Ledger row P-8 was rewritten to cover every remote branch. Content and order of the migrations are unchanged.
+
+The outside-the-target stale text listed in the frozen ledger was fixed the same day, outside this review: `proposal.md` §5.1 (Q-11) and §5.4 (Q-8) now cite the answers; fact 3.10 is corrected (no HTTP upload endpoint exists in STAR; the AI ROAR broker only types a `Multer.File` argument); `family.md` child 6 now reads only Published KPI-years.
