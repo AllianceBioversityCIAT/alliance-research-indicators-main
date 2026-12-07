@@ -7,15 +7,21 @@ import { StatusConfig } from '@shared/interfaces/result-config.interface';
 export const PFM_SCOPES = ['mine', 'all'] as const;
 export type PfmScope = (typeof PFM_SCOPES)[number];
 
-export const PFM_TABS = ['coverage', 'queue', 'stats'] as const;
+/**
+ * 'coverage' is the Overview tab (it merges the old Portfolio coverage and Results queue tabs); the
+ * slug stays 'coverage' so links and saved return states that carry ?tab=coverage keep working.
+ */
+export const PFM_TABS = ['coverage', 'stats'] as const;
 export type PfmTab = (typeof PFM_TABS)[number];
 
 /**
- * Tabs hidden per environment: production shows only Stats, testing shows every tab. Hidden
- * tabs are left out of the strip, a URL or a return state cannot open them, and the page
- * starts on the first visible tab.
+ * Tabs hidden per environment. Every tab shows in every environment today (owner 2026-12-07: the
+ * Overview is visible in production too); the hook stays so a tab can be held back again. Hidden
+ * tabs are left out of the strip, a URL or a return state cannot open them, and the page starts
+ * on the first visible tab.
  */
-export const pfmHiddenTabs = (production: boolean): readonly PfmTab[] => (production ? ['coverage', 'queue'] : []);
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const pfmHiddenTabs = (_production: boolean): readonly PfmTab[] => [];
 export const PFM_HIDDEN_TABS: readonly PfmTab[] = pfmHiddenTabs(environment.production);
 export const PFM_VISIBLE_TABS: readonly PfmTab[] = PFM_TABS.filter(tab => !PFM_HIDDEN_TABS.includes(tab));
 export const isPfmTabVisible = (tab: string | null | undefined): tab is PfmTab =>
@@ -353,6 +359,10 @@ export interface PfmSyncedResultsQuery {
   page: number;
   limit: number;
 }
+
+/** The three "What requires your attention" folders of the Overview tab. */
+export const PFM_ATTENTION_TABS = ['nores', 'notsent', 'rej'] as const;
+export type PfmAttentionTab = (typeof PFM_ATTENTION_TABS)[number];
 
 /** What a Stats chart row filters the sent-results list by; `count` is the number the row showed. */
 export type PfmSentFilter =
