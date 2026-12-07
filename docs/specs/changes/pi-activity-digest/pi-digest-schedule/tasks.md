@@ -29,7 +29,8 @@ graph TD
   T03 --> T04["T-04 sendEmailConfirmed +<br/>PiDigestDeliveryService.run"]
   T04 --> T05["T-05 Scheduler, PiDigestCron,<br/>module wiring, startup"]
   T05 --> T07["T-07 Manual send for one PI<br/>POST /pi-digest/send"]
-  T07 --> T06["T-06 Dev HITL: run, timing,<br/>pool, size, inbox + full gates"]
+  T07 --> T08["T-08 Fix body socketFile,<br/>test address optional"]
+  T08 --> T06["T-06 Dev HITL: run, timing,<br/>pool, size, inbox + full gates"]
 ```
 
 **Order:** T-01 → T-02 → T-03 → T-04 → T-05 → T-07 → T-06 (T-07 added 2026-12-07 and run before the HITL, so the HITL can also exercise it). All seven tasks are in the server package, so they run one after another (root `CLAUDE.md` §4.3). T-02 does not depend on T-01, but it is still sequential.
@@ -361,6 +362,32 @@ graph TD
   - [x] The e2e paths listed above are green.
   - [x] HITL: the owner calls the endpoint on Dev for one PI and confirms the inbox (it can fold into T-06). **Folded into T-06** (still owed there).
 - **Skills:** `nestjs-expert`, `tdd`, `api-design-principles`, `error-handling-patterns`
+
+---
+
+### T-08 — Fix: HTML body in `socketFile`, test address optional (2026-12-07, Dev HITL finding)
+
+- **Status:** [ ] todo · **Size:** S · **Dependencies:** T-07
+- **Requirements covered:** R-PDS-008 (amended), its "Test address empty outside Prod" scenario (amended), R-PDS-012 "Dev manual send" and "Email body"; DD-5 (amended), DD-20
+- **Scope:**
+  - `D/pi-digest-delivery.service.ts` and `D/pi-digest-manual-send.service.ts`: build `message: { socketFile: Buffer.from(html) }` with no `text`.
+  - Remove the `no_test_address` failure path from both.
+  - `D/recipients/pi-digest-recipients.ts` `buildRecipients`: non-Prod with ≥ 1 test address keeps today's behavior (redirect, empty CC); non-Prod with none returns `actual = intended`; Prod is unchanged.
+  - Specs and e2e updated to match.
+- **Tests:**
+  - Assert the actual `EmailBody`. `message.socketFile` is a Buffer whose `toString()` equals the rendered HTML, and `message.text` is undefined, in both services (KZ-001).
+  - `buildRecipients`: TEST with addresses → redirect; TEST with none → `actual` deep-equals `intended`; PROD → real.
+  - Delivery: TEST with no address → SENT rows to the real recipients; the old "every PI FAILED" case is replaced.
+  - Manual: TEST with no address → 200 with the real To and CC; the 422 case is removed.
+- **Falsifier:**
+  - (a) Put the HTML back in `text` → the body assertions go red in both specs.
+  - (b) Restore the `no_test_address` failure → the empty-address cases go red.
+- **Review:** `full`.
+- **Done when:**
+  - [ ] Both reds are quoted.
+  - [ ] `npm test -- --silent`, the pi-digest e2e, the build and `npx eslint` are green.
+  - [ ] The owner sees a non-empty body in the inbox (manual send on Dev).
+- **Skills:** `nestjs-expert`, `tdd`
 
 ---
 

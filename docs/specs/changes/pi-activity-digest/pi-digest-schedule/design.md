@@ -149,7 +149,7 @@ Body: { "carnet": "C12345" }          // PiDigestManualSendDto: trimmed, then @I
   period: { start, end },             // ISO UTC
   subject, to: string[], cc: string[] // actual recipients (after the TEST redirect)
 }>
-400 blank carnet · invalid FREQUENCY   404 not a PI   422 PI without email · TEST without test address   502 send not confirmed
+400 blank carnet · invalid FREQUENCY   404 not a PI   422 PI without email   502 send not confirmed   (TEST-without-address 422 removed, T-08)
 500 a render failure (e.g. missing template) passes through unchanged; nothing is sent (accepted at T-07 review, 2026-12-07)
 ```
 
@@ -308,7 +308,8 @@ None.
 | DD-2 | **Base-start grouping:** one `aggregateAll` from the start of the last run that sent anything, then `aggregateForPi` only for PIs whose own start differs (new, previously failed, or after a crash), except PIs with a blank email. The worst case is measured at the HITL | One `aggregateForPi` per PI (about 304 calls, each running the full-scan `load`); a carnet-list scope in child 1 (changes archived SQL) | R-PDS-005, NFR-PDS-002 |
 | DD-3 | The claim is an INSERT on `UNIQUE(slot_at, environment)` | `GET_LOCK` (session-bound); in-memory flag | R-PDS-003 |
 | DD-4 | Every **explicit** DATETIME column of the two new tables holds UTC, written and read by the repository as explicit UTC strings. The `AuditableEntity` timestamp columns are left to TypeORM and never used for logic (S-11) | TypeORM `Date` round-trip (`local`, P-4) | R-PDS-005, 010 |
-| DD-5 | Outside Prod, STAR replaces To and empties CC itself, and stores the intended recipients | Rely on the microservice (P-10) | R-PDS-008 |
+| DD-5 | Outside Prod, STAR replaces To and empties CC itself **when a test address is configured**, and always stores the intended recipients. **Amended 2026-12-07 (T-08):** with no test address it sends to the real recipients and relies on the non-Prod mediator. The owner confirmed that the mediator delivers every non-Prod email to the owner; this settles P-10 | Fail every PI when the address is empty (original DD-5). The owner removed it because the mediator already covers non-Prod | R-PDS-008 |
+| DD-20 | The HTML body travels as `message.socketFile: Buffer.from(html)` with `text` unset, like every `MessageMicroservice` caller (`capdev-bulk-notification.service.ts:510-513`). Found at the Dev HITL: `message.text` arrived empty | `message.text` (T-04 and T-07 as shipped) | R-PDS-008, R-PDS-012 |
 | DD-6 | A missed slot is never sent on a later day | Catch-up: a stale and surprising email | R-PDS-002 |
 | DD-7 | A failed log insert does not stop the run; it is logged with the carnet and the outcome. The overlap it can cause is an accepted risk (C-4) | A PENDING row before the emit, closed afterwards: breaks append-only for log rows and still leaves a window between emit and update | R-PDS-009 |
 | DD-8 | The migration uses string literals; the runtime uses the new enum members | Enum imports in the migration | R-PDS-001 |

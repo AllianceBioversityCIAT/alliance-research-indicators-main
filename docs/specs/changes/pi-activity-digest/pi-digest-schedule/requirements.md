@@ -298,8 +298,9 @@ Every PI that child 1 returns for the run SHALL get exactly one attempt, which p
 ### R-PDS-008 — Never email real people outside Prod
 
 When `ARI_IS_PRODUCTION` is not `true`:
-- To is replaced by the test address or addresses.
-- CC is emptied.
+- **Amended 2026-12-07 (owner, T-08):** the non-Prod mail environment already has a mediator that delivers every message to the owner. The test address is therefore an **optional override**, not a precondition.
+- With a test address configured, To is replaced by the test address or addresses, and CC is emptied.
+- With no test address, the email keeps its real To and CC, and the non-Prod mediator intercepts it.
 - The subject is unchanged.
 - The intended To and CC (the Prod recipients) are still computed and stored in the log row (R-PDS-010), so QA can check them.
 
@@ -309,12 +310,12 @@ When `ARI_IS_PRODUCTION` is not `true`:
 - THEN the email goes To `qa@example.org` with no CC
 - AND the log row stores the sent To/CC **and** the intended To/CC
 
-#### Scenario: Test address empty outside Prod
+#### Scenario: Test address empty outside Prod (amended 2026-12-07, T-08)
 - GIVEN Dev and an empty test address
 - WHEN a slot is due
-- THEN the run sends no email
-- AND every PI gets a **Failed** row with the reason *no test address configured*
-- BUT it must NOT fall back to the real recipients
+- THEN each PI's digest is sent with its real To and CC, which the non-Prod mediator intercepts
+- AND the log row's sent To/CC equal the intended To/CC
+- *(Superseded: "the run sends no email; every PI Failed with no test address configured".)*
 
 #### Scenario: Prod
 - GIVEN `ARI_IS_PRODUCTION = true`
@@ -403,13 +404,20 @@ A SYSTEM_ADMIN SHALL be able to send the digest of **one** PI, named by carnet, 
 - GIVEN a non-Prod process with a test address configured
 - WHEN the admin sends P's digest
 - THEN the email goes only to the test address with an empty CC
-- BUT with no test address configured, nothing is sent and the request fails with a clear error; it must NOT fall back to the real recipients
+- With no test address configured, the email keeps its real To and CC, and the non-Prod mediator intercepts it (amended 2026-12-07, T-08; the former 422 is removed)
+
+#### Scenario: Email body (T-08)
+- GIVEN any digest email, scheduled or manual
+- WHEN it is handed to the message microservice
+- THEN the rendered HTML travels as `message.socketFile` (a Buffer), and `message.text` is unset, as with every other STAR email
+- *(Defect found at the Dev HITL 2026-12-07: `message.text` arrived as an empty body.)*
 
 #### Scenario: Rejected requests
 - GIVEN the carnet is missing or blank → 400 and nothing is read or sent
 - GIVEN `FREQUENCY` is missing or invalid → 400 naming the key and the value, nothing sent
 - GIVEN the carnet is not a PI → 404, nothing sent
 - GIVEN the PI has no email → 422, nothing sent, never to the delegates alone
+- *(The "TEST without test address → 422" case is removed, T-08.)*
 - GIVEN the broker rejects or times out → 502, and the response says it was not confirmed
 
 #### Scenario: Not an admin

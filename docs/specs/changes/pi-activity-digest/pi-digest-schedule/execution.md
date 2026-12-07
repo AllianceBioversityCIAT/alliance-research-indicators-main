@@ -454,3 +454,11 @@
   - e2e `test/pi-digest.e2e-spec.ts` (scratch): `Tests: 17 passed, 17 total`.
 - **The T-07 HITL folds into T-06:** the owner calls `POST /api/pi-digest/send` on Dev for one PI and confirms the inbox.
 - **T-07 DONE**, attempts 2 (1 FAIL, 1 PASS). The scratch MySQL container was started by the Implementer and is still running.
+
+## T-08 — Fix: HTML body in socketFile, test address optional (2026-12-07)
+
+- **Dev HITL finding (owner screenshot):** a manual send to d.casanas arrived with subject "STAR Portfolio Digest | 30 November - 7 December 2026" and an **empty body**.
+- **Root cause:** both services put the HTML in `message.text`. The microservice reads the HTML from `message.socketFile` (a Buffer), which is how every other caller sends it (`capdev-bulk-notification.service.ts:510-513`). The T-04 and T-07 specs pinned the wrong field, so the tests were green against a wrong contract. This is a Leader brief and design defect.
+- **Owner ruling, same message:** remove the test-address validation. The non-Prod environment has a mediator that delivers every email to the owner. Leader choice, within that ruling: the test address stays as an optional override (redirect when set, real recipients when empty), which keeps the existing redirect tests valid.
+- **Budget:** T-07 added ≈ 735 diff lines, so the run is ≈ 5,850 against the approved ≈ 5,650. T-08 is ≈ +150. The overrun is reported to the owner and was not re-approved before dispatch, because this is a defect fix the owner asked for directly.
+- **Attempt 1:** fresh `akili-implementer` (Sonnet; Grok is out of usage), effort medium.
