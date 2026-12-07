@@ -367,7 +367,7 @@ graph TD
 
 ### T-08 — Fix: HTML body in `socketFile`, test address optional (2026-12-07, Dev HITL finding)
 
-- **Status:** [~] code done, waiting owner inbox check · **Size:** S · **Dependencies:** T-07
+- **Status:** [x] done · **Size:** S · **Dependencies:** T-07
 - **Requirements covered:** R-PDS-008 (amended), its "Test address empty outside Prod" scenario (amended), R-PDS-012 "Dev manual send" and "Email body"; DD-5 (amended), DD-20
 - **Scope:**
   - `D/pi-digest-delivery.service.ts` and `D/pi-digest-manual-send.service.ts`: build `message: { socketFile: Buffer.from(html) }` with no `text`.
@@ -386,7 +386,7 @@ graph TD
 - **Done when:**
   - [x] Both reds are quoted.
   - [x] `npm test -- --silent`, the pi-digest e2e, the build and `npx eslint` are green.
-  - [ ] The owner sees a non-empty body in the inbox (manual send on Dev).
+  - [x] The owner sees a non-empty body in the inbox (manual send on Dev).
 - **Skills:** `nestjs-expert`, `tdd`
 
 ---

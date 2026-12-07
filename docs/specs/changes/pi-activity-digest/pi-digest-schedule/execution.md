@@ -478,3 +478,4 @@
   - build exit 0
   - eslint exit 0
 - **T-08 stays `[~]`** until the owner sees a non-empty body in the inbox.
+- **Owner HITL (2026-12-07):** a manual send on Dev arrived with a non-empty body. Owner: "ya llegó el correo con contenido". **T-08 DONE.** This also closes the T-07 inbox check: the manual send reached the inbox through the mediator.
