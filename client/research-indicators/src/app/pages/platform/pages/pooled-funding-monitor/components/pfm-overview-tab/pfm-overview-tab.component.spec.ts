@@ -1,0 +1,865 @@
+// Overview tab (owner 2026-12-07): three summary donuts and the "What requires your attention" folders.
+// Real PfmStoreService over a mocked ApiService; assertions are on the rendered DOM and the store's signals.
+
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ApiService } from '@services/api.service';
+import { AllModalsService } from '@shared/services/cache/all-modals.service';
+import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
+import { statusColor } from '@shared/constants/pfm-status-colors';
+import { PfmGroup, PfmPortfolioProject, PfmQueue, PfmResultRow, PfmSummary, PfmSyncedResultRow, PfmSyncedResultsPage } from '../../pfm.interfaces';
+import { PfmStoreService } from '../../services/pfm-store.service';
+import { PfmOverviewTabComponent } from './pfm-overview-tab.component';
+
+const ok = <T>(data: T) => ({ successfulRequest: true, data });
+
+const project = (code: string, results: number, over: Partial<PfmPortfolioProject> = {}): PfmPortfolioProject => ({
+  code,
+  name: `Project ${code}`,
+  lead_pi: `PI of ${code}`,
+  status: 'Ongoing',
+  delegates: [],
+  results,
+  ...over
+});
+
+const baseSummary = (over: Partial<PfmSummary> = {}): PfmSummary => ({
+  scope: 'mine',
+  is_pi_of_any: true,
+  kpis: { projects: 5, projects_total: 5, monitored: 20, need_attention: 8, synced: 12, in_prms_scope: 20 },
+  pipeline: {
+    total: 20,
+    in_scope: 20,
+    not_synced: 8,
+    in_prms: 12,
+    out_of_scope: 0,
+    stages: [
+      { key: 'approved', group: 'in_prms', value: 6 },
+      { key: 'pending_review', group: 'in_prms', value: 4 },
+      { key: 'rejected', group: 'in_prms', value: 2 },
+      { key: 'ready_to_sync', group: 'in_star', value: 9 }
+    ]
+  },
+  sp_coverage: [],
+  monthly: [],
+  synced_this_year: 0,
+  journey: {
+    projects: { total: 5, with_results: 3, without_results: 2 },
+    star: { draft: 0, submitted: 0, approved: 0 },
+    answer: { not_answered: 0, contributes: 0, no_sp: 0 },
+    mapping: { incomplete: 0, complete: 0 },
+    sync: { ready: 0, synced: 0, rejected: 0 }
+  },
+  portfolio_projects: [project('P-300', 0), project('P-100', 4), project('P-200', 0, { name: 'Maize', lead_pi: 'Ana Gomez', status: 'Completed' }), project('P-400', 2), project('P-500', 1)],
+  ...over
+});
+
+const group = (code: string, over: Partial<PfmGroup> = {}): PfmGroup => ({
+  code,
+  name: `Project ${code}`,
+  lead_pi: `PI of ${code}`,
+  donor: null,
+  result_count: 2,
+  attention: 0,
+  counts: { approved: 0, pending: 0, rejected: 0, out_of_scope: 0, not_sent: 2 },
+  ...over
+});
+
+const queueOf = (...groups: PfmGroup[]): PfmQueue => ({
+  filter_options: { projects: [], science_programs: [], types: [] },
+  chip_counts: { all: 0, attention: 0, mapping: 0, ready: 0, prms_rejected: 0, synced: 0 },
+  groups,
+  totals: { results: groups.length, projects: groups.length, monitored_total: groups.length }
+});
+
+const row = (code: string, over: Partial<PfmResultRow> = {}): PfmResultRow =>
+  ({ result_code: `STAR-${code}`, platform_code: 'STAR', official_code: Number(code), star_status_id: 3, snapshot_years: [], title: `Title ${code}`, type: 'Innovation', ...over }) as unknown as PfmResultRow;
+
+const rejRow = (code: string, over: Partial<PfmSyncedResultRow> = {}): PfmSyncedResultRow => ({
+  result_code: `STAR-${code}`,
+  platform_code: 'STAR',
+  is_external: false,
+  official_code: Number(code),
+  report_year: 2026,
+  snapshot_years: [],
+  star_status_id: 3,
+  title: `Rejected ${code}`,
+  indicator_id: 1,
+  type: 'Policy Change',
+  project_code: 'P-100',
+  project_name: 'Project P-100',
+  primary_sp: { code: 'SP06', name: 'Climate Action', color: null },
+  prms_status: 'Rejected',
+  ...over
+});
+
+/** Reject on a later tick, as a real HTTP failure does (an already-rejected mock promise is flagged "uncaught" by zone.js). */
+const failOnce = (fn: jest.Mock) => fn.mockImplementationOnce(() => new Promise((_, reject) => setTimeout(() => reject(new Error('boom')))));
+
+const rejPage = (total: number, items: PfmSyncedResultRow[]): PfmSyncedResultsPage => ({ items, total, page: 1, limit: 10 });
+
+describe('PfmOverviewTabComponent', () => {
+  let api: { GET_PfmQueue: jest.Mock; GET_PfmProjectResults: jest.Mock; GET_PfmSyncedResults: jest.Mock; GET_PfmSummary: jest.Mock };
+  let modals: { openModal: jest.Mock };
+  let createMgmt: { setContractId: jest.Mock; setPresetFromProjectResultsTable: jest.Mock; setResultCreationEntryContext: jest.Mock };
+  let store: PfmStoreService;
+  let fixture: ComponentFixture<PfmOverviewTabComponent>;
+  let el: HTMLElement;
+
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  const all = (id: string) => Array.from(el.querySelectorAll(`[data-testid="${id}"]`)) as HTMLElement[];
+  const flush = async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const settle = async () => {
+    await new Promise(r => setTimeout(r));
+    await flush();
+  };
+  const card = (key: string) => q(`pfm-overview-card-${key}`)!;
+  const total = (key: string) => card(key).querySelector('[data-testid="pfm-overview-total"]')?.textContent?.trim();
+  const pageButtons = () => all('pfm-folder-page').map(b => b.textContent?.trim());
+  const pagerBtn = (label: string) => el.querySelector(`[data-testid="pfm-folder-pager"] button[aria-label="${label}"]`) as HTMLButtonElement;
+
+  function build(summary: PfmSummary = baseSummary()): void {
+    TestBed.configureTestingModule({
+      imports: [PfmOverviewTabComponent],
+      providers: [
+        PfmStoreService,
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+        { provide: AllModalsService, useValue: modals },
+        { provide: CreateResultManagementService, useValue: createMgmt },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } }
+      ]
+    });
+    jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    store = TestBed.inject(PfmStoreService);
+    fixture = TestBed.createComponent(PfmOverviewTabComponent);
+    fixture.componentRef.setInput('summary', summary);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    api = {
+      GET_PfmSummary: jest.fn().mockResolvedValue(ok(baseSummary())),
+      GET_PfmQueue: jest.fn().mockResolvedValue(ok(queueOf(group('P-200'), group('P-100'), group('P-900', { result_count: 0 })))),
+      GET_PfmProjectResults: jest.fn().mockImplementation((code: string) => Promise.resolve(ok([row(code === 'P-100' ? '11' : '22'), row(code === 'P-100' ? '12' : '23')]))),
+      GET_PfmSyncedResults: jest.fn().mockResolvedValue(ok(rejPage(2, [rejRow('31'), rejRow('32')])))
+    };
+    modals = { openModal: jest.fn() };
+    createMgmt = { setContractId: jest.fn(), setPresetFromProjectResultsTable: jest.fn(), setResultCreationEntryContext: jest.fn() };
+  });
+
+  describe('summary cards', () => {
+    beforeEach(() => build());
+
+    it('shows the note, three cards and their totals', () => {
+      expect(q('pfm-overview-note')?.textContent).toContain('Automatic synchronization with PRMS.');
+      expect(all('pfm-overview-slice').length).toBeGreaterThan(0);
+      expect(card('projects').querySelector('h2')?.textContent?.trim()).toBe('Projects mapped to the CGIAR Portfolio');
+      expect(card('results').querySelector('h2')?.textContent?.trim()).toBe('Results created in STAR');
+      expect(card('qa').querySelector('h2')?.textContent?.trim()).toBe('Results in PRMS by QA status');
+      expect(total('projects')).toBe('5');
+      // sent (12) + not sent (8)
+      expect(total('results')).toBe('20');
+      // approved 6 + pending review 4 + rejected 2
+      expect(total('qa')).toBe('12');
+    });
+
+    it('legend rows carry their numbers', () => {
+      const row = (key: string) => Array.from(q(`pfm-overview-item-${key}`)!.querySelectorAll('span')).map(x => x.textContent?.trim()).filter(Boolean);
+      expect(row('with')).toEqual(['With results', '3']);
+      expect(row('without')).toEqual(['No results yet', '2']);
+      expect(row('sent')).toEqual(['Sent to CGIAR (PRMS)', '12']);
+      expect(row('not_sent')).toEqual(['Not yet sent', '8']);
+      expect(row('approved')).toEqual(['Approved', '6']);
+      expect(row('pending_review')).toEqual(['Pending QA review', '4']);
+      expect(row('rejected')).toEqual(['Rejected in QA', '2']);
+    });
+
+    it('"With results" is a plain row, every other legend row is a button', () => {
+      expect(q('pfm-overview-item-with')?.tagName).toBe('DIV');
+      for (const key of ['without', 'sent', 'not_sent', 'approved', 'pending_review', 'rejected']) {
+        expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('BUTTON');
+      }
+    });
+
+    it('QA slice colours equal the status colour of the PRMS status', () => {
+      const circles = Array.from(card('qa').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(c => c.getAttribute('stroke'));
+      expect(circles).toEqual([statusColor({ prms: 'Approved' }), statusColor({ prms: 'Pending Review' }), statusColor({ prms: 'Rejected' })]);
+    });
+
+    it('a donut slice is its share of the total, starting at 12 o\'clock', () => {
+      const slices = Array.from(card('results').querySelectorAll('[data-testid="pfm-overview-slice"]'));
+      // 12 of 20 = 60 %, then 8 of 20 = 40 % starting after the first
+      expect(slices.map(s => s.getAttribute('stroke-dasharray'))).toEqual(['60 40', '40 60']);
+      expect(slices.map(s => s.getAttribute('stroke-dashoffset'))).toEqual(['25', '-35']);
+    });
+
+    it('an empty card draws no share (no division by zero)', () => {
+      fixture.componentRef.setInput('summary', baseSummary({ pipeline: { total: 0, in_scope: 0, not_synced: 0, in_prms: 0, out_of_scope: 0, stages: [] } }));
+      fixture.detectChanges();
+      expect(total('results')).toBe('0');
+      expect(total('qa')).toBe('0');
+      const dashes = Array.from(card('qa').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'));
+      expect(dashes).toEqual(['0 100', '0 100', '0 100']);
+    });
+
+    it('older servers without the journey: the projects card is counted from the portfolio projects', () => {
+      fixture.componentRef.setInput('summary', baseSummary({ journey: undefined }));
+      fixture.detectChanges();
+      expect(total('projects')).toBe('5');
+      expect(q('pfm-overview-item-with')?.textContent).toContain('3');
+      expect(q('pfm-overview-item-without')?.textContent).toContain('2');
+    });
+  });
+
+  describe('legend clicks', () => {
+    beforeEach(() => build());
+
+    it('"No results yet" opens the no-results folder', () => {
+      store.setAttentionTab('notsent');
+      fixture.detectChanges();
+      q('pfm-overview-item-without')!.click();
+      expect(store.attentionTab()).toBe('nores');
+    });
+
+    it('"Not yet sent" opens the not-sent folder', () => {
+      q('pfm-overview-item-not_sent')!.click();
+      expect(store.attentionTab()).toBe('notsent');
+    });
+
+    it('"Rejected in QA" opens the rejected folder and loads its list', async () => {
+      q('pfm-overview-item-rejected')!.click();
+      await settle();
+      expect(store.attentionTab()).toBe('rej');
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected' }));
+      expect(all('pfm-rej-row')).toHaveLength(2);
+    });
+
+    it('"Sent to CGIAR (PRMS)" opens Stats with the sent list unfiltered', async () => {
+      q('pfm-overview-item-sent')!.click();
+      await settle();
+      expect(store.tab()).toBe('stats');
+      expect(store.sentOpen()).toBe(true);
+      expect(store.sentFilter()).toBeNull();
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: null, page: 1 }));
+    });
+
+    it.each([
+      ['approved', 'Approved', 6],
+      ['pending_review', 'Pending QA review', 4]
+    ])('"%s" opens Stats with the sent list filtered on that status', async (value, label, count) => {
+      q(`pfm-overview-item-${value}`)!.click();
+      await settle();
+      expect(store.tab()).toBe('stats');
+      expect(store.sentFilter()).toEqual({ kind: 'status', value, label, count });
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: value }));
+    });
+
+    it('"With results" does nothing', () => {
+      const before = { tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() };
+      q('pfm-overview-item-with')!.click();
+      expect({ tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() }).toEqual(before);
+    });
+
+    it('pickItem ignores a row without a destination', () => {
+      fixture.componentInstance.pickItem({ key: 'x', label: 'x', value: 1, color: 'c' });
+      expect(store.attentionTab()).toBe('nores');
+    });
+  });
+
+  describe('folders', () => {
+    beforeEach(() => build());
+
+    it('three tabs with the counts of the summary: projects without results, not sent, rejected', () => {
+      const tabs = Array.from(el.querySelectorAll('[aria-label="Pending actions"] [role="tab"]'));
+      expect(tabs.map(t => t.querySelector('span')?.textContent?.trim())).toEqual(['Projects with no results yet', 'Results not yet sent to CGIAR', 'Rejected in PRMS QA']);
+      expect(all('pfm-folder-count').map(c => c.textContent?.trim())).toEqual(['2', '8', '2']);
+      expect(tabs.map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+      expect(tabs.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+      expect(q('pfm-folder-panel-nores')?.getAttribute('aria-labelledby')).toBe('pfm-folder-tab-nores');
+    });
+
+    it('a click selects the folder and shows its panel', async () => {
+      q('pfm-folder-notsent')!.click();
+      await settle();
+      expect(q('pfm-folder-notsent')?.getAttribute('aria-selected')).toBe('true');
+      expect(q('pfm-folder-panel-notsent')).not.toBeNull();
+      expect(q('pfm-folder-panel-nores')).toBeNull();
+    });
+
+    it('arrows, Home and End move and activate the folders and move the focus, wrapping', async () => {
+      const press = async (id: string, key: string) => {
+        q(id)!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        await settle();
+      };
+      await press('pfm-folder-nores', 'ArrowRight');
+      expect(store.attentionTab()).toBe('notsent');
+      expect(document.activeElement).toBe(q('pfm-folder-notsent'));
+      await press('pfm-folder-notsent', 'End');
+      expect(store.attentionTab()).toBe('rej');
+      await press('pfm-folder-rej', 'ArrowRight'); // wraps
+      expect(store.attentionTab()).toBe('nores');
+      await press('pfm-folder-nores', 'ArrowLeft'); // wraps back
+      expect(store.attentionTab()).toBe('rej');
+      await press('pfm-folder-rej', 'Home');
+      expect(store.attentionTab()).toBe('nores');
+      await press('pfm-folder-nores', 'ArrowRight');
+      await press('pfm-folder-notsent', 'ArrowLeft');
+      expect(store.attentionTab()).toBe('nores');
+    });
+
+    it('ignores other keys', async () => {
+      const ev = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      q('pfm-folder-nores')!.dispatchEvent(ev);
+      await flush();
+      expect(ev.defaultPrevented).toBe(false);
+      expect(store.attentionTab()).toBe('nores');
+    });
+  });
+
+  describe('Projects with no results yet', () => {
+    beforeEach(() => build());
+
+    it('lists only the projects without results, sorted by code, with PI, status and a Create result button', () => {
+      const rows = Array.from(el.querySelectorAll('[data-testid^="pfm-nores-row-"]'));
+      expect(rows.map(r => r.getAttribute('data-testid'))).toEqual(['pfm-nores-row-P-200', 'pfm-nores-row-P-300']);
+      const first = q('pfm-nores-row-P-200')!;
+      expect(first.textContent).toContain('Maize');
+      expect(first.textContent).toContain('Ana Gomez');
+      expect(first.textContent).toContain('No results reported');
+      expect(first.querySelector('[data-testid="pfm-nores-status"]')?.textContent).toContain('Completed');
+      expect(q('pfm-nores-row-P-300')?.querySelector('[data-testid="pfm-nores-status"]')?.textContent).toContain('Ongoing');
+      expect(q('pfm-nores-create-P-200')).not.toBeNull();
+    });
+
+    it('shows the PI delegates, marking an inactive one, or a dash when there are none', () => {
+      fixture.componentRef.setInput(
+        'summary',
+        baseSummary({
+          portfolio_projects: [
+            project('P-1', 0, { delegates: [{ name: 'Lia', email: null, is_active: true }, { name: 'Omar', email: 'o@x.org', is_active: false }] }),
+            project('P-2', 0)
+          ]
+        })
+      );
+      fixture.detectChanges();
+      expect(q('pfm-nores-row-P-1')?.querySelector('[data-testid="pfm-nores-delegates"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Lia, Omar (inactive)');
+      expect(q('pfm-nores-row-P-2')?.querySelector('[data-testid="pfm-nores-delegates"]')?.textContent?.trim()).toBe('—');
+    });
+
+    it('a project without name or PI shows a dash', () => {
+      fixture.componentRef.setInput('summary', baseSummary({ portfolio_projects: [project('P-1', 0, { name: null, lead_pi: null })] }));
+      fixture.detectChanges();
+      const text = q('pfm-nores-row-P-1')?.textContent ?? '';
+      expect(text).toContain('—');
+      expect(text).not.toContain('null');
+    });
+
+    it('search matches code, name and PI; no match shows the search text; clearing brings the list back', async () => {
+      const input = q('pfm-folder-search') as HTMLInputElement;
+      const type = async (v: string) => {
+        input.value = v;
+        input.dispatchEvent(new Event('input'));
+        await flush();
+      };
+      await type('maize');
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(1);
+      await type('ana gomez');
+      expect(q('pfm-nores-row-P-200')).not.toBeNull();
+      await type('p-300');
+      expect(q('pfm-nores-row-P-300')).not.toBeNull();
+      expect(q('pfm-nores-row-P-200')).toBeNull();
+      await type('zzz');
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No project matches this search.');
+      q('pfm-folder-clear')!.click();
+      await flush();
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(2);
+      expect(store.attentionSearch().nores).toBe('');
+    });
+
+    it('with every project holding a result it says so', () => {
+      fixture.componentRef.setInput('summary', baseSummary({ portfolio_projects: [project('P-1', 3)] }));
+      fixture.detectChanges();
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('✓ Every project has at least one result.');
+      expect(q('pfm-nores-table')).toBeNull();
+    });
+
+    it('Create result presets the contract and opens the create-result modal', () => {
+      (q('pfm-nores-create-P-200')!.querySelector('button') as HTMLButtonElement).click();
+      expect(createMgmt.setContractId).toHaveBeenCalledWith('P-200');
+      expect(createMgmt.setPresetFromProjectResultsTable).toHaveBeenCalledWith(true);
+      expect(createMgmt.setResultCreationEntryContext).toHaveBeenCalledWith('project');
+      expect(modals.openModal).toHaveBeenCalledWith('createResult');
+    });
+
+    it('leaving the tab resets the create-result presets', () => {
+      createMgmt.setContractId.mockClear();
+      fixture.destroy();
+      expect(createMgmt.setContractId).toHaveBeenCalledWith(null);
+      expect(createMgmt.setPresetFromProjectResultsTable).toHaveBeenLastCalledWith(false);
+      expect(createMgmt.setResultCreationEntryContext).toHaveBeenLastCalledWith(null);
+    });
+  });
+
+  describe('Results not yet sent to CGIAR', () => {
+    const openFolder = async () => {
+      await store.loadQueue();
+      q('pfm-folder-notsent')!.click();
+      await settle();
+    };
+
+    it('shows a skeleton until the queue arrives (construct, then resolve: KZ-015)', async () => {
+      let resolve!: (v: unknown) => void;
+      api.GET_PfmQueue.mockReturnValue(new Promise(r => (resolve = r)));
+      build();
+      void store.loadQueue();
+      q('pfm-folder-notsent')!.click();
+      await flush();
+      expect(q('pfm-notsent-skeleton')).not.toBeNull();
+      expect(q('pfm-folder-empty')).toBeNull();
+
+      resolve(ok(queueOf(group('P-100'))));
+      await settle();
+      expect(q('pfm-notsent-skeleton')).toBeNull();
+      expect(q('pfm-notsent-group-P-100')).not.toBeNull();
+    });
+
+    it('an error shows the message with Retry, which loads again', async () => {
+      failOnce(api.GET_PfmQueue);
+      build();
+      await store.loadQueue();
+      q('pfm-folder-notsent')!.click();
+      await settle();
+      expect(q('pfm-notsent-error')?.textContent).toContain('The results could not be loaded.');
+      expect(q('pfm-notsent-skeleton')).toBeNull();
+
+      (q('pfm-notsent-error')!.querySelector('button') as HTMLButtonElement).click();
+      await settle();
+      expect(q('pfm-notsent-error')).toBeNull();
+      expect(q('pfm-notsent-group-P-100')).not.toBeNull();
+      expect(api.GET_PfmQueue).toHaveBeenCalledTimes(2);
+    });
+
+    it('lists the projects with results to send, sorted by code, collapsed, with their counts', async () => {
+      build();
+      await openFolder();
+      const groups = Array.from(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).map(g => g.getAttribute('data-testid'));
+      // P-900 has no result to send and is left out
+      expect(groups).toEqual(['pfm-notsent-group-P-100', 'pfm-notsent-group-P-200']);
+      expect(q('pfm-notsent-group-P-100')?.textContent).toContain('Project P-100');
+      expect(q('pfm-notsent-group-P-100')?.textContent).toContain('Principal Investigator: PI of P-100');
+      expect(q('pfm-notsent-group-P-100')?.querySelector('[data-testid="pfm-notsent-count"]')?.textContent?.trim()).toBe('2 not sent');
+      expect(q('pfm-notsent-toggle-P-100')?.getAttribute('aria-expanded')).toBe('false');
+      expect(api.GET_PfmProjectResults).not.toHaveBeenCalled();
+      expect(api.GET_PfmQueue).toHaveBeenCalledWith(expect.objectContaining({ chip: 'need_attention' }));
+    });
+
+    it('a project without a name shows its code, and without a PI a dash', async () => {
+      api.GET_PfmQueue.mockResolvedValue(ok(queueOf(group('P-100', { name: null, lead_pi: null }))));
+      build();
+      await openFolder();
+      const text = q('pfm-notsent-group-P-100')?.textContent ?? '';
+      expect(text).toContain('Principal Investigator: —');
+      expect(q('pfm-notsent-toggle-P-100')?.querySelectorAll('span')[2]?.textContent?.trim()).toBe('P-100');
+    });
+
+    it('opening a project loads its rows once and renders them with a link that carries from=pfm-monitor', async () => {
+      build();
+      await openFolder();
+      q('pfm-notsent-toggle-P-100')!.click();
+      await settle();
+
+      expect(q('pfm-notsent-toggle-P-100')?.getAttribute('aria-expanded')).toBe('true');
+      expect(api.GET_PfmProjectResults).toHaveBeenCalledTimes(1);
+      expect(api.GET_PfmProjectResults).toHaveBeenCalledWith('P-100', expect.objectContaining({ scope: 'mine', chip: 'need_attention' }));
+      const rows = all('pfm-notsent-row');
+      expect(rows.map(r => r.getAttribute('data-result-code'))).toEqual(['STAR-11', 'STAR-12']);
+      expect(rows[0].textContent).toContain('Title 11');
+      expect(rows[0].textContent).toContain('Innovation');
+      expect(rows[0].textContent).toContain('STAR');
+      expect(rows[0].textContent).toContain('011');
+      const href = rows[0].querySelector('[data-testid="pfm-notsent-open"]')?.getAttribute('href');
+      expect(href).toBe('/result/STAR-11?from=pfm-monitor');
+
+      // collapse and reopen: no second request
+      q('pfm-notsent-toggle-P-100')!.click();
+      await flush();
+      expect(all('pfm-notsent-row')).toHaveLength(0);
+      q('pfm-notsent-toggle-P-100')!.click();
+      await settle();
+      expect(api.GET_PfmProjectResults).toHaveBeenCalledTimes(1);
+    });
+
+    it('an approved result with snapshots links to its latest version, and a TIP result carries the TIP badge', async () => {
+      api.GET_PfmProjectResults.mockResolvedValue(ok([row('41', { star_status_id: 6, snapshot_years: [2024, 2025] }), row('42', { is_external: true, platform_code: 'TIP', title: null })]));
+      build();
+      await openFolder();
+      q('pfm-notsent-toggle-P-100')!.click();
+      await settle();
+      const rows = all('pfm-notsent-row');
+      expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/result/STAR-41/general-information?version=2025&from=pfm-monitor');
+      expect(rows[1].textContent).toContain('TIP');
+      // a result without a title shows its code
+      expect(rows[1].textContent).toContain('STAR-42');
+    });
+
+    it('a row without an indicator shows a dash', async () => {
+      api.GET_PfmProjectResults.mockResolvedValue(ok([row('41', { type: null })]));
+      build();
+      await openFolder();
+      q('pfm-notsent-toggle-P-100')!.click();
+      await settle();
+      expect(q('pfm-notsent-group-P-100')?.querySelector('[data-testid="pfm-notsent-row"]')?.textContent).toContain('—');
+    });
+
+    it('shows a loading block while the rows arrive, and an error with Retry when they fail', async () => {
+      let resolve!: (v: unknown) => void;
+      api.GET_PfmProjectResults.mockReturnValueOnce(new Promise(r => (resolve = r)));
+      build();
+      await openFolder();
+      q('pfm-notsent-toggle-P-100')!.click();
+      await flush();
+      expect(q('pfm-notsent-group-P-100')?.querySelector('[aria-busy="true"]')).not.toBeNull();
+      expect(all('pfm-notsent-row')).toHaveLength(0);
+      resolve(ok([row('11')]));
+      await settle();
+      expect(all('pfm-notsent-row')).toHaveLength(1);
+
+      failOnce(api.GET_PfmProjectResults);
+      q('pfm-notsent-toggle-P-200')!.click();
+      await settle();
+      const alert = q('pfm-notsent-group-P-200')?.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain('The results of P-200 could not be loaded.');
+      (alert!.querySelector('button') as HTMLButtonElement).click();
+      await settle();
+      expect(q('pfm-notsent-group-P-200')?.querySelector('[role="alert"]')).toBeNull();
+      expect(q('pfm-notsent-group-P-200')?.querySelectorAll('[data-testid="pfm-notsent-row"]')).toHaveLength(2);
+    });
+
+    it('Expand all opens every project on the page, Collapse all closes them', async () => {
+      build();
+      await openFolder();
+      q('pfm-expand-all')!.click();
+      await settle();
+      expect(q('pfm-notsent-toggle-P-100')?.getAttribute('aria-expanded')).toBe('true');
+      expect(q('pfm-notsent-toggle-P-200')?.getAttribute('aria-expanded')).toBe('true');
+      expect(api.GET_PfmProjectResults).toHaveBeenCalledTimes(2);
+      expect(all('pfm-notsent-row')).toHaveLength(4);
+
+      // a second Expand all opens nothing twice
+      q('pfm-expand-all')!.click();
+      await settle();
+      expect(api.GET_PfmProjectResults).toHaveBeenCalledTimes(2);
+      expect(store.openGroups().size).toBe(2);
+
+      q('pfm-collapse-all')!.click();
+      await flush();
+      expect(store.openGroups().size).toBe(0);
+      expect(all('pfm-notsent-row')).toHaveLength(0);
+    });
+
+    it('Expand all / Collapse all exist in this folder only', async () => {
+      build();
+      expect(q('pfm-expand-all')).toBeNull();
+      await openFolder();
+      expect(q('pfm-expand-all')).not.toBeNull();
+      expect(q('pfm-collapse-all')).not.toBeNull();
+    });
+
+    it('search matches a project by code, name or PI, and a loaded result by code, title or indicator', async () => {
+      build();
+      await openFolder();
+      q('pfm-notsent-toggle-P-100')!.click();
+      await settle();
+      const type = async (v: string) => {
+        const input = q('pfm-folder-search') as HTMLInputElement;
+        input.value = v;
+        input.dispatchEvent(new Event('input'));
+        await flush();
+      };
+      const shown = () => Array.from(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).map(g => g.getAttribute('data-testid')?.replace('pfm-notsent-group-', ''));
+
+      await type('p-200');
+      expect(shown()).toEqual(['P-200']);
+      await type('PI of P-100');
+      expect(shown()).toEqual(['P-100']);
+      // "Title 12" is only in a loaded row of P-100
+      await type('title 12');
+      expect(shown()).toEqual(['P-100']);
+      await type('innovation');
+      expect(shown()).toEqual(['P-100']);
+      await type('star-11');
+      expect(shown()).toEqual(['P-100']);
+      await type('nothing like this');
+      expect(shown()).toEqual([]);
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No project or result matches this search.');
+      // the rejected search is a different box: this one is its own
+      expect(store.attentionSearch()).toEqual({ nores: '', notsent: 'nothing like this', rej: '' });
+    });
+
+    it('with nothing to send it says so', async () => {
+      api.GET_PfmQueue.mockResolvedValue(ok(queueOf()));
+      build();
+      await openFolder();
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('✓ All results are finished and sent.');
+    });
+
+    it('paginates the projects: 12 projects at 10 per page, page 2 holds the rest', async () => {
+      api.GET_PfmQueue.mockResolvedValue(ok(queueOf(...Array.from({ length: 12 }, (_, i) => group(`P-${String(i + 1).padStart(3, '0')}`)))));
+      build();
+      await openFolder();
+      expect(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).toHaveLength(10);
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 12');
+      pagerBtn('Next page').click();
+      await flush();
+      expect(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).toHaveLength(2);
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–12 of 12');
+      expect(store.attentionPage().notsent).toBe(2);
+    });
+  });
+
+  describe('Rejected in PRMS QA', () => {
+    it('shows a skeleton while the list loads, then the rows (construct closed, then open: KZ-015)', async () => {
+      let resolve!: (v: unknown) => void;
+      api.GET_PfmSyncedResults.mockReturnValue(new Promise(r => (resolve = r)));
+      build();
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+      q('pfm-folder-rej')!.click();
+      await flush();
+      expect(q('pfm-rej-skeleton')).not.toBeNull();
+      expect(q('pfm-rej-table')).toBeNull();
+
+      resolve(ok(rejPage(2, [rejRow('31'), rejRow('32')])));
+      await settle();
+      expect(q('pfm-rej-skeleton')).toBeNull();
+      expect(all('pfm-rej-row')).toHaveLength(2);
+    });
+
+    it('an error shows the message with Retry, which loads again', async () => {
+      failOnce(api.GET_PfmSyncedResults);
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      expect(q('pfm-rej-error')?.textContent).toContain('The rejected results could not be loaded.');
+      expect(q('pfm-rej-skeleton')).toBeNull();
+      (q('pfm-rej-error')!.querySelector('button') as HTMLButtonElement).click();
+      await settle();
+      expect(q('pfm-rej-error')).toBeNull();
+      expect(all('pfm-rej-row')).toHaveLength(2);
+    });
+
+    it('renders the code badge, title, SP, indicator, project and a Fix it link that carries from=pfm-monitor', async () => {
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      const first = all('pfm-rej-row')[0];
+      expect(first.getAttribute('data-result-code')).toBe('STAR-31');
+      expect(first.textContent).toContain('STAR');
+      expect(first.textContent).toContain('031');
+      expect(first.querySelector('[data-testid="pfm-rej-title"]')?.textContent?.trim()).toBe('Rejected 31');
+      expect(first.textContent).toContain('SP06 — Climate Action');
+      expect(first.textContent).toContain('Policy Change');
+      expect(first.querySelector('[data-testid="pfm-rej-project"]')?.textContent).toContain('P-100');
+      expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.textContent?.trim()).toBe('Fix it');
+      expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.getAttribute('href')).toBe('/result/STAR-31?from=pfm-monitor');
+      expect(first.querySelector('[data-testid="pfm-rej-title"]')?.getAttribute('href')).toBe('/result/STAR-31?from=pfm-monitor');
+    });
+
+    it('a result without a title shows its code, one without SP or indicator shows none of them', async () => {
+      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(1, [rejRow('33', { title: null, primary_sp: null, type: null, is_external: true, platform_code: 'TIP' })])));
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      const r = all('pfm-rej-row')[0];
+      expect(r.querySelector('[data-testid="pfm-rej-title"]')?.textContent?.trim()).toBe('STAR-33');
+      expect(r.textContent).not.toContain('Climate Action');
+      expect(r.textContent).toContain('TIP');
+      expect(r.textContent).toContain('—');
+    });
+
+    it('empty list says no result was rejected; empty search says no result matches', async () => {
+      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(0, [])));
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('✓ No result has been rejected in PRMS QA.');
+
+      const input = q('pfm-folder-search') as HTMLInputElement;
+      input.value = 'zzz';
+      input.dispatchEvent(new Event('input'));
+      await flush();
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No result matches this search.');
+    });
+
+    it('searching asks the server once typing pauses', async () => {
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      api.GET_PfmSyncedResults.mockClear();
+      const input = q('pfm-folder-search') as HTMLInputElement;
+      input.value = 'maize';
+      input.dispatchEvent(new Event('input'));
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+      await new Promise(r => setTimeout(r, 350));
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ search: 'maize', page: 1, status: 'rejected' }));
+    });
+
+    it('dims the rows while the next page loads', async () => {
+      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(25, [rejRow('31')])));
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      let resolve!: (v: unknown) => void;
+      api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise(r => (resolve = r)));
+      pagerBtn('Next page').click();
+      await flush();
+      expect(q('pfm-rej-table')?.parentElement?.getAttribute('aria-busy')).toBe('true');
+      expect(all('pfm-rej-row')).toHaveLength(1);
+      resolve(ok(rejPage(25, [rejRow('32')])));
+      await settle();
+      expect(q('pfm-rej-table')?.parentElement?.getAttribute('aria-busy')).toBe('false');
+      expect(all('pfm-rej-row')[0].getAttribute('data-result-code')).toBe('STAR-32');
+    });
+  });
+
+  describe('pagination', () => {
+    const manyProjects = (n: number) => baseSummary({ portfolio_projects: Array.from({ length: n }, (_, i) => project(`P-${String(i + 1).padStart(3, '0')}`, 0)) });
+
+    it('is hidden when the list fits one page (total <= size)', () => {
+      build(manyProjects(10));
+      expect(q('pfm-folder-pager')).toBeNull();
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(10);
+    });
+
+    it('shows when the list is longer than a page: info, numbers, disabled first / previous on page 1', () => {
+      build(manyProjects(12));
+      expect(q('pfm-folder-pager')).not.toBeNull();
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 12');
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(10);
+      expect(pageButtons()).toEqual(['1', '2']);
+      expect(all('pfm-folder-page')[0].getAttribute('aria-current')).toBe('page');
+      expect(all('pfm-folder-page')[1].getAttribute('aria-current')).toBeNull();
+      expect(pagerBtn('First page').disabled).toBe(true);
+      expect(pagerBtn('Previous page').disabled).toBe(true);
+      expect(pagerBtn('Next page').disabled).toBe(false);
+      expect(pagerBtn('Last page').disabled).toBe(false);
+    });
+
+    it('next, previous, last, first and a number change the page and the rows shown', async () => {
+      build(manyProjects(25));
+      pagerBtn('Next page').click();
+      await flush();
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–20 of 25');
+      expect(q('pfm-nores-row-P-011')).not.toBeNull();
+      expect(q('pfm-nores-row-P-001')).toBeNull();
+      expect(pagerBtn('First page').disabled).toBe(false);
+
+      pagerBtn('Last page').click();
+      await flush();
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 21–25 of 25');
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(5);
+      expect(pagerBtn('Next page').disabled).toBe(true);
+      expect(pagerBtn('Last page').disabled).toBe(true);
+
+      pagerBtn('Previous page').click();
+      await flush();
+      expect(store.attentionPage().nores).toBe(2);
+      pagerBtn('First page').click();
+      await flush();
+      expect(store.attentionPage().nores).toBe(1);
+
+      all('pfm-folder-page')[2].click();
+      await flush();
+      expect(store.attentionPage().nores).toBe(3);
+      expect(all('pfm-folder-page')[2].getAttribute('aria-current')).toBe('page');
+    });
+
+    it('shows at most five page numbers around the current one', async () => {
+      build(manyProjects(60));
+      expect(pageButtons()).toEqual(['1', '2', '3', '4', '5']);
+      pagerBtn('Last page').click();
+      await flush();
+      expect(pageButtons()).toEqual(['2', '3', '4', '5', '6']);
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 51–60 of 60');
+      store.setAttentionPage('nores', 4);
+      await flush();
+      expect(pageButtons()).toEqual(['2', '3', '4', '5', '6']);
+      store.setAttentionPage('nores', 3);
+      await flush();
+      expect(pageButtons()).toEqual(['1', '2', '3', '4', '5']);
+    });
+
+    it('goToPage ignores a page outside the list', () => {
+      build(manyProjects(12));
+      fixture.componentInstance.goToPage(0);
+      fixture.componentInstance.goToPage(3);
+      expect(store.attentionPage().nores).toBe(1);
+    });
+
+    it('rows per page: 5 / 10 / 20, changing it goes back to page 1 with that many rows', async () => {
+      build(manyProjects(25));
+      const select = q('pfm-folder-size') as HTMLSelectElement;
+      expect(Array.from(select.options).map(o => o.textContent?.trim())).toEqual(['5', '10', '20']);
+      expect(select.value).toBe('10');
+
+      pagerBtn('Next page').click();
+      await flush();
+      select.value = '5';
+      select.dispatchEvent(new Event('change'));
+      await flush();
+      expect(store.attentionSize()).toBe(5);
+      expect(store.attentionPage().nores).toBe(1);
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(5);
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–5 of 25');
+      expect(pageButtons()).toEqual(['1', '2', '3', '4', '5']);
+
+      select.value = '20';
+      select.dispatchEvent(new Event('change'));
+      await flush();
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(20);
+
+      // a list of exactly 20 fits one page of 20: no pager
+      fixture.componentRef.setInput('summary', manyProjects(20));
+      fixture.detectChanges();
+      expect(q('pfm-folder-pager')).toBeNull();
+    });
+
+    it('the rejected folder pages on the server: its total drives the pager and a number asks for that page', async () => {
+      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(25, [rejRow('31')])));
+      build();
+      q('pfm-folder-rej')!.click();
+      await settle();
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 25');
+      expect(pageButtons()).toEqual(['1', '2', '3']);
+      api.GET_PfmSyncedResults.mockClear();
+      all('pfm-folder-page')[2].click();
+      await settle();
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ page: 3, limit: 10 }));
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 21–25 of 25');
+
+      const select = q('pfm-folder-size') as HTMLSelectElement;
+      api.GET_PfmSyncedResults.mockClear();
+      select.value = '20';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ page: 1, limit: 20 }));
+    });
+
+    it('each folder keeps its own page', async () => {
+      build(manyProjects(25));
+      pagerBtn('Next page').click();
+      await flush();
+      q('pfm-folder-notsent')!.click();
+      await settle();
+      expect(store.attentionPage()).toEqual({ nores: 2, notsent: 1, rej: 1 });
+      q('pfm-folder-nores')!.click();
+      await flush();
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–20 of 25');
+    });
+  });
+});
