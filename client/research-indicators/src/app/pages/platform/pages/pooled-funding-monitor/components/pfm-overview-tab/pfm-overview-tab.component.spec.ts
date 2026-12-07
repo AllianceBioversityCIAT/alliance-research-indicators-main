@@ -6,10 +6,9 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { ApiService } from '@services/api.service';
 import { AllModalsService } from '@shared/services/cache/all-modals.service';
 import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
-import { statusColor } from '@shared/constants/pfm-status-colors';
 import { PfmGroup, PfmPortfolioProject, PfmQueue, PfmResultRow, PfmSummary, PfmSyncedResultRow, PfmSyncedResultsPage } from '../../pfm.interfaces';
 import { PfmStoreService } from '../../services/pfm-store.service';
-import { PfmOverviewTabComponent } from './pfm-overview-tab.component';
+import { PFM_OV_COLOR, PfmOverviewTabComponent } from './pfm-overview-tab.component';
 
 const ok = <T>(data: T) => ({ successfulRequest: true, data });
 
@@ -161,12 +160,12 @@ describe('PfmOverviewTabComponent', () => {
       expect(all('pfm-overview-slice').length).toBeGreaterThan(0);
       expect(card('projects').querySelector('h2')?.textContent?.trim()).toBe('Projects mapped to the CGIAR Portfolio');
       expect(card('results').querySelector('h2')?.textContent?.trim()).toBe('Results created in STAR');
-      expect(card('qa').querySelector('h2')?.textContent?.trim()).toBe('Results in PRMS by QA status');
+      expect(card('attention').querySelector('h2')?.textContent?.trim()).toBe('What requires your attention');
       expect(total('projects')).toBe('5');
       // sent (12) + not sent (8)
       expect(total('results')).toBe('20');
-      // approved 6 + pending review 4 + rejected 2
-      expect(total('qa')).toBe('12');
+      // no results 2 + not sent 8 + rejected 2
+      expect(total('attention')).toBe('12');
     });
 
     it('legend rows carry their numbers', () => {
@@ -175,21 +174,32 @@ describe('PfmOverviewTabComponent', () => {
       expect(row('without')).toEqual(['No results yet', '2']);
       expect(row('sent')).toEqual(['Sent to CGIAR (PRMS)', '12']);
       expect(row('not_sent')).toEqual(['Not yet sent', '8']);
-      expect(row('approved')).toEqual(['Approved', '6']);
-      expect(row('pending_review')).toEqual(['Pending QA review', '4']);
-      expect(row('rejected')).toEqual(['Rejected in QA', '2']);
+      expect(row('nores')).toEqual(['Projects with no results yet', '2']);
+      expect(row('notsent')).toEqual(['Results not yet sent', '8']);
+      expect(row('rej')).toEqual(['Rejected in PRMS QA', '2']);
     });
 
     it('"With results" is a plain row, every other legend row is a button', () => {
       expect(q('pfm-overview-item-with')?.tagName).toBe('DIV');
-      for (const key of ['without', 'sent', 'not_sent', 'approved', 'pending_review', 'rejected']) {
+      for (const key of ['without', 'sent', 'not_sent', 'nores', 'notsent', 'rej']) {
         expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('BUTTON');
       }
     });
 
-    it('QA slice colours equal the status colour of the PRMS status', () => {
-      const circles = Array.from(card('qa').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(c => c.getAttribute('stroke'));
-      expect(circles).toEqual([statusColor({ prms: 'Approved' }), statusColor({ prms: 'Pending Review' }), statusColor({ prms: 'Rejected' })]);
+    it('slice colours are the mockup tokens, card by card', () => {
+      const strokes = (key: string) => Array.from(card(key).querySelectorAll('[data-testid="pfm-overview-slice"]')).map(c => c.getAttribute('stroke'));
+      expect(strokes('projects')).toEqual([PFM_OV_COLOR.withResults, PFM_OV_COLOR.noResults]);
+      expect(strokes('results')).toEqual([PFM_OV_COLOR.sent, PFM_OV_COLOR.notSent]);
+      expect(strokes('attention')).toEqual([PFM_OV_COLOR.noResults, PFM_OV_COLOR.notSent, PFM_OV_COLOR.rejectedCard]);
+      expect(strokes('attention')[2]).toBe('var(--ac-pfm-ov-rejected-deep)');
+    });
+
+    it('card 3 slices are the share of each folder in the attention total (2 / 8 / 2 of 12)', () => {
+      const slices = Array.from(card('attention').querySelectorAll('[data-testid="pfm-overview-slice"]'));
+      const dash = slices.map(s => Number(s.getAttribute('stroke-dasharray')!.split(' ')[0]));
+      expect(dash[0]).toBeCloseTo(16.67, 1);
+      expect(dash[1]).toBeCloseTo(66.67, 1);
+      expect(dash[2]).toBeCloseTo(16.67, 1);
     });
 
     it('a donut slice is its share of the total, starting at 12 o\'clock', () => {
@@ -200,11 +210,11 @@ describe('PfmOverviewTabComponent', () => {
     });
 
     it('an empty card draws no share (no division by zero)', () => {
-      fixture.componentRef.setInput('summary', baseSummary({ pipeline: { total: 0, in_scope: 0, not_synced: 0, in_prms: 0, out_of_scope: 0, stages: [] } }));
+      fixture.componentRef.setInput('summary', baseSummary({ portfolio_projects: [], pipeline: { total: 0, in_scope: 0, not_synced: 0, in_prms: 0, out_of_scope: 0, stages: [] } }));
       fixture.detectChanges();
       expect(total('results')).toBe('0');
-      expect(total('qa')).toBe('0');
-      const dashes = Array.from(card('qa').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'));
+      expect(total('attention')).toBe('0');
+      const dashes = Array.from(card('attention').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'));
       expect(dashes).toEqual(['0 100', '0 100', '0 100']);
     });
 
@@ -232,32 +242,26 @@ describe('PfmOverviewTabComponent', () => {
       expect(store.attentionTab()).toBe('notsent');
     });
 
-    it('"Rejected in QA" opens the rejected folder and loads its list', async () => {
-      q('pfm-overview-item-rejected')!.click();
+    it('card 3 items open their folders: no results, not sent, rejected (which loads its list)', async () => {
+      q('pfm-overview-item-notsent')!.click();
+      expect(store.attentionTab()).toBe('notsent');
+      q('pfm-overview-item-rej')!.click();
       await settle();
       expect(store.attentionTab()).toBe('rej');
       expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected' }));
-      expect(all('pfm-rej-row')).toHaveLength(2);
+      q('pfm-overview-item-nores')!.click();
+      expect(store.attentionTab()).toBe('nores');
     });
 
     it('"Sent to CGIAR (PRMS)" opens Stats with the sent list unfiltered', async () => {
+      const spy = jest.spyOn(store, 'openSentList');
       q('pfm-overview-item-sent')!.click();
+      expect(spy).toHaveBeenCalledWith(null);
       await settle();
       expect(store.tab()).toBe('stats');
       expect(store.sentOpen()).toBe(true);
       expect(store.sentFilter()).toBeNull();
       expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: null, page: 1 }));
-    });
-
-    it.each([
-      ['approved', 'Approved', 6],
-      ['pending_review', 'Pending QA review', 4]
-    ])('"%s" opens Stats with the sent list filtered on that status', async (value, label, count) => {
-      q(`pfm-overview-item-${value}`)!.click();
-      await settle();
-      expect(store.tab()).toBe('stats');
-      expect(store.sentFilter()).toEqual({ kind: 'status', value, label, count });
-      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: value }));
     });
 
     it('"With results" does nothing', () => {
@@ -390,7 +394,7 @@ describe('PfmOverviewTabComponent', () => {
     });
 
     it('Create result presets the contract and opens the create-result modal', () => {
-      (q('pfm-nores-create-P-200')!.querySelector('button') as HTMLButtonElement).click();
+      q('pfm-nores-create-P-200')!.click();
       expect(createMgmt.setContractId).toHaveBeenCalledWith('P-200');
       expect(createMgmt.setPresetFromProjectResultsTable).toHaveBeenCalledWith(true);
       expect(createMgmt.setResultCreationEntryContext).toHaveBeenCalledWith('project');
@@ -624,7 +628,34 @@ describe('PfmOverviewTabComponent', () => {
   });
 
   describe('Rejected in PRMS QA', () => {
-    it('shows a skeleton while the list loads, then the rows (construct closed, then open: KZ-015)', async () => {
+    const twoProjects = () =>
+      api.GET_PfmSyncedResults.mockResolvedValue(
+        ok(
+          rejPage(4, [
+            rejRow('31'),
+            rejRow('32'),
+            rejRow('33', { project_code: 'P-200', project_name: 'Row name P-200' }),
+            rejRow('34', { project_code: 'P-777', project_name: 'Orphan project' })
+          ])
+        )
+      );
+    const openRej = async () => {
+      q('pfm-folder-rej')!.click();
+      await settle();
+    };
+    const toggle = async (code: string) => {
+      q(`pfm-rej-toggle-${code}`)!.click();
+      await settle();
+    };
+    const type = async (v: string) => {
+      const input = q('pfm-folder-search') as HTMLInputElement;
+      input.value = v;
+      input.dispatchEvent(new Event('input'));
+      await flush();
+    };
+    const shown = () => Array.from(el.querySelectorAll('[data-testid^="pfm-rej-group-"]')).map(g => g.getAttribute('data-testid')?.replace('pfm-rej-group-', ''));
+
+    it('shows a skeleton while the list loads, then the project groups (construct closed, then open: KZ-015)', async () => {
       let resolve!: (v: unknown) => void;
       api.GET_PfmSyncedResults.mockReturnValue(new Promise(r => (resolve = r)));
       build();
@@ -632,49 +663,81 @@ describe('PfmOverviewTabComponent', () => {
       q('pfm-folder-rej')!.click();
       await flush();
       expect(q('pfm-rej-skeleton')).not.toBeNull();
-      expect(q('pfm-rej-table')).toBeNull();
+      expect(q('pfm-rej-groups')).toBeNull();
 
       resolve(ok(rejPage(2, [rejRow('31'), rejRow('32')])));
       await settle();
       expect(q('pfm-rej-skeleton')).toBeNull();
-      expect(all('pfm-rej-row')).toHaveLength(2);
+      expect(shown()).toEqual(['P-100']);
     });
 
     it('an error shows the message with Retry, which loads again', async () => {
       failOnce(api.GET_PfmSyncedResults);
       build();
-      q('pfm-folder-rej')!.click();
-      await settle();
+      await openRej();
       expect(q('pfm-rej-error')?.textContent).toContain('The rejected results could not be loaded.');
       expect(q('pfm-rej-skeleton')).toBeNull();
       (q('pfm-rej-error')!.querySelector('button') as HTMLButtonElement).click();
       await settle();
       expect(q('pfm-rej-error')).toBeNull();
-      expect(all('pfm-rej-row')).toHaveLength(2);
+      expect(shown()).toEqual(['P-100']);
     });
 
-    it('renders the code badge, title, SP, indicator, project and a Fix it link that carries from=pfm-monitor', async () => {
+    it('groups the rejected results by project, sorted by code, collapsed, with the PI and a count pill', async () => {
+      twoProjects();
       build();
-      q('pfm-folder-rej')!.click();
-      await settle();
+      await openRej();
+      expect(shown()).toEqual(['P-100', 'P-200', 'P-777']);
+      expect(all('pfm-rej-count').map(c => c.textContent?.trim())).toEqual(['2 rejected', '1 rejected', '1 rejected']);
+      expect(q('pfm-rej-toggle-P-100')?.getAttribute('aria-expanded')).toBe('false');
+      expect(all('pfm-rej-row')).toHaveLength(0);
+      // PI and name come from the portfolio projects
+      expect(q('pfm-rej-group-P-100')?.textContent).toContain('Principal Investigator: PI of P-100');
+      expect(q('pfm-rej-group-P-200')?.textContent).toContain('Maize');
+      expect(q('pfm-rej-group-P-200')?.textContent).toContain('Principal Investigator: Ana Gomez');
+      expect(q('pfm-rej-group-P-200')?.textContent).not.toContain('Row name P-200');
+      // a project the summary does not know: the row's name and a dash
+      expect(q('pfm-rej-group-P-777')?.textContent).toContain('Orphan project');
+      expect(q('pfm-rej-group-P-777')?.textContent).toContain('Principal Investigator: —');
+    });
+
+    it('the PI of a project in the queue (not in the portfolio list) is taken from the queue', async () => {
+      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(1, [rejRow('35', { project_code: 'P-900', project_name: 'Queue only' })])));
+      api.GET_PfmQueue.mockResolvedValue(ok(queueOf(group('P-900', { name: 'From queue', lead_pi: 'Queue PI' }))));
+      build();
+      await store.loadQueue();
+      await openRej();
+      expect(q('pfm-rej-group-P-900')?.textContent).toContain('From queue');
+      expect(q('pfm-rej-group-P-900')?.textContent).toContain('Principal Investigator: Queue PI');
+    });
+
+    it('opening a project shows its results with title, SP, indicator and a Fix it link that carries from=pfm-monitor', async () => {
+      build();
+      await openRej();
+      await toggle('P-100');
+      expect(q('pfm-rej-toggle-P-100')?.getAttribute('aria-expanded')).toBe('true');
+      expect(store.rejectedOpen().has('P-100')).toBe(true);
       const first = all('pfm-rej-row')[0];
+      expect(all('pfm-rej-row')).toHaveLength(2);
       expect(first.getAttribute('data-result-code')).toBe('STAR-31');
       expect(first.textContent).toContain('STAR');
       expect(first.textContent).toContain('031');
       expect(first.querySelector('[data-testid="pfm-rej-title"]')?.textContent?.trim()).toBe('Rejected 31');
       expect(first.textContent).toContain('SP06 — Climate Action');
       expect(first.textContent).toContain('Policy Change');
-      expect(first.querySelector('[data-testid="pfm-rej-project"]')?.textContent).toContain('P-100');
       expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.textContent?.trim()).toBe('Fix it');
       expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.getAttribute('href')).toBe('/result/STAR-31?from=pfm-monitor');
       expect(first.querySelector('[data-testid="pfm-rej-title"]')?.getAttribute('href')).toBe('/result/STAR-31?from=pfm-monitor');
+
+      await toggle('P-100');
+      expect(all('pfm-rej-row')).toHaveLength(0);
     });
 
     it('a result without a title shows its code, one without SP or indicator shows none of them', async () => {
       api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(1, [rejRow('33', { title: null, primary_sp: null, type: null, is_external: true, platform_code: 'TIP' })])));
       build();
-      q('pfm-folder-rej')!.click();
-      await settle();
+      await openRej();
+      await toggle('P-100');
       const r = all('pfm-rej-row')[0];
       expect(r.querySelector('[data-testid="pfm-rej-title"]')?.textContent?.trim()).toBe('STAR-33');
       expect(r.textContent).not.toContain('Climate Action');
@@ -685,45 +748,69 @@ describe('PfmOverviewTabComponent', () => {
     it('empty list says no result was rejected; empty search says no result matches', async () => {
       api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(0, [])));
       build();
-      q('pfm-folder-rej')!.click();
-      await settle();
+      await openRej();
       expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('✓ No result has been rejected in PRMS QA.');
-
-      const input = q('pfm-folder-search') as HTMLInputElement;
-      input.value = 'zzz';
-      input.dispatchEvent(new Event('input'));
-      await flush();
-      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No result matches this search.');
+      await type('zzz');
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No project or result matches this search.');
     });
 
-    it('searching asks the server once typing pauses', async () => {
+    it('search is client side: a result title shows its project, a project code or PI shows that project, and nothing asks the server', async () => {
+      twoProjects();
       build();
-      q('pfm-folder-rej')!.click();
-      await settle();
+      await openRej();
       api.GET_PfmSyncedResults.mockClear();
-      const input = q('pfm-folder-search') as HTMLInputElement;
-      input.value = 'maize';
-      input.dispatchEvent(new Event('input'));
-      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+      await type('rejected 33');
+      expect(shown()).toEqual(['P-200']);
+      await type('p-777');
+      expect(shown()).toEqual(['P-777']);
+      await type('ana gomez');
+      expect(shown()).toEqual(['P-200']);
+      await type('policy change');
+      expect(shown()).toEqual(['P-100', 'P-200', 'P-777']);
+      await type('nothing like this');
+      expect(shown()).toEqual([]);
+      expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No project or result matches this search.');
       await new Promise(r => setTimeout(r, 350));
-      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ search: 'maize', page: 1, status: 'rejected' }));
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+      expect(store.attentionSearch().rej).toBe('nothing like this');
     });
 
-    it('dims the rows while the next page loads', async () => {
-      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(25, [rejRow('31')])));
+    it('Expand all opens every project, Collapse all closes them', async () => {
+      twoProjects();
       build();
-      q('pfm-folder-rej')!.click();
-      await settle();
-      let resolve!: (v: unknown) => void;
-      api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise(r => (resolve = r)));
+      await openRej();
+      q('pfm-expand-all')!.click();
+      await flush();
+      expect(store.rejectedOpen().size).toBe(3);
+      expect(all('pfm-rej-row')).toHaveLength(4);
+      q('pfm-collapse-all')!.click();
+      await flush();
+      expect(store.rejectedOpen().size).toBe(0);
+      expect(all('pfm-rej-row')).toHaveLength(0);
+    });
+
+    it('pages the projects client side: 12 projects at 10 per page, page 2 holds the rest, no second request', async () => {
+      const items = Array.from({ length: 12 }, (_, i) => rejRow(String(100 + i), { project_code: `Q-${String(i + 1).padStart(3, '0')}`, project_name: null }));
+      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(12, items)));
+      build();
+      await openRej();
+      expect(shown()).toHaveLength(10);
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 12');
+      api.GET_PfmSyncedResults.mockClear();
       pagerBtn('Next page').click();
       await flush();
-      expect(q('pfm-rej-table')?.parentElement?.getAttribute('aria-busy')).toBe('true');
-      expect(all('pfm-rej-row')).toHaveLength(1);
-      resolve(ok(rejPage(25, [rejRow('32')])));
-      await settle();
-      expect(q('pfm-rej-table')?.parentElement?.getAttribute('aria-busy')).toBe('false');
-      expect(all('pfm-rej-row')[0].getAttribute('data-result-code')).toBe('STAR-32');
+      expect(shown()).toEqual(['Q-011', 'Q-012']);
+      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–12 of 12');
+      expect(store.attentionPage().rej).toBe(2);
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+
+      const select = q('pfm-folder-size') as HTMLSelectElement;
+      select.value = '5';
+      select.dispatchEvent(new Event('change'));
+      await flush();
+      expect(shown()).toHaveLength(5);
+      expect(store.attentionPage().rej).toBe(1);
+      expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
     });
   });
 
@@ -827,27 +914,6 @@ describe('PfmOverviewTabComponent', () => {
       fixture.componentRef.setInput('summary', manyProjects(20));
       fixture.detectChanges();
       expect(q('pfm-folder-pager')).toBeNull();
-    });
-
-    it('the rejected folder pages on the server: its total drives the pager and a number asks for that page', async () => {
-      api.GET_PfmSyncedResults.mockResolvedValue(ok(rejPage(25, [rejRow('31')])));
-      build();
-      q('pfm-folder-rej')!.click();
-      await settle();
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 25');
-      expect(pageButtons()).toEqual(['1', '2', '3']);
-      api.GET_PfmSyncedResults.mockClear();
-      all('pfm-folder-page')[2].click();
-      await settle();
-      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ page: 3, limit: 10 }));
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 21–25 of 25');
-
-      const select = q('pfm-folder-size') as HTMLSelectElement;
-      api.GET_PfmSyncedResults.mockClear();
-      select.value = '20';
-      select.dispatchEvent(new Event('change'));
-      await settle();
-      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ page: 1, limit: 20 }));
     });
 
     it('each folder keeps its own page', async () => {

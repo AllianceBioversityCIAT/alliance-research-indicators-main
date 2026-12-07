@@ -5,7 +5,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { ApiService } from '@services/api.service';
-import { PFM_ATTENTION_PAGE_SIZES, PFM_NOT_SENT_CHIP, PfmStoreService } from './pfm-store.service';
+import { PFM_ATTENTION_PAGE_SIZES, PFM_NOT_SENT_CHIP, PFM_REJECTED_FETCH_SIZE, PfmStoreService } from './pfm-store.service';
 import { PFM_ATTENTION_TABS, PfmGroup, PfmQueue, PfmResultRow, PfmSummary, PfmSyncedResultRow, pfmQueryString } from '../pfm.interfaces';
 import { PfmGroupView, PfmReturnState, savePfmReturnState } from '../pfm-return-state';
 
@@ -853,14 +853,14 @@ describe('PfmStoreService', () => {
     });
 
     describe('setAttentionTab', () => {
-      it('opening Rejected loads the rejected list once, with status=rejected, the scope, page 1 and the page size', async () => {
+      it('opening Rejected loads the rejected list once, with status=rejected, the scope and the fetch-all page size', async () => {
         api.GET_PfmSyncedResults.mockResolvedValue(page(2, 'STAR-1', 'STAR-2'));
         const store = await ready();
         store.setAttentionTab('rej');
         expect(store.rejectedState().loading).toBe(true);
         await flushAll();
-        expect(rejCalls()).toEqual([{ scope: 'mine', status: 'rejected', search: null, page: 1, limit: 10 }]);
-        expect(store.rejected()?.items.map(i => i.result_code)).toEqual(['STAR-1', 'STAR-2']);
+        expect(rejCalls()).toEqual([{ scope: 'mine', status: 'rejected', page: 1, limit: PFM_REJECTED_FETCH_SIZE }]);
+        expect(store.rejected()?.map(i => i.result_code)).toEqual(['STAR-1', 'STAR-2']);
         expect(store.rejectedState()).toEqual({ loading: false, error: false });
 
         store.setAttentionTab('nores');
@@ -900,67 +900,35 @@ describe('PfmStoreService', () => {
         expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
       });
 
-      it('the rejected search waits 300 ms of silence, goes back to page 1 and trims', async () => {
-        jest.useFakeTimers();
-        try {
-          api.GET_PfmSyncedResults.mockResolvedValue(page(30, 'STAR-1'));
-          const store = build();
-          store.init();
-          await jest.advanceTimersByTimeAsync(0);
-          store.setAttentionTab('rej');
-          await jest.advanceTimersByTimeAsync(0);
-          store.setAttentionPage('rej', 3);
-          await jest.advanceTimersByTimeAsync(0);
-          api.GET_PfmSyncedResults.mockClear();
+      it('the rejected search is client side: it goes back to page 1 and never asks the server', async () => {
+        api.GET_PfmSyncedResults.mockResolvedValue(page(30, 'STAR-1'));
+        const store = await ready();
+        store.setAttentionTab('rej');
+        await flushAll();
+        store.setAttentionPage('rej', 3);
+        api.GET_PfmSyncedResults.mockClear();
 
-          store.setAttentionSearch('rej', 'ma');
-          store.setAttentionSearch('rej', '  maize ');
-          expect(store.attentionPage().rej).toBe(1);
-          jest.advanceTimersByTime(299);
-          expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
-          jest.advanceTimersByTime(1);
-          expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
-          expect(rejCalls()[0]).toEqual(expect.objectContaining({ search: 'maize', page: 1, status: 'rejected' }));
-        } finally {
-          jest.useRealTimers();
-        }
-      });
-
-      it('a scope change cancels a pending rejected search request', async () => {
-        jest.useFakeTimers();
-        try {
-          const store = build();
-          store.init();
-          await jest.advanceTimersByTimeAsync(0);
-          store.setAttentionTab('rej');
-          await jest.advanceTimersByTimeAsync(0);
-          api.GET_PfmSyncedResults.mockClear();
-          store.setAttentionSearch('rej', 'x');
-          store.setScope('all');
-          // the scope change itself reloads the open folder once; the debounced search must not add another
-          await jest.advanceTimersByTimeAsync(400);
-          expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
-          expect(rejCalls()[0]).toEqual(expect.objectContaining({ scope: 'all' }));
-        } finally {
-          jest.useRealTimers();
-        }
+        store.setAttentionSearch('rej', '  maize ');
+        expect(store.attentionSearch().rej).toBe('  maize ');
+        expect(store.attentionPage().rej).toBe(1);
+        await new Promise(r => setTimeout(r, 350));
+        expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
       });
     });
 
     describe('setAttentionPage', () => {
-      it('the rejected folder asks the server for that page; the others only change the page', async () => {
-        api.GET_PfmSyncedResults.mockResolvedValue(page(40, 'STAR-1'));
+      it('every folder only changes its page: the rejected list is already complete, so nothing is requested', async () => {
+        api.GET_PfmSyncedResults.mockResolvedValue(page(1, 'STAR-1'));
         const store = await ready();
         store.setAttentionTab('rej');
         await flushAll();
         api.GET_PfmSyncedResults.mockClear();
 
         store.setAttentionPage('rej', 2);
-        await flushAll();
-        expect(rejCalls()).toEqual([expect.objectContaining({ page: 2 })]);
         store.setAttentionPage('notsent', 4);
+        await flushAll();
         expect(store.attentionPage()).toEqual({ nores: 1, notsent: 4, rej: 2 });
-        expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
+        expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
       });
 
       it.each([[0], [-1], [1.5], [1]])('page %s is ignored', async p => {
@@ -972,39 +940,21 @@ describe('PfmStoreService', () => {
     });
 
     describe('setAttentionSize', () => {
-      it('changes the rows per page, sends every folder to page 1 and reloads Rejected when it is open', async () => {
-        api.GET_PfmSyncedResults.mockResolvedValue(page(40, 'STAR-1'));
+      it('changes the rows per page and sends every folder to page 1, without reloading Rejected (paging is client side)', async () => {
+        api.GET_PfmSyncedResults.mockResolvedValue(page(1, 'STAR-1'));
         const store = await ready();
         store.setAttentionTab('rej');
         await flushAll();
         store.setAttentionPage('rej', 3);
         store.setAttentionPage('nores', 2);
-        await flushAll();
         api.GET_PfmSyncedResults.mockClear();
 
         store.setAttentionSize(20);
         await flushAll();
         expect(store.attentionSize()).toBe(20);
         expect(store.attentionPage()).toEqual({ nores: 1, notsent: 1, rej: 1 });
-        expect(rejCalls()).toEqual([expect.objectContaining({ page: 1, limit: 20 })]);
-      });
-
-      it('with another folder open it drops the loaded rejected page instead of requesting it', async () => {
-        api.GET_PfmSyncedResults.mockResolvedValue(page(40, 'STAR-1'));
-        const store = await ready();
-        store.setAttentionTab('rej');
-        await flushAll();
-        store.setAttentionTab('nores');
-        api.GET_PfmSyncedResults.mockClear();
-
-        store.setAttentionSize(5);
-        await flushAll();
         expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
-        expect(store.rejected()).toBeNull();
-        // and it loads fresh, at the new size, when the folder is opened again
-        store.setAttentionTab('rej');
-        await flushAll();
-        expect(rejCalls()).toEqual([expect.objectContaining({ limit: 5, page: 1 })]);
+        expect(store.rejected()).toHaveLength(1);
       });
 
       it.each([[7], [0], [10]])('size %s (unknown or unchanged) does nothing', async size => {
@@ -1017,33 +967,36 @@ describe('PfmStoreService', () => {
     });
 
     describe('scope change', () => {
-      it('sends every folder back to page 1 and reloads Rejected when it is open', async () => {
-        api.GET_PfmSyncedResults.mockResolvedValue(page(40, 'STAR-1'));
+      it('sends every folder back to page 1, clears the open projects and reloads Rejected when it is open', async () => {
+        api.GET_PfmSyncedResults.mockResolvedValue(page(1, 'STAR-1'));
         const store = await ready();
         store.setAttentionTab('rej');
         await flushAll();
         store.setAttentionPage('rej', 3);
         store.setAttentionPage('nores', 2);
-        await flushAll();
+        store.toggleRejectedGroup('P-1');
         api.GET_PfmSyncedResults.mockClear();
 
         store.setScope('all');
         await flushAll();
         expect(store.attentionPage()).toEqual({ nores: 1, notsent: 1, rej: 1 });
-        expect(rejCalls()).toEqual([{ scope: 'all', status: 'rejected', search: null, page: 1, limit: 10 }]);
+        expect(store.rejectedOpen().size).toBe(0);
+        expect(rejCalls()).toEqual([{ scope: 'all', status: 'rejected', page: 1, limit: PFM_REJECTED_FETCH_SIZE }]);
       });
 
       it('with Rejected closed it requests nothing and forgets the old page', async () => {
-        api.GET_PfmSyncedResults.mockResolvedValue(page(40, 'STAR-1'));
+        api.GET_PfmSyncedResults.mockResolvedValue(page(1, 'STAR-1'));
         const store = await ready();
         store.setAttentionTab('rej');
         await flushAll();
         store.setAttentionTab('notsent');
+        store.toggleRejectedGroup('P-1');
         api.GET_PfmSyncedResults.mockClear();
 
         store.setScope('all');
         await flushAll();
         expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+        expect(store.rejectedOpen().size).toBe(0);
         expect(store.rejected()).toBeNull();
         expect(store.rejectedState()).toEqual({ loading: false, error: false });
       });
@@ -1060,7 +1013,7 @@ describe('PfmStoreService', () => {
 
         await store.retryRejected();
         expect(store.rejectedState()).toEqual({ loading: false, error: false });
-        expect(store.rejected()?.total).toBe(0);
+        expect(store.rejected()).toEqual([]);
 
         api.GET_PfmSyncedResults.mockResolvedValueOnce({ successfulRequest: false, data: page(1, 'A').data });
         await store.retryRejected();
@@ -1073,21 +1026,59 @@ describe('PfmStoreService', () => {
       it('a slow older success and a slow older failure do not overwrite the newer response', async () => {
         const store = await ready();
         let resolveOld!: (v: unknown) => void;
-        api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise(r => (resolveOld = r))).mockResolvedValueOnce(page(2, 'NEW'));
+        api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise(r => (resolveOld = r))).mockResolvedValueOnce(page(1, 'NEW'));
         const first = store.loadRejected();
         await store.loadRejected();
-        resolveOld(page(9, 'OLD'));
+        resolveOld(page(1, 'OLD'));
         await first;
-        expect(store.rejected()?.items.map(i => i.result_code)).toEqual(['NEW']);
+        expect(store.rejected()?.map(i => i.result_code)).toEqual(['NEW']);
 
         let rejectOld!: (e: unknown) => void;
-        api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise((_, rej) => (rejectOld = rej))).mockResolvedValueOnce(page(2, 'NEWER'));
+        api.GET_PfmSyncedResults.mockReturnValueOnce(new Promise((_, rej) => (rejectOld = rej))).mockResolvedValueOnce(page(1, 'NEWER'));
         const second = store.loadRejected();
         await store.loadRejected();
         rejectOld(new Error('late'));
         await second;
         expect(store.rejectedState()).toEqual({ loading: false, error: false });
-        expect(store.rejected()?.items.map(i => i.result_code)).toEqual(['NEWER']);
+        expect(store.rejected()?.map(i => i.result_code)).toEqual(['NEWER']);
+      });
+
+      it('fetches every page of the server maximum and concatenates them, stopping once the total is reached', async () => {
+        const store = await ready();
+        api.GET_PfmSyncedResults.mockClear();
+        api.GET_PfmSyncedResults.mockResolvedValueOnce(page(3, 'A', 'B')).mockResolvedValueOnce(page(3, 'C'));
+        await store.loadRejected();
+        expect(rejCalls()).toEqual([
+          { scope: 'mine', status: 'rejected', page: 1, limit: PFM_REJECTED_FETCH_SIZE },
+          { scope: 'mine', status: 'rejected', page: 2, limit: PFM_REJECTED_FETCH_SIZE }
+        ]);
+        expect(store.rejected()?.map(i => i.result_code)).toEqual(['A', 'B', 'C']);
+        expect(store.rejectedState()).toEqual({ loading: false, error: false });
+      });
+
+      it('stops on an empty page even when the total says more (no endless loop)', async () => {
+        const store = await ready();
+        api.GET_PfmSyncedResults.mockClear();
+        api.GET_PfmSyncedResults.mockResolvedValueOnce(page(9, 'A')).mockResolvedValueOnce(page(9));
+        await store.loadRejected();
+        expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(2);
+        expect(store.rejected()?.map(i => i.result_code)).toEqual(['A']);
+      });
+
+      it('an error on a later page is a section error and keeps nothing partial', async () => {
+        const store = await ready();
+        api.GET_PfmSyncedResults.mockResolvedValueOnce(page(3, 'A', 'B')).mockRejectedValueOnce(new Error('boom'));
+        await store.loadRejected();
+        expect(store.rejectedState()).toEqual({ loading: false, error: true });
+        expect(store.rejected()).toBeNull();
+      });
+
+      it('toggleRejectedGroup opens and closes a project', async () => {
+        const store = await ready();
+        store.toggleRejectedGroup('P-1');
+        expect(store.rejectedOpen().has('P-1')).toBe(true);
+        store.toggleRejectedGroup('P-1');
+        expect(store.rejectedOpen().has('P-1')).toBe(false);
       });
 
       it('a response that arrives after the key changed with the folder closed is dropped', async () => {
@@ -1097,7 +1088,7 @@ describe('PfmStoreService', () => {
         store.setAttentionTab('rej');
         store.setAttentionTab('nores');
         store.setScope('all');
-        resolveOld(page(9, 'OLD'));
+        resolveOld(page(1, 'OLD'));
         await flushAll();
         expect(store.rejected()).toBeNull();
         expect(store.rejectedState().loading).toBe(false);
@@ -1173,7 +1164,7 @@ describe('PfmStoreService', () => {
         second.init();
         await flushAll();
         expect(rejCalls()).toEqual([expect.objectContaining({ status: 'rejected', page: 1 })]);
-        expect(second.rejected()?.items).toHaveLength(1);
+        expect(second.rejected()).toHaveLength(1);
       });
 
       it('a saved state without a folder (older snapshot) keeps the default folder', () => {
