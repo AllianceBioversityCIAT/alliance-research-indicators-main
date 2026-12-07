@@ -42,10 +42,10 @@
 
   @if (mode() === 'BY_UNIT') {
     <p class="ods-field__hint" data-testid="target-by-unit-hint">Enter one target per contributing unit. The organization target is their sum.</p>
-    <ul class="kpi-target__rows m-0 flex list-none flex-col gap-3 p-0" data-testid="target-rows">
+    <ul class="kpi-target__rows m-0 list-none p-0" data-testid="target-rows">
       @for (row of rows(); track row.orgUnitId) {
-        <li class="kpi-target__row ods-field" data-testid="target-row">
-          <label class="label" [attr.for]="'kpiUnitTarget' + row.orgUnitId">{{ row.label }}</label>
+        <li class="kpi-target__row" data-testid="target-row">
+          <label class="label kpi-target__label" [attr.for]="'kpiUnitTarget' + row.orgUnitId">{{ row.label }}</label>
           @if (isBoolean()) {
             <p-select
               [inputId]="'kpiUnitTarget' + row.orgUnitId"
@@ -73,14 +73,18 @@
               [attr.aria-invalid]="row.error !== null ? 'true' : null"
               [attr.aria-describedby]="row.error !== null ? 'kpiUnitTargetError' + row.orgUnitId : null"
               (input)="onInput(row.orgUnitId, $any($event.target).value)"
+              (blur)="clampToMin(row.orgUnitId, $any($event.target).value)"
+              (keydown.enter)="clampToMin(row.orgUnitId, $any($event.target).value)"
               data-testid="unit-target-input" />
           }
-          @if (row.notInStructure) {
-            <p class="ods-field__hint" data-testid="unit-not-in-structure">Not in the {{ year() }} structure</p>
-          }
-          @if (row.error; as message) {
-            <p [id]="'kpiUnitTargetError' + row.orgUnitId" class="ods-field__message" data-testid="unit-target-error">{{ message }}</p>
-          }
+          <div class="kpi-target__messages">
+            @if (row.notInStructure) {
+              <p class="ods-field__hint" data-testid="unit-not-in-structure">Not in the {{ year() }} structure</p>
+            }
+            @if (row.error; as message) {
+              <p [id]="'kpiUnitTargetError' + row.orgUnitId" class="ods-field__message" data-testid="unit-target-error">{{ message }}</p>
+            }
+          </div>
         </li>
       }
     </ul>

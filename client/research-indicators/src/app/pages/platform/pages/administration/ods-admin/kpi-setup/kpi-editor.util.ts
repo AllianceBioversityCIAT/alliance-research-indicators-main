@@ -83,16 +83,30 @@ export function buildIndicatorOptions(
   return options.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 }
 
-/** The indicator's linked objectives first, then the others of the year (R-KPI-007). */
-export function buildObjectiveOptions(objectives: FrameworkObjective[], indicatorId: number | null): KpiObjectiveOption[] {
-  const linked = (objective: FrameworkObjective) => indicatorId !== null && objective.elements.some(element => element.id === indicatorId);
-  const option = (objective: FrameworkObjective): KpiObjectiveOption => ({
-    id: objective.id,
-    label: `${objective.code} ${objective.statement}`,
-    linked: linked(objective)
-  });
-  const all = objectives.map(option);
-  return [...all.filter(item => item.linked), ...all.filter(item => !item.linked)];
+/** True when the objective is linked to the indicator (its `elements` contain the indicator id). */
+export function isObjectiveLinked(objective: FrameworkObjective, indicatorId: number | null): boolean {
+  return indicatorId !== null && objective.elements.some(element => element.id === indicatorId);
+}
+
+/**
+ * Only the objectives linked to the indicator (R-KPI-007, amended 2026-12-07). No indicator: nothing. The objective the form currently holds
+ * stays listed when it is not linked, suffixed with the indicator code, so a stored value is never silently dropped.
+ */
+export function buildObjectiveOptions(
+  objectives: FrameworkObjective[],
+  indicatorId: number | null,
+  indicatorCode: string | null = null,
+  currentId: number | null = null
+): KpiObjectiveOption[] {
+  if (indicatorId === null) return [];
+  const label = (objective: FrameworkObjective) => `${objective.code} ${objective.statement}`;
+  const options: KpiObjectiveOption[] = objectives
+    .filter(objective => isObjectiveLinked(objective, indicatorId))
+    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
+    .map(objective => ({ id: objective.id, label: label(objective), linked: true }));
+  const current = currentId === null || options.some(option => option.id === currentId) ? undefined : objectives.find(item => item.id === currentId);
+  if (current) options.push({ id: current.id, label: `${label(current)} (not linked to ${indicatorCode ?? 'the indicator'})`, linked: false });
+  return options;
 }
 
 /** Exactly one linked objective is preselected when none is chosen (R-KPI-007). */

@@ -39,6 +39,8 @@ export class KpiTargetSectionComponent {
   readonly year = input.required<number>();
   /** The year is read-only (R-KRY-006): the editor feeds it; the select is not in the editor's form, so it disables itself. */
   readonly readOnly = input(false);
+  /** `min` of the unit of measure (null: none). A unit target typed below it is raised to it when the field is left. */
+  readonly minTarget = input<number | null>(null);
 
   readonly modeChange = output<KpiTargetMode>();
   readonly unitTargetChange = output<{ orgUnitId: number; value: string }>();
@@ -73,6 +75,14 @@ export class KpiTargetSectionComponent {
 
   keepByUnit(): void {
     this.confirming.set(false);
+  }
+
+  /** Blur / Enter: a number below the unit's `min` becomes the `min`. Anything else (above max, decimals, text) is left to the rules. */
+  clampToMin(orgUnitId: number, value: string): void {
+    const min = this.minTarget();
+    const text = value.trim();
+    if (this.readOnly() || this.isBoolean() || min === null || !/^-?\d+(\.\d+)?$/.test(text) || Number(text) >= min) return;
+    this.unitTargetChange.emit({ orgUnitId, value: String(min) });
   }
 
   onInput(orgUnitId: number, value: string): void {

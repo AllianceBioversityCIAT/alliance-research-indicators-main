@@ -258,4 +258,6 @@ export interface KpiChangeEntry {
   by: string | null;
   at: string;
   changes: Record<string, { old: unknown; new: unknown }>;
+  /** Readable text for the fields of `changes` that hold an id or a carnet; a side is null when empty. Absent on older payloads. */
+  display?: Record<string, { old: string | null; new: string | null }>;
 }

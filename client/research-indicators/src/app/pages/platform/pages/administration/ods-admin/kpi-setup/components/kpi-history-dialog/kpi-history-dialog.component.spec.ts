@@ -137,13 +137,13 @@ describe('KpiHistoryDialogComponent (T-17)', () => {
       const entry = bodyAll('history-entry')[0];
       expect(entry.querySelector('[data-testid="history-action"]')?.textContent?.trim()).toBe('Deleted');
       const lines = Array.from(entry.querySelectorAll('[data-testid="history-line"]')).map(line => line.textContent?.replace(/\s+/g, ' ').trim());
+      // The KPI Id is the badge already, so it is not repeated; the lines follow the editor's field order.
       expect(lines).toEqual([
-        'KPI Id: KPI-040',
         'Statement: Reduce the cycle time',
-        'To present to SMT: Yes',
+        'Unit targets: unit 20: 4',
         'KPI owners: C1, C2',
-        'Comments: empty',
-        'Unit targets: unit 20: 4'
+        'To present to SMT: Yes',
+        'Comments: empty'
       ]);
     });
 
@@ -172,7 +172,7 @@ describe('KpiHistoryDialogComponent (T-17)', () => {
         Array.from(entry.querySelectorAll('[data-testid="history-line"]')).map(line => line.textContent?.replace(/\s+/g, ' ').trim());
       expect(linesOf(created)).toEqual(['Statement: Reduce the cycle time', 'Joint reporting: Yes']);
       expect(carried.querySelector('[data-testid="history-action"]')?.textContent?.trim()).toBe('Carried forward');
-      expect(linesOf(carried)).toEqual(['Carried from year: 2026', 'KPI Id: KPI-008']);
+      expect(linesOf(carried)).toEqual(['Carried from year: 2026']);
     });
 
     it('filters by KPI Id on what was loaded, deleted KPIs included, and puts "All KPIs" back', async () => {

@@ -234,7 +234,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - The indicator must be an indicator-level element of the KPI's portfolio (`400` otherwise). Changing it moves the KPI for that year only; before saving, the editor shows *"Saving moves this KPI from <old code> to <new code>"*.
-- The objective is optional for saving, and when set must be an IOB of the **same portfolio and year** (`400` otherwise). The picker lists the indicator's linked objectives first, then all others of the year; if the indicator has exactly one linked objective and none is chosen, it is preselected.
+- The objective is optional for saving, and when set must be an IOB of the **same portfolio and year** (`400` otherwise). The picker lists **only** the objectives linked to the selected indicator (amended 2026-12-07, product owner Manuel; it used to list them first, then all others); with no indicator it is disabled ("Select an indicator first"); a stored objective not linked to the indicator stays visible, marked "(not linked to <code>)"; changing the indicator clears a chosen objective the new indicator does not link; if the indicator has exactly one linked objective and none is chosen, it is preselected. The server still accepts any objective of the same portfolio and year.
 - An indicator with KPIs in any year cannot be deleted in *ODS Admin › Framework* (R-KPI-019).
 
 #### Scenario: Objective of another year
@@ -279,7 +279,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 
 **Details**
 - *By unit* is offered only when the unit of measure has `allows_unit_targets = true` **and** the KPI year has more than one contributing unit; otherwise the option is hidden and the mode is *Organization*. The server rejects a request that **sets** *By unit* outside that condition (`400`); when a change of another field (unit of measure, units) invalidates a **stored** *By unit*, the server switches it to *Organization* and keeps the sum.
-- In *By unit* mode, one target input per contributing unit; the Organization target is read-only and equals the sum (*"Sum of the unit targets below"*), recalculated as units or targets change. The server stores the sum it computes, never one sent by the client.
+- In *By unit* mode, one target input per contributing unit; the Organization target is read-only and equals the sum (*"Sum of the unit targets below"*), recalculated as units or targets change. While any unit target breaks a rule of the unit of measure, there is no sum: the Organization target shows empty and the sum shows "—" (owner decision 2026-12-07, QA finding). Unit target inputs line up at the same height even when a unit label wraps (owner, 2026-12-07). A unit target below the unit of measure's `min` is raised to `min` when the field loses focus or on Enter, never while typing (owner, 2026-12-07). The server stores the sum it computes, never one sent by the client.
 - *By unit → Organization* keeps the current sum as the Organization target and discards unit targets after an in-page confirmation. *Organization → By unit* starts with empty unit targets.
 - Adding or removing a contributing unit in *By unit* mode adds or removes its target row and recalculates the sum. Removing units down to one switches the mode to *Organization* with the sum kept.
 - Help texts as src R-TGT-7.

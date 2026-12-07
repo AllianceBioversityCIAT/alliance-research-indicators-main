@@ -258,7 +258,7 @@ describe('KpiEditorComponent (T-16)', () => {
     });
 
     it('placeholders: objective "Select an objective…", baseline "Current value", target "End of <year>"', async () => {
-      await mount({ detail: null });
+      await mount({ detail: null, indicatorFilter: 101 });
       expect(el('field-objective')?.querySelector('.p-select-label')?.textContent?.trim()).toBe('Select an objective…');
       expect(el('field-baseline')?.getAttribute('placeholder')).toBe('Current value');
       expect(el('field-target')?.getAttribute('placeholder')).toBe('End of 2026');
@@ -336,22 +336,78 @@ describe('KpiEditorComponent (T-16)', () => {
   });
 
   describe('indicator and objective (R-KPI-007)', () => {
-    it('lists the indicator linked objectives first', async () => {
+    const labelsOf = () => labels(fixture.componentInstance.objectiveOptions());
+    const placeholderOf = () => el('field-objective')?.querySelector('.p-select-label')?.textContent?.trim();
+
+    it('lists only the objectives linked to the indicator', async () => {
       await mount({ detail: null, indicatorFilter: 101 });
-      const options = fixture.componentInstance.objectiveOptions();
       expect(
-        options
-          .slice(0, 2)
+        fixture.componentInstance
+          .objectiveOptions()
           .map(o => o.id)
           .sort()
       ).toEqual([501, 503]);
-      expect(
-        options
-          .slice(2)
-          .map(o => o.id)
-          .sort()
-      ).toEqual([502, 504]);
       expect(fixture.componentInstance.form.controls.objectiveId.value).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('· linked to 1.1');
+      expect(fixture.nativeElement.textContent).not.toContain('listed first');
+    });
+
+    it('no indicator: no options, the select is disabled with "Select an indicator first"', async () => {
+      await mount({ detail: null, indicatorFilter: null });
+      expect(fixture.componentInstance.objectiveOptions()).toEqual([]);
+      expect(select('field-objective').disabled).toBe(true);
+      expect(placeholderOf()).toBe('Select an indicator first');
+      expect(fixture.nativeElement.textContent).toContain('· linked to the indicator');
+    });
+
+    it('an indicator with no linked objectives: no options and "No objectives linked to <code>"', async () => {
+      await mount({ detail: null, indicatorFilter: null });
+      await choose('field-indicator', 110);
+      expect(fixture.componentInstance.objectiveOptions()).toEqual([]);
+      expect(placeholderOf()).toBe('No objectives linked to 1.10');
+    });
+
+    it('enables the select once an indicator is chosen', async () => {
+      await mount({ detail: null, indicatorFilter: null });
+      expect(select('field-objective').disabled).toBe(true);
+      await choose('field-indicator', 101);
+      expect(select('field-objective').disabled).toBe(false);
+      expect(placeholderOf()).toBe('Select an objective…');
+    });
+
+    it('keeps a stored objective that is not linked, with a suffix, until another is chosen', async () => {
+      await mount({ detail: kpiDetail({ objective: { id: 504, code: 'IOB4', statement: 'Unlinked objective' } }) });
+      expect(labelsOf()).toEqual(['IOB1 First for 1.1', 'IOB3 Second for 1.1', 'IOB4 Unlinked objective (not linked to 1.1)']);
+      expect(fixture.componentInstance.form.controls.objectiveId.value).toBe(504);
+      fixture.componentInstance.form.controls.objectiveId.setValue(501);
+      await flush();
+      expect(labelsOf()).toEqual(['IOB1 First for 1.1', 'IOB3 Second for 1.1']);
+    });
+
+    it('changing the indicator clears a chosen objective the new indicator does not link', async () => {
+      await mount({ detail: kpiDetail() });
+      expect(fixture.componentInstance.form.controls.objectiveId.value).toBe(501);
+      await choose('field-indicator', 110);
+      expect(fixture.componentInstance.form.controls.objectiveId.value).toBeNull();
+    });
+
+    it('changing the indicator keeps a chosen objective the new indicator also links', async () => {
+      await mount({ detail: null, indicatorFilter: 101 });
+      fixture.componentInstance.form.controls.objectiveId.setValue(503);
+      await flush();
+      await choose('field-indicator', 101);
+      expect(fixture.componentInstance.form.controls.objectiveId.value).toBe(503);
+    });
+
+    it('changing to an indicator with a single linked objective clears the old choice and preselects that one', async () => {
+      await mount({ detail: kpiDetail() });
+      await choose('field-indicator', 102);
+      expect(fixture.componentInstance.form.controls.objectiveId.value).toBe(502);
+    });
+
+    it('does not clear a stored non-linked objective on load', async () => {
+      await mount({ detail: kpiDetail({ objective: { id: 504, code: 'IOB4', statement: 'Unlinked objective' } }) });
+      expect(fixture.componentInstance.form.controls.objectiveId.value).toBe(504);
     });
 
     it('preselects the only linked objective of the indicator, also when the indicator is picked later', async () => {
@@ -468,6 +524,102 @@ describe('KpiEditorComponent (T-16)', () => {
         ]
       });
       expect(body).not.toHaveProperty('targetValue');
+    });
+
+    it('shows no sum while any unit target is invalid, and sums valid or blank ones', async () => {
+      await mount({ detail: kpiDetail({ units: fourUnits().units, targetValue: 1 }) });
+      await chooseUnits([1, 2]);
+      await press(el('mode-by-unit'));
+      const type = async (index: number, value: string) => {
+        const inputs = all('unit-target-input') as HTMLInputElement[];
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+      };
+
+      await type(0, '4');
+      expect(text('target-sum-value')).toBe('4'); // one blank + 4
+      await type(1, '-3');
+      expect(text('unit-target-error')).toBeTruthy();
+      expect(text('target-sum-value')).toBe('—');
+      expect(inputValue('field-target-sum')).toBe('');
+      await type(1, '3');
+      expect(text('target-sum-value')).toBe('7');
+      expect(inputValue('field-target-sum')).toBe('7');
+    });
+
+    it('does not carry a sum built from invalid unit targets into Organization', async () => {
+      await mount({ detail: kpiDetail({ units: fourUnits().units, targetValue: null }) });
+      await chooseUnits([1, 2]);
+      await press(el('mode-by-unit'));
+      const inputs = all('unit-target-input') as HTMLInputElement[];
+      for (const [index, value] of ['4', '-3'].entries()) {
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+      }
+      await press(el('mode-organization'));
+      expect(text('target-confirm')).not.toContain('(');
+      await press(el('target-confirm-yes'));
+      expect(inputValue('field-target')).toBe('');
+    });
+
+    describe('a unit target below the unit minimum', () => {
+      const typeUnit = async (index: number, value: string, event?: Event) => {
+        const inputs = all('unit-target-input') as HTMLInputElement[];
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        await flush();
+        if (event) {
+          inputs[index].dispatchEvent(event);
+          await flush();
+        }
+      };
+      const mountTwoUnits = async (lists?: Record<string, ControlListValue[]>, unit?: typeof UNIT_PERCENT_VIEW) => {
+        await mount({ detail: kpiDetail({ ...(unit ? { unit } : {}), units: fourUnits().units, targetValue: null }), ...(lists ? { lists } : {}) });
+        await chooseUnits([1, 2]);
+        await press(el('mode-by-unit'));
+      };
+
+      it('clamps to the minimum on blur: 4 and -3 -> 4 and 0, sum 4', async () => {
+        await mountTwoUnits();
+        await typeUnit(0, '4');
+        await typeUnit(1, '-3');
+        expect(text('unit-target-error')).toBe('Must be at least 0');
+        await typeUnit(1, '-3', new Event('blur'));
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('0');
+        expect(el('unit-target-error')).toBeNull();
+        expect(text('target-sum-value')).toBe('4');
+      });
+
+      it('also clamps on Enter', async () => {
+        await mountTwoUnits();
+        await typeUnit(1, '-3', new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('0');
+      });
+
+      it('does not clamp while typing: -3 without blur keeps the error and shows no sum', async () => {
+        await mountTwoUnits();
+        await typeUnit(0, '4');
+        await typeUnit(1, '-3');
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('-3');
+        expect(text('unit-target-error')).toBe('Must be at least 0');
+        expect(text('target-sum-value')).toBe('—');
+      });
+
+      it('leaves a non-number alone on blur', async () => {
+        await mountTwoUnits();
+        await typeUnit(0, 'abc', new Event('blur'));
+        expect((all('unit-target-input')[0] as HTMLInputElement).value).toBe('abc');
+        expect(el('unit-target-error')).not.toBeNull();
+      });
+
+      it('does nothing when the unit has no minimum', async () => {
+        const noMin = { ...UNIT_PERCENT_VIEW, id: 24, metadata: { value_type: 'decimal', decimals: 2, allows_unit_targets: true } };
+        await mountTwoUnits({ ...LISTS_BY_KEY, 'kpi.unit_of_measure': [listValue(24, 'Score', noMin.metadata)] }, noMin);
+        await typeUnit(1, '-3', new Event('blur'));
+        expect((all('unit-target-input')[1] as HTMLInputElement).value).toBe('-3');
+      });
     });
 
     it('adds and removes a unit row with its target and recalculates the sum', async () => {
