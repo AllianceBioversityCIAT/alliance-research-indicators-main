@@ -158,30 +158,34 @@ describe('PfmOverviewTabComponent', () => {
     it('shows the note, three cards and their totals', () => {
       expect(q('pfm-overview-note')?.textContent).toContain('Automatic synchronization with PRMS.');
       expect(all('pfm-overview-slice').length).toBeGreaterThan(0);
-      expect(card('projects').querySelector('h2')?.textContent?.trim()).toBe('Projects mapped to the CGIAR Portfolio');
-      expect(card('results').querySelector('h2')?.textContent?.trim()).toBe('Results created in STAR');
-      expect(card('attention').querySelector('h2')?.textContent?.trim()).toBe('What requires your attention');
+      expect(card('projects').querySelector('h2')?.textContent?.trim()).toBe('Alliance W3/BLTR projects mapped to the CGIAR Portfolio');
+      expect(card('results').querySelector('h2')?.textContent?.trim()).toBe('W3/BLTR results reported in STAR');
+      expect(card('rejection').querySelector('h2')?.textContent?.trim()).toBe('CGIAR (PRMS) QA rejection rate');
       expect(total('projects')).toBe('5');
       // sent (12) + not sent (8)
       expect(total('results')).toBe('20');
-      // no results 2 + not sent 8 + rejected 2
-      expect(total('attention')).toBe('12');
+      // rejected 2 of the 12 results in PRMS
+      expect(total('rejection')).toBe('2/12');
+      expect(card('rejection').querySelector('[data-testid="pfm-overview-note-line"]')?.textContent?.trim()).toBe(
+        '16.7% of the results in CGIAR (PRMS) were rejected in QA.'
+      );
+      expect(card('projects').querySelector('[data-testid="pfm-overview-note-line"]')).toBeNull();
     });
 
     it('legend rows carry their numbers', () => {
       const row = (key: string) => Array.from(q(`pfm-overview-item-${key}`)!.querySelectorAll('span')).map(x => x.textContent?.trim()).filter(Boolean);
       expect(row('with')).toEqual(['With results', '3']);
       expect(row('without')).toEqual(['No results yet', '2']);
-      expect(row('sent')).toEqual(['Sent to CGIAR (PRMS)', '12']);
-      expect(row('not_sent')).toEqual(['Not yet sent', '8']);
-      expect(row('nores')).toEqual(['Projects with no results yet', '2']);
-      expect(row('notsent')).toEqual(['Results not yet sent', '8']);
-      expect(row('rej')).toEqual(['Rejected in PRMS QA', '2']);
+      expect(row('sent')).toEqual(['Submitted to CGIAR (PRMS)', '12']);
+      expect(row('not_sent')).toEqual(['Not yet submitted', '8']);
+      expect(row('rejected')).toEqual(['Rejected in QA', '2']);
+      expect(row('not_rejected')).toEqual(['Approved or pending QA', '10']);
     });
 
-    it('"With results" is a plain row, every other legend row is a button', () => {
+    it('"With results" and "Approved or pending QA" are plain rows, every other legend row is a button', () => {
       expect(q('pfm-overview-item-with')?.tagName).toBe('DIV');
-      for (const key of ['without', 'sent', 'not_sent', 'nores', 'notsent', 'rej']) {
+      expect(q('pfm-overview-item-not_rejected')?.tagName).toBe('DIV');
+      for (const key of ['without', 'sent', 'not_sent', 'rejected']) {
         expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('BUTTON');
       }
     });
@@ -190,16 +194,15 @@ describe('PfmOverviewTabComponent', () => {
       const strokes = (key: string) => Array.from(card(key).querySelectorAll('[data-testid="pfm-overview-slice"]')).map(c => c.getAttribute('stroke'));
       expect(strokes('projects')).toEqual([PFM_OV_COLOR.withResults, PFM_OV_COLOR.noResults]);
       expect(strokes('results')).toEqual([PFM_OV_COLOR.sent, PFM_OV_COLOR.notSent]);
-      expect(strokes('attention')).toEqual([PFM_OV_COLOR.noResults, PFM_OV_COLOR.notSent, PFM_OV_COLOR.rejectedCard]);
-      expect(strokes('attention')[2]).toBe('var(--ac-pfm-ov-rejected-deep)');
+      expect(strokes('rejection')).toEqual([PFM_OV_COLOR.rejectedCard, PFM_OV_COLOR.notRejected]);
+      expect(strokes('rejection')[0]).toBe('var(--ac-pfm-ov-rejected-deep)');
     });
 
-    it('card 3 slices are the share of each folder in the attention total (2 / 8 / 2 of 12)', () => {
-      const slices = Array.from(card('attention').querySelectorAll('[data-testid="pfm-overview-slice"]'));
+    it('the rejection donut is the rejected share of the results in PRMS (2 of 12)', () => {
+      const slices = Array.from(card('rejection').querySelectorAll('[data-testid="pfm-overview-slice"]'));
       const dash = slices.map(s => Number(s.getAttribute('stroke-dasharray')!.split(' ')[0]));
       expect(dash[0]).toBeCloseTo(16.67, 1);
-      expect(dash[1]).toBeCloseTo(66.67, 1);
-      expect(dash[2]).toBeCloseTo(16.67, 1);
+      expect(dash[1]).toBeCloseTo(83.33, 1);
     });
 
     it('a donut slice is its share of the total, starting at 12 o\'clock', () => {
@@ -213,9 +216,12 @@ describe('PfmOverviewTabComponent', () => {
       fixture.componentRef.setInput('summary', baseSummary({ portfolio_projects: [], pipeline: { total: 0, in_scope: 0, not_synced: 0, in_prms: 0, out_of_scope: 0, stages: [] } }));
       fixture.detectChanges();
       expect(total('results')).toBe('0');
-      expect(total('attention')).toBe('0');
-      const dashes = Array.from(card('attention').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'));
-      expect(dashes).toEqual(['0 100', '0 100', '0 100']);
+      expect(total('rejection')).toBe('0/0');
+      expect(card('rejection').querySelector('[data-testid="pfm-overview-note-line"]')?.textContent?.trim()).toBe(
+        '0.0% of the results in CGIAR (PRMS) were rejected in QA.'
+      );
+      const dashes = Array.from(card('rejection').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'));
+      expect(dashes).toEqual(['0 100', '0 100']);
     });
 
     it('older servers without the journey: the projects card is counted from the portfolio projects', () => {
@@ -242,18 +248,14 @@ describe('PfmOverviewTabComponent', () => {
       expect(store.attentionTab()).toBe('notsent');
     });
 
-    it('card 3 items open their folders: no results, not sent, rejected (which loads its list)', async () => {
-      q('pfm-overview-item-notsent')!.click();
-      expect(store.attentionTab()).toBe('notsent');
-      q('pfm-overview-item-rej')!.click();
+    it('"Rejected in QA" opens the rejected folder, which loads its list', async () => {
+      q('pfm-overview-item-rejected')!.click();
       await settle();
       expect(store.attentionTab()).toBe('rej');
       expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected' }));
-      q('pfm-overview-item-nores')!.click();
-      expect(store.attentionTab()).toBe('nores');
     });
 
-    it('"Sent to CGIAR (PRMS)" opens Stats with the sent list unfiltered', async () => {
+    it('"Submitted to CGIAR (PRMS)" opens Stats with the sent list unfiltered', async () => {
       const spy = jest.spyOn(store, 'openSentList');
       q('pfm-overview-item-sent')!.click();
       expect(spy).toHaveBeenCalledWith(null);
@@ -264,9 +266,10 @@ describe('PfmOverviewTabComponent', () => {
       expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: null, page: 1 }));
     });
 
-    it('"With results" does nothing', () => {
+    it('"With results" and "Approved or pending QA" do nothing', () => {
       const before = { tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() };
       q('pfm-overview-item-with')!.click();
+      q('pfm-overview-item-not_rejected')!.click();
       expect({ tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() }).toEqual(before);
     });
 
@@ -281,7 +284,11 @@ describe('PfmOverviewTabComponent', () => {
 
     it('three tabs with the counts of the summary: projects without results, not sent, rejected', () => {
       const tabs = Array.from(el.querySelectorAll('[aria-label="Pending actions"] [role="tab"]'));
-      expect(tabs.map(t => t.querySelector('span')?.textContent?.trim())).toEqual(['Projects with no results yet', 'Results not yet sent to CGIAR', 'Rejected in PRMS QA']);
+      expect(tabs.map(t => t.querySelector('span')?.textContent?.trim())).toEqual([
+        'W3/BLTR mapped projects with no results reported yet',
+        'W3/BLTR Results not yet submitted to CGIAR (PRMS)',
+        'Results rejected in CGIAR (PRMS) QA'
+      ]);
       expect(all('pfm-folder-count').map(c => c.textContent?.trim())).toEqual(['2', '8', '2']);
       expect(tabs.map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
       expect(tabs.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
