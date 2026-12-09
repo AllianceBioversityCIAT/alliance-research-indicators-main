@@ -110,7 +110,6 @@
         (click)="store.setAttentionTab(f.key)"
         [attr.aria-describedby]="'pfm-folder-help-' + f.key"
         (keydown)="onFolderKeydown($event, i)">
-        <span>{{ f.label }}</span>
         <!-- Same info icon as "What requires your attention"; the tab itself takes focus, so the icon only hovers -->
         <i
           class="pi pi-info-circle cursor-help !text-[14px] text-[var(--ac-pfm-neutral-fg)]"
@@ -118,6 +117,7 @@
           [pTooltip]="f.help"
           tooltipPosition="top"
           [attr.data-testid]="'pfm-folder-help-' + f.key"></i>
+        <span>{{ f.label }}</span>
         <span class="sr-only" [id]="'pfm-folder-help-' + f.key">{{ f.help }}</span>
         <span
           class="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-[7px] text-[12px] font-semibold tabular-nums"
