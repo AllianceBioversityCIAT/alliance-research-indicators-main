@@ -6,7 +6,7 @@
 - **Depth:** **Standard** — one config row, one read, one write guard, one context field, page labels and a read-only mode. No new tables
 - **Type:** Change · **Deliverable:** software · **Approval Mode:** `gated`
 - **Proposal:** [`proposal.md`](proposal.md) — approved 2026-12-02 (David), defaults §12 accepted: Q-1 System Admin edits it in *Configuration variables*; Q-2 one global value; Q-3 label *Read-only*; Q-4 out-of-range reporting year → today's default rule
-- **Amends:** [`institutional-performance/institutional-indicators`](../../institutional-performance/institutional-indicators/requirements.md) — R-KPI-013 (delete), R-KPI-017 (deadline), R-KPI-018 (default year), carry forward (design §5.4); exception to family **F-4** ("no lifecycle statuses") for KPI setup
+- **Amends:** [`institutional-performance/institutional-indicators`](../2026-12-09-institutional-performance--institutional-indicators/requirements.md) — R-KPI-013 (delete), R-KPI-017 (deadline), R-KPI-018 (default year), carry forward (design §5.4); exception to family **F-4** ("no lifecycle statuses") for KPI setup
 - **Requested by:** Manuel (2026-12-02, "un parámetro con el año en el que estamos reportando, parecido a la sincronización de PRMS"); rule by David the same day
 - **Last updated:** 2026-12-02
 

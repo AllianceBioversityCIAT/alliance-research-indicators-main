@@ -2,7 +2,7 @@
 
 - **Spec id:** changes/kpi-reporting-year · **Depth:** Standard · **Status:** approved 2026-12-03 (Phase 2 gate, David; Judgment Day APPROVED after round 1 [`judgment.md`](judgment.md))
 - **Requirements:** [`requirements.md`](requirements.md) (R-KRY-001…006, NFR-KRY-001…003) — approved 2026-12-02 (Phase 1 gate, David)
-- **Base:** `institutional-kpis` @ `23761aaf6`; extends child-4 design ([`institutional-indicators/design.md`](../../institutional-performance/institutional-indicators/design.md)) §4 K0, §5.1–5.4, §6.2
+- **Base:** `institutional-kpis` @ `23761aaf6`; extends child-4 design ([`institutional-indicators/design.md`](../2026-12-09-institutional-performance--institutional-indicators/design.md)) §4 K0, §5.1–5.4, §6.2
 - **Last updated:** 2026-12-03
 
 ## 1. Executive summary
