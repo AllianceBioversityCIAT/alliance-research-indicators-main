@@ -362,3 +362,32 @@ export class PfmResultRowDto {
   })
   updated_at_iso: string | null;
 }
+
+export class PfmSyncedResultRowDto {
+  @ApiProperty({ example: 'STAR-1234' }) result_code: string;
+  @ApiProperty({ example: 'STAR' }) platform_code: string;
+  @ApiProperty({ description: 'Reported in TIP.' }) is_external: boolean;
+  @ApiProperty({ example: 1234 }) official_code: number;
+  @ApiProperty() report_year: number;
+  @ApiProperty({ type: [Number] }) snapshot_years: number[];
+  @ApiProperty() star_status_id: number;
+  @ApiProperty({ nullable: true, type: String }) title: string | null;
+  @ApiProperty() indicator_id: number;
+  @ApiProperty({ nullable: true, type: String, description: 'Indicator name.' })
+  type: string | null;
+  @ApiProperty() project_code: string;
+  @ApiProperty({ nullable: true, type: String }) project_name: string | null;
+  @ApiProperty({ type: PfmSpRefDto, nullable: true })
+  primary_sp: PfmSpRefDto | null;
+  @ApiProperty({ enum: ['Pending Review', 'Approved', 'Rejected'] })
+  prms_status: string;
+}
+
+export class PfmSyncedResultsResponseDto {
+  @ApiProperty({ type: [PfmSyncedResultRowDto] })
+  items: PfmSyncedResultRowDto[];
+  @ApiProperty({ description: 'Rows matching the filters, before paging.' })
+  total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
+}

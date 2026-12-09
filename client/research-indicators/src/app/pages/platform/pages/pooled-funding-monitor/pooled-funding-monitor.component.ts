@@ -11,8 +11,7 @@ import { filter } from 'rxjs';
 import { isPfmMonitorEntryFromUrl } from '@shared/constants/result-entry-source';
 import { resultCodeFromUrl } from './pfm-return-state';
 import { RolesService } from '@shared/services/cache/roles.service';
-import { PfmCoverageTabComponent } from './components/pfm-coverage-tab/pfm-coverage-tab.component';
-import { PfmQueueTabComponent } from './components/pfm-queue-tab/pfm-queue-tab.component';
+import { PfmOverviewTabComponent } from './components/pfm-overview-tab/pfm-overview-tab.component';
 import { PfmStatsTabComponent } from './components/pfm-stats-tab/pfm-stats-tab.component';
 import { isPfmTabVisible, PfmScope, PfmTab } from './pfm.interfaces';
 import { PfmStoreService } from './services/pfm-store.service';
@@ -20,7 +19,7 @@ import { PfmStoreService } from './services/pfm-store.service';
 @Component({
   selector: 'app-pooled-funding-monitor',
   standalone: true,
-  imports: [PfmCoverageTabComponent, PfmQueueTabComponent, PfmStatsTabComponent],
+  imports: [PfmOverviewTabComponent, PfmStatsTabComponent],
   providers: [PfmStoreService],
   templateUrl: './pooled-funding-monitor.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -33,7 +32,7 @@ export default class PooledFundingMonitorComponent implements OnInit {
   private readonly router = inject(Router);
 
   /**
-   * Leaving for a result opened from the queue (its link carries ?from=pfm-monitor): remember where the
+   * Leaving for a result opened from the monitor (its link carries ?from=pfm-monitor): remember where the
    * user was, so the breadcrumb or browser Back brings them back to the same projects, pages and sort.
    */
   private readonly rememberOnLeave = this.router.events
@@ -80,8 +79,7 @@ export default class PooledFundingMonitorComponent implements OnInit {
       : 'You are not PI or delegate of any project contributing to the CGIAR Portfolio.'
   );
   readonly tabs: { value: PfmTab; label: string }[] = [
-    { value: 'coverage', label: 'Portfolio coverage' },
-    { value: 'queue', label: 'Results queue' },
+    { value: 'coverage', label: 'Overview' },
     { value: 'stats', label: 'Stats' }
   ].filter((tab): tab is { value: PfmTab; label: string } => isPfmTabVisible(tab.value));
 

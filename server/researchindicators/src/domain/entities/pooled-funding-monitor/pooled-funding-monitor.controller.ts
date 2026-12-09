@@ -25,14 +25,17 @@ import {
   PfmProjectParamDto,
   PfmQueueQueryDto,
   PfmSummaryQueryDto,
+  PfmSyncedResultsQueryDto,
 } from './dto/pfm-query.dto';
 import {
   PfmQueueResponseDto,
   PfmResultRowDto,
   PfmSummaryResponseDto,
+  PfmSyncedResultsResponseDto,
 } from './dto/pfm-response.dto';
 import { PfmChipEnum } from './enum/pfm-chip.enum';
 import { PfmScopeEnum } from './enum/pfm-scope.enum';
+import { PfmSyncedStatusEnum } from './enum/pfm-synced-status.enum';
 
 // @akili-spec docs/specs/bilateral/prms-sync/pooled-funding-monitor — T-05
 
@@ -99,6 +102,30 @@ export class PooledFundingMonitorController {
       description: 'CGIAR Portfolio monitor queue',
       status: HttpStatus.OK,
       data: await this.service.getQueue(req.user.sec_user_id, query),
+    });
+  }
+
+  @Get('synced-results')
+  @ApiOperation({
+    summary:
+      'CGIAR Portfolio monitor: results already in PRMS with their QA status (Stats tab list)',
+  })
+  @ApiQuery(SCOPE_QUERY)
+  @ApiQuery({ name: 'sp', required: false, type: String })
+  @ApiQuery({ name: 'type', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, enum: PfmSyncedStatusEnum })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiOkResponse({ type: PfmSyncedResultsResponseDto })
+  async getSyncedResults(
+    @Req() req: RequestWithUser,
+    @Query() query: PfmSyncedResultsQueryDto,
+  ) {
+    return ResponseUtils.format({
+      description: 'CGIAR Portfolio monitor synced results',
+      status: HttpStatus.OK,
+      data: await this.service.getSyncedResults(req.user.sec_user_id, query),
     });
   }
 

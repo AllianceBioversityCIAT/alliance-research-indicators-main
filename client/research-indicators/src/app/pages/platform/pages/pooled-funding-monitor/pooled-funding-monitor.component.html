@@ -1,5 +1,5 @@
 <!-- @akili-spec docs/specs/bilateral/prms-sync/pooled-funding-monitor — T-09 -->
-<!-- Read-only page (R-PFM-014): no sync controls, no "PRMS sync" label, three tabs (coverage, queue, stats). Tokens only (NFR-PFM-003). -->
+<!-- Read-only page (R-PFM-014): no sync controls, no "PRMS sync" label, two tabs (Overview, Stats). Tokens only (NFR-PFM-003). -->
 <div class="flex flex-col pb-8" data-testid="pfm-page">
   <!-- White band (as My PI Delegates): header, scope, KPIs and tab strip on the surface; panels below on the page background -->
   <div class="flex flex-col bg-[var(--ac-pfm-surface)] pt-[8px] sm:pt-[12px] md:pt-[20px]" data-testid="pfm-band">
@@ -92,57 +92,30 @@
   }
   @if (!piEmpty()) {
   <div class="border border-t-0 border-solid border-[color:var(--ac-grey-200)] p-4">
-    @if (store.tab() === 'coverage' || store.tab() === 'stats') {
-      @let tab = store.tab();
-      <div role="tabpanel" [id]="'pfm-panel-' + tab" [attr.aria-labelledby]="'pfm-tab-' + tab" tabindex="0" [attr.data-testid]="'pfm-panel-' + tab">
-        @if (store.summaryState().loading || (!store.summary() && !store.summaryState().error)) {
-          <div class="h-48 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" data-testid="pfm-coverage-skeleton" aria-busy="true"></div>
-        } @else if (store.summaryState().error) {
-          <div class="text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert" data-testid="pfm-coverage-error">
-            {{ tab === 'coverage' ? 'Portfolio coverage' : 'Stats' }} could not be loaded.
-            <button
-              type="button"
-              class="cursor-pointer border-0 bg-transparent font-semibold text-[var(--ac-pfm-danger-fg)] underline"
-              (click)="store.retrySummary()">
-              Retry
-            </button>
-          </div>
-        } @else {
-          @if (store.summary(); as summary) {
-            @if (tab === 'coverage') {
-              <app-pfm-coverage-tab
-                [summary]="summary"
-                [scope]="store.scope()"
-                [(stage)]="store.coverageStage"
-                [(projectsFilter)]="store.coverageProjectsFilter"
-                (openQueue)="store.openQueue($event)" />
-            } @else {
-              <app-pfm-stats-tab [summary]="summary" [scope]="store.scope()" (openQueue)="store.openQueue($event)" />
-            }
+    @let tab = store.tab();
+    <div role="tabpanel" [id]="'pfm-panel-' + tab" [attr.aria-labelledby]="'pfm-tab-' + tab" tabindex="0" [attr.data-testid]="'pfm-panel-' + tab">
+      @if (store.summaryState().loading || (!store.summary() && !store.summaryState().error)) {
+        <div class="h-48 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" data-testid="pfm-coverage-skeleton" aria-busy="true"></div>
+      } @else if (store.summaryState().error) {
+        <div class="text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert" data-testid="pfm-coverage-error">
+          {{ tab === 'coverage' ? 'Overview' : 'Stats' }} could not be loaded.
+          <button
+            type="button"
+            class="cursor-pointer border-0 bg-transparent font-semibold text-[var(--ac-pfm-danger-fg)] underline"
+            (click)="store.retrySummary()">
+            Retry
+          </button>
+        </div>
+      } @else {
+        @if (store.summary(); as summary) {
+          @if (tab === 'coverage') {
+            <app-pfm-overview-tab [summary]="summary" />
+          } @else {
+            <app-pfm-stats-tab [summary]="summary" />
           }
         }
-      </div>
-    } @else {
-      <div role="tabpanel" id="pfm-panel-queue" aria-labelledby="pfm-tab-queue" tabindex="0" data-testid="pfm-panel-queue">
-        @if (store.queueState().error) {
-          <div class="text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert" data-testid="pfm-queue-error">
-            The results queue could not be loaded.
-            <button
-              type="button"
-              class="cursor-pointer border-0 bg-transparent font-semibold text-[var(--ac-pfm-danger-fg)] underline"
-              (click)="store.retryQueue()">
-              Retry
-            </button>
-          </div>
-        }
-        <!-- Only the very first load shows the full-panel skeleton; later refetches skeleton the groups area only -->
-        @if (store.queue()) {
-          <app-pfm-queue-tab />
-        } @else if (!store.queueState().error) {
-          <div class="h-48 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" data-testid="pfm-queue-skeleton" aria-busy="true"></div>
-        }
-      </div>
-    }
+      }
+    </div>
   </div>
   }
 </div>

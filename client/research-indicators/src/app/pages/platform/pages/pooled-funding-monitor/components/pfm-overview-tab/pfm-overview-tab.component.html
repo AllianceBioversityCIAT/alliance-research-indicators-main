@@ -1,0 +1,409 @@
+<!-- Overview: summary donuts, then "What requires your attention" in three folders. Tokens only, no hex. -->
+<div class="flex flex-col" data-testid="pfm-overview-tab">
+  <div
+    class="flex items-start gap-3 rounded-[10px] border border-solid border-[color:var(--ac-pfm-ov-note-border)] bg-[var(--ac-pfm-ov-note-bg)] px-4 py-[11px]"
+    role="note"
+    data-testid="pfm-overview-note">
+    <i class="pi pi-info-circle mt-0.5 shrink-0 !text-[16px] text-[var(--ac-pfm-ov-sent)]" aria-hidden="true"></i>
+    <p class="m-0 text-[13.5px] leading-[1.5] text-[var(--ac-pfm-ov-note-fg)]">
+      <b class="font-semibold">Automatic synchronization with PRMS.</b> When a result that contributes to the CGIAR portfolio is approved and saved, STAR sends it
+      automatically to PRMS, where the Science Programs and Accelerators run their quality assurance.
+    </p>
+  </div>
+
+  <!-- Summary cards: total inside each donut, legend rows open what they count -->
+  <div class="mt-4 grid grid-cols-1 gap-3.5 lg:grid-cols-3" data-testid="pfm-overview-cards">
+    @for (card of cards(); track card.key) {
+      <section
+        class="rounded-[10px] border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)] px-4 py-3.5"
+        [attr.aria-labelledby]="'pfm-card-title-' + card.key"
+        [attr.data-testid]="'pfm-overview-card-' + card.key">
+        <h2 [id]="'pfm-card-title-' + card.key" class="m-0 text-[14px] font-semibold text-[var(--ac-pfm-accent-navy)]">{{ card.title }}</h2>
+        <div class="mt-2.5 flex items-center gap-4">
+          <div class="relative h-[76px] w-[76px] flex-none">
+            <svg width="76" height="76" viewBox="0 0 42 42" role="img" [attr.aria-label]="card.title + ': ' + (card.centre ?? card.total)">
+              <circle cx="21" cy="21" [attr.r]="r" fill="none" stroke="var(--ac-pfm-neutral-bg)" stroke-width="6"></circle>
+              @for (s of slices(card); track s.key) {
+                <circle
+                  cx="21"
+                  cy="21"
+                  [attr.r]="r"
+                  fill="none"
+                  [attr.stroke]="s.color"
+                  stroke-width="6"
+                  [attr.stroke-dasharray]="s.dash"
+                  [attr.stroke-dashoffset]="s.offset"
+                  data-testid="pfm-overview-slice"></circle>
+              }
+            </svg>
+            <div
+              class="absolute inset-0 flex items-center justify-center font-semibold tabular-nums text-[var(--ac-pfm-accent-navy)] {{ (card.centre?.length ?? 0) > 6 ? 'text-[12px]' : card.centre ? 'text-[14px]' : 'text-[17px]' }}"
+              data-testid="pfm-overview-total">
+              {{ card.centre ?? (card.total | number) }}
+            </div>
+          </div>
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            @for (it of card.items; track it.key) {
+              @if (it.go) {
+                <button
+                  type="button"
+                  class="flex cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2 py-1.5 text-left hover:bg-[var(--ac-pfm-neutral-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)]"
+                  [attr.data-testid]="'pfm-overview-item-' + it.key"
+                  (click)="pickItem(it)">
+                  <span class="h-2.5 w-2.5 flex-none rounded-[3px]" [style.background-color]="it.color" aria-hidden="true" data-testid="pfm-overview-dot"></span>
+                  <span class="flex-1 text-[13px] text-[var(--ac-grey-900)]">{{ it.label }}</span>
+                  <span class="text-[13.5px] font-semibold tabular-nums text-[var(--ac-pfm-accent-navy)]">{{ it.value | number }}</span>
+                </button>
+              } @else {
+                <div class="flex items-center gap-2.5 px-2 py-1.5" [attr.data-testid]="'pfm-overview-item-' + it.key">
+                  <span class="h-2.5 w-2.5 flex-none rounded-[3px]" [style.background-color]="it.color" aria-hidden="true" data-testid="pfm-overview-dot"></span>
+                  <span class="flex-1 text-[13px] text-[var(--ac-grey-900)]">{{ it.label }}</span>
+                  <span class="text-[13.5px] font-semibold tabular-nums text-[var(--ac-pfm-accent-navy)]">{{ it.value | number }}</span>
+                </div>
+              }
+            }
+          </div>
+        </div>
+        @if (card.note) {
+          <p class="m-0 mt-2 text-[12px] leading-[1.45] text-[var(--ac-pfm-neutral-fg)]" data-testid="pfm-overview-note-line">{{ card.note }}</p>
+        }
+      </section>
+    }
+  </div>
+
+  <!-- What requires your attention: folder tabs -->
+  <div class="mt-[26px] flex items-center gap-2">
+    <h2 class="m-0 text-[17px] font-semibold text-[var(--ac-pfm-accent-navy)]">What requires your attention</h2>
+    <span
+      class="inline-flex cursor-help text-[var(--ac-pfm-neutral-fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)]"
+      tabindex="0"
+      aria-describedby="pfm-attention-help"
+      pTooltip="The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. Results not yet submitted to CGIAR (PRMS): finish, map and approve them so they sync to PRMS. Results rejected in CGIAR (PRMS) QA: read the QA comments, fix the result and resync it."
+      tooltipEvent="both"
+      tooltipPosition="top"
+      data-testid="pfm-attention-help">
+      <i class="pi pi-info-circle !text-[15px]" aria-hidden="true"></i>
+      <span class="sr-only" id="pfm-attention-help">
+        The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. Results not yet submitted to CGIAR (PRMS): finish, map and approve them so they sync to PRMS. Results rejected in CGIAR (PRMS) QA: read the QA comments, fix the result and resync it.
+      </span>
+    </span>
+  </div>
+
+  <!-- The strip, not each tab, overlaps the panel border by 1px: a tab hanging out of a scrolling box made it scroll vertically. -->
+  <div class="relative z-[2] -mb-px mt-3 flex items-end gap-1 overflow-x-auto overflow-y-hidden pt-0.5" role="tablist" aria-label="Pending actions">
+    @for (f of folders(); track f.key; let i = $index) {
+      @let on = store.attentionTab() === f.key;
+      <button
+        type="button"
+        role="tab"
+        class="relative inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-t-[10px] border border-solid border-t-4 border-[color:var(--ac-pfm-surface-border)] text-[13.5px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)] {{
+          on
+            ? 'z-[2] border-b-[color:var(--ac-pfm-surface)] bg-[var(--ac-pfm-surface)] px-[18px] pb-3 pt-[13px] font-semibold text-[var(--ac-pfm-accent-navy)]'
+            : 'z-[1] bg-[var(--ac-pfm-ov-tab-bg)] px-4 py-2.5 font-medium text-[var(--ac-pfm-neutral-fg)]'
+        }}"
+        [style.border-top-color]="f.color"
+        [id]="'pfm-folder-tab-' + f.key"
+        [attr.aria-selected]="on"
+        aria-controls="pfm-folder-panel"
+        [attr.tabindex]="on ? 0 : -1"
+        [attr.data-testid]="'pfm-folder-' + f.key"
+        (click)="store.setAttentionTab(f.key)"
+        (keydown)="onFolderKeydown($event, i)">
+        <span>{{ f.label }}</span>
+        <span
+          class="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-[7px] text-[12px] font-semibold tabular-nums"
+          [style.background-color]="on ? f.color : 'var(--ac-pfm-surface)'"
+          [style.color]="on ? 'var(--ac-pfm-surface)' : 'var(--ac-pfm-neutral-fg)'"
+          data-testid="pfm-folder-count"
+          >{{ f.count | number }}</span
+        >
+      </button>
+    }
+  </div>
+
+  @let tab = store.attentionTab();
+  @let text = copy[tab];
+  <div
+    id="pfm-folder-panel"
+    role="tabpanel"
+    class="overflow-hidden rounded-b-[10px] rounded-tr-[10px] border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)]"
+    [attr.aria-labelledby]="'pfm-folder-tab-' + tab"
+    [attr.data-testid]="'pfm-folder-panel-' + tab">
+    <div class="px-5 pb-3.5 pt-[18px]">
+      <!-- No heading here: the selected tab already names the folder (and labels this panel) -->
+      <p class="m-0 text-[13.5px] italic leading-[1.5] text-[var(--ac-pfm-neutral-fg)]">{{ text.intro }}</p>
+      <div class="mt-3.5 flex flex-wrap items-center gap-5">
+        <!-- Same toolbar as the Results Center: the shared search with Clear Filters (one per folder, so each keeps its own text) -->
+        @for (t of [tab]; track t) {
+          <app-search-export-controls
+            class="w-fit max-w-full"
+            data-testid="pfm-folder-search"
+            [showApply]="false"
+            [showClear]="true"
+            [searchValue]="store.attentionSearch()[t]"
+            [searchPlaceholder]="text.search"
+            (searchChange)="store.setAttentionSearch(t, $event)"
+            (clear)="clearSearch()" />
+        }
+        @if (tab === 'notsent' || tab === 'rej') {
+          <span class="ml-auto flex gap-3.5">
+            <button type="button" class="cursor-pointer whitespace-nowrap border-0 bg-transparent px-0 py-0.5 text-[12.5px] font-medium text-[var(--ac-pfm-ov-btn-hover)] underline underline-offset-2" data-testid="pfm-expand-all" (click)="expandAll()">
+              Expand all
+            </button>
+            <button type="button" class="cursor-pointer whitespace-nowrap border-0 bg-transparent px-0 py-0.5 text-[12.5px] font-medium text-[var(--ac-pfm-ov-btn-hover)] underline underline-offset-2" data-testid="pfm-collapse-all" (click)="collapseAll()">
+              Collapse all
+            </button>
+          </span>
+        }
+      </div>
+    </div>
+
+    @switch (tab) {
+      <!-- 1. Projects with no results yet (client side, from the summary) -->
+      @case ('nores') {
+        @if (noResults().rows.length) {
+          <div class="overflow-x-auto border-0 border-t border-solid border-[color:var(--ac-grey-200)]">
+            <p-table
+              [value]="noResults().rows"
+              [scrollable]="true"
+              [tableStyle]="{ 'min-width': '60rem' }"
+              styleClass="p-datatable-gridlines table-custom-styles p-datatable-hoverable-rows"
+              dataKey="code"
+              aria-label="W3/BLTR mapped projects with no results reported yet"
+              data-testid="pfm-nores-table">
+              <ng-template pTemplate="header">
+                <tr>
+                  @for (h of noResultsHeaders; track h) {
+                    <th scope="col" class="atc-primary-blue-600 whitespace-nowrap">
+                      <div class="text-[14px] font-[500] leading-4.5">{{ h }}</div>
+                    </th>
+                  }
+                </tr>
+              </ng-template>
+              <ng-template pTemplate="body" let-p>
+                <tr class="text-[14px]" [attr.data-testid]="'pfm-nores-row-' + p.code">
+                  <td class="min-w-[6rem]">
+                    <span class="inline-flex items-center whitespace-nowrap rounded-lg bg-[var(--ac-pfm-neutral-bg)] px-2 py-1 text-[13px] text-[var(--ac-pfm-ov-code-fg)]">{{ p.code }}</span>
+                  </td>
+                  <td class="min-w-[14rem] max-w-[26rem] break-words">
+                    {{ p.name || '—' }}
+                    <span class="mt-[3px] block text-[12px] font-medium text-[var(--ac-pfm-ov-nores)]">No results reported</span>
+                  </td>
+                  <td class="min-w-[8rem]" data-testid="pfm-nores-status">
+                    <span class="inline-flex items-center rounded-xl border-[1.5px] border-solid border-[color:var(--ac-pfm-ov-status)] px-[9px] py-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ac-pfm-ov-status)]">{{ p.statusName || p.status || '—' }}</span>
+                  </td>
+                  <td class="min-w-[9rem]">{{ p.lead_pi || '—' }}</td>
+                  <td class="min-w-[9rem] text-[var(--ac-grey-700)]" data-testid="pfm-nores-delegates">
+                    @for (d of p.delegates; track d.name + d.email; let last = $last) {
+                      <span [class.text-[var(--ac-red-1)]]="!d.is_active">{{ d.name }}@if (!d.is_active) { (inactive)}</span>@if (!last) {, }
+                    } @empty {
+                      —
+                    }
+                  </td>
+                  <td class="w-[1%] whitespace-nowrap">
+                    <button type="button" class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 bg-[var(--ac-pfm-ov-btn)] px-3.5 py-2 text-[13.5px] font-medium text-[var(--ac-pfm-ov-btn-fg)] no-underline hover:bg-[var(--ac-pfm-ov-btn-hover)] hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-ov-btn)]" [attr.data-testid]="'pfm-nores-create-' + p.code" (click)="createResult(p.code)">
+                      <span class="text-[17px] leading-none" aria-hidden="true">+</span>Create result
+                    </button>
+                  </td>
+                </tr>
+              </ng-template>
+            </p-table>
+          </div>
+        } @else {
+          <p class="m-0 px-5 py-5 text-[14px] text-[var(--ac-pfm-neutral-fg)]" role="status" data-testid="pfm-folder-empty">
+            {{ store.attentionSearch().nores.trim() ? text.emptySearch : text.empty }}
+          </p>
+        }
+      }
+
+      <!-- 2. Results not yet sent: the queue on the not-sent quick view, one collapsible project each -->
+      @case ('notsent') {
+        @if (store.queueState().error) {
+          <div class="px-5 pb-4 text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert" data-testid="pfm-notsent-error">
+            The results could not be loaded.
+            <button type="button" class="cursor-pointer border-0 bg-transparent font-semibold text-[var(--ac-pfm-danger-fg)] underline" (click)="store.retryQueue()">Retry</button>
+          </div>
+        } @else if (!store.queue() || store.queueState().loading) {
+          <div class="mx-5 mb-4 h-32 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" aria-busy="true" data-testid="pfm-notsent-skeleton"></div>
+        } @else if (notSent().rows.length) {
+          <div class="flex flex-col gap-2 px-5 pb-4 pt-0.5">
+            @for (g of notSent().rows; track trackGroup($index, g)) {
+              @let open = isOpen(g.code);
+              <div class="overflow-hidden rounded-lg border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)]" [attr.data-testid]="'pfm-notsent-group-' + g.code">
+                <button
+                  type="button"
+                  class="flex w-full cursor-pointer items-center gap-3.5 border-0 bg-[var(--ac-pfm-surface)] px-4 py-2.5 text-left text-[14px] hover:bg-[var(--ac-pfm-neutral-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)]"
+                  [attr.aria-expanded]="open"
+                  [attr.aria-controls]="'pfm-notsent-rows-' + g.code"
+                  [attr.data-testid]="'pfm-notsent-toggle-' + g.code"
+                  (click)="store.toggleGroup(g.code)">
+                  <span class="inline-flex min-w-[46px] flex-none items-center justify-center rounded-md bg-[var(--ac-pfm-neutral-bg)] px-2 py-1 text-[12.5px] font-bold text-[var(--ac-pfm-accent-navy)]">{{ g.code }}</span>
+                  <span class="flex min-w-0 flex-1 flex-col gap-px">
+                    <span class="text-[14px] font-semibold leading-[1.3] text-[var(--ac-pfm-accent-navy)]">{{ g.name || g.code }}</span>
+                    <span class="text-[12.5px] text-[var(--ac-pfm-neutral-fg)]">Principal Investigator: {{ g.lead_pi || '—' }}</span>
+                  </span>
+                  <span
+                    class="inline-flex items-center whitespace-nowrap rounded-xl bg-[var(--ac-pfm-ov-notsent-pill-bg)] px-2.5 py-[3px] text-[12px] font-semibold text-[var(--ac-pfm-ov-notsent-pill-fg)]"
+                    data-testid="pfm-notsent-count"
+                    >{{ g.result_count }} not sent</span
+                  >
+                  <i class="pi pi-angle-right !text-[16px] text-[var(--ac-pfm-neutral-fg)] transition-transform duration-150" [class.rotate-90]="open" aria-hidden="true"></i>
+                </button>
+                @if (open) {
+                  <div class="px-4 pb-3" [id]="'pfm-notsent-rows-' + g.code">
+                    @let state = store.groupState()[g.code];
+                    @let rows = groupRows(g.code);
+                    @if (state?.error) {
+                      <div class="text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert">
+                        The results of {{ g.code }} could not be loaded.
+                        <button type="button" class="cursor-pointer border-0 bg-transparent font-semibold text-[var(--ac-pfm-danger-fg)] underline" (click)="store.retryGroup(g.code)">Retry</button>
+                      </div>
+                    } @else if (rows) {
+                      <div class="overflow-x-auto">
+                        <p-table [value]="rows" [scrollable]="true" [tableStyle]="{ 'min-width': '40rem' }" styleClass="p-datatable-gridlines table-custom-styles p-datatable-hoverable-rows">
+                          <ng-template pTemplate="header">
+                            <tr>
+                              @for (h of resultHeaders; track h) {
+                                <th scope="col" class="atc-primary-blue-600 whitespace-nowrap">
+                                  <div class="text-[14px] font-[500] leading-4.5">{{ h }}</div>
+                                </th>
+                              }
+                            </tr>
+                          </ng-template>
+                          <ng-template pTemplate="body" let-r>
+                            <tr class="text-[14px]" data-testid="pfm-notsent-row" [attr.data-result-code]="r.row.result_code">
+                              <td class="whitespace-nowrap">
+                                <ng-container *ngTemplateOutlet="badge; context: { $implicit: r.badge }" />
+                              </td>
+                              <td class="min-w-[14rem] break-words">{{ r.title }}</td>
+                              <td class="min-w-[8rem]">{{ r.row.type || '—' }}</td>
+                              <td class="w-[1%] whitespace-nowrap">
+                                <a
+                                  class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 bg-[var(--ac-pfm-ov-btn)] px-3.5 py-2 text-[13.5px] font-medium text-[var(--ac-pfm-ov-btn-fg)] no-underline hover:bg-[var(--ac-pfm-ov-btn-hover)] hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-ov-btn)]"
+                                  [routerLink]="r.link.commands"
+                                  [queryParams]="r.link.queryParams"
+                                  data-testid="pfm-notsent-open"
+                                  >Open result</a
+                                >
+                              </td>
+                            </tr>
+                          </ng-template>
+                        </p-table>
+                      </div>
+                    } @else {
+                      <div class="h-16 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" aria-busy="true"></div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="m-0 px-5 py-5 text-[14px] text-[var(--ac-pfm-neutral-fg)]" role="status" data-testid="pfm-folder-empty">
+            {{ store.attentionSearch().notsent.trim() ? text.emptySearch : text.empty }}
+          </p>
+        }
+      }
+
+      <!-- 3. Rejected in PRMS QA: every rejected result, one collapsible project each -->
+      @case ('rej') {
+        @if (store.rejectedState().error) {
+          <div class="px-5 pb-4 text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert" data-testid="pfm-rej-error">
+            The rejected results could not be loaded.
+            <button type="button" class="cursor-pointer border-0 bg-transparent font-semibold text-[var(--ac-pfm-danger-fg)] underline" (click)="store.retryRejected()">Retry</button>
+          </div>
+        } @else if (!store.rejected() || store.rejectedState().loading) {
+          <div class="mx-5 mb-4 h-32 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" aria-busy="true" data-testid="pfm-rej-skeleton"></div>
+        } @else if (rejected().rows.length) {
+          <div class="flex flex-col gap-2 px-5 pb-4 pt-0.5" data-testid="pfm-rej-groups">
+            @for (g of rejected().rows; track g.code) {
+              @let open = isRejectedOpen(g.code);
+              <div class="overflow-hidden rounded-lg border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)]" [attr.data-testid]="'pfm-rej-group-' + g.code">
+                <button
+                  type="button"
+                  class="flex w-full cursor-pointer items-center gap-3.5 border-0 bg-[var(--ac-pfm-surface)] px-4 py-2.5 text-left text-[14px] hover:bg-[var(--ac-pfm-neutral-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)]"
+                  [attr.aria-expanded]="open"
+                  [attr.aria-controls]="'pfm-rej-rows-' + g.code"
+                  [attr.data-testid]="'pfm-rej-toggle-' + g.code"
+                  (click)="store.toggleRejectedGroup(g.code)">
+                  <span class="inline-flex min-w-[46px] flex-none items-center justify-center rounded-md bg-[var(--ac-pfm-neutral-bg)] px-2 py-1 text-[12.5px] font-bold text-[var(--ac-pfm-accent-navy)]">{{ g.code }}</span>
+                  <span class="flex min-w-0 flex-1 flex-col gap-px">
+                    <span class="text-[14px] font-semibold leading-[1.3] text-[var(--ac-pfm-accent-navy)]">{{ g.name || g.code }}</span>
+                    <span class="text-[12.5px] text-[var(--ac-pfm-neutral-fg)]">Principal Investigator: {{ g.lead_pi || '—' }}</span>
+                  </span>
+                  <span
+                    class="inline-flex items-center whitespace-nowrap rounded-xl bg-[var(--ac-pfm-ov-rejected-pill-bg)] px-2.5 py-[3px] text-[12px] font-semibold text-[var(--ac-pfm-ov-rejected)]"
+                    data-testid="pfm-rej-count"
+                    >{{ g.rows.length }} rejected</span
+                  >
+                  <i class="pi pi-angle-right !text-[16px] text-[var(--ac-pfm-neutral-fg)] transition-transform duration-150" [class.rotate-90]="open" aria-hidden="true"></i>
+                </button>
+                @if (open) {
+                  <div class="overflow-x-auto px-4 pb-3" [id]="'pfm-rej-rows-' + g.code">
+                    <p-table [value]="g.results" [scrollable]="true" [tableStyle]="{ 'min-width': '40rem' }" styleClass="p-datatable-gridlines table-custom-styles p-datatable-hoverable-rows" data-testid="pfm-rej-table">
+                      <ng-template pTemplate="header">
+                        <tr>
+                          @for (h of resultHeaders; track h) {
+                            <th scope="col" class="atc-primary-blue-600 whitespace-nowrap">
+                              <div class="text-[14px] font-[500] leading-4.5">{{ h }}</div>
+                            </th>
+                          }
+                        </tr>
+                      </ng-template>
+                      <ng-template pTemplate="body" let-r>
+                        <tr class="text-[14px]" data-testid="pfm-rej-row" [attr.data-result-code]="r.row.result_code">
+                          <td class="whitespace-nowrap">
+                            <ng-container *ngTemplateOutlet="badge; context: { $implicit: r.badge }" />
+                          </td>
+                          <td class="min-w-[14rem] break-words">
+                            <a class="text-inherit no-underline hover:underline focus-visible:underline" [routerLink]="r.link.commands" [queryParams]="r.link.queryParams" data-testid="pfm-rej-title">{{ r.title }}</a>
+                            @if (r.sp) {
+                              <span class="mt-0.5 block text-[12px] text-[var(--ac-pfm-neutral-fg)]">{{ r.sp }}</span>
+                            }
+                          </td>
+                          <td class="min-w-[8rem]">{{ r.row.type || '—' }}</td>
+                          <td class="w-[1%] whitespace-nowrap">
+                            <a class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 bg-[var(--ac-pfm-ov-btn)] px-3.5 py-2 text-[13.5px] font-medium text-[var(--ac-pfm-ov-btn-fg)] no-underline hover:bg-[var(--ac-pfm-ov-btn-hover)] hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-ov-btn)]" [routerLink]="r.link.commands" [queryParams]="r.link.queryParams" data-testid="pfm-rej-fix">Fix it</a>
+                          </td>
+                        </tr>
+                      </ng-template>
+                    </p-table>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="m-0 px-5 py-5 text-[14px] text-[var(--ac-pfm-neutral-fg)]" role="status" data-testid="pfm-folder-empty">
+            {{ store.attentionSearch().rej.trim() ? text.emptySearch : text.empty }}
+          </p>
+        }
+      }
+    }
+
+    <!-- The Results Center paginator, shared by the three folders (the page is cut client side) -->
+    @let pg = currentPager();
+    @if (pg.total > 0) {
+      <p-paginator
+        styleClass="pfm-folder-paginator justify-end! border-0 border-t border-solid border-[color:var(--ac-grey-200)] bg-[color:var(--ac-white-1)] px-3 py-2"
+        [first]="pg.first"
+        [rows]="store.attentionSize()"
+        [totalRecords]="pg.total"
+        [rowsPerPageOptions]="pageSizes"
+        dropdownAppendTo="body"
+        [showCurrentPageReport]="true"
+        [currentPageReportTemplate]="'Showing {first} to {last} of {totalRecords} ' + pg.unit"
+        data-testid="pfm-folder-pager"
+        (onPageChange)="onPage($event)" />
+    }
+  </div>
+</div>
+
+
+<!-- The Results Center code badge: platform on the left, number on the right -->
+<ng-template #badge let-b>
+  <div class="flex text-[13px]">
+    <span class="min-w-[58px] max-w-[58px] rounded-l-lg px-2 py-1 text-center font-[600]" [style.color]="b.colors.text" [style.background-color]="b.colors.background">{{ b.platform }}</span
+    ><span class="min-w-[43px] rounded-r-lg bg-[var(--ac-grey-200)] px-2 py-1 text-center text-[var(--ac-grey-700)]">{{ b.number }}</span>
+  </div>
+</ng-template>

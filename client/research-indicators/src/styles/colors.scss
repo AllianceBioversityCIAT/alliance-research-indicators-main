@@ -87,6 +87,32 @@
   --ac-pfm-warning-fg: #8a5a08;
   --ac-pfm-warning-border: #e9cf9e;
   --ac-pfm-outscope-fg: var(--ac-state-out-fg);
+  // CGIAR Portfolio Contribution Monitor, Overview tab (owner mockup 2026-12-07): the attention
+  // categories, the info note, the action buttons and the STAR / TIP code badges. These are not
+  // PRMS / mapping status tags, so they live here and not in the --ac-state-* palette.
+  --ac-pfm-ov-sent: #0f4c9a;
+  --ac-pfm-ov-nores: #b4443a;
+  --ac-pfm-ov-notsent: #e39b2e;
+  --ac-pfm-ov-notsent-pill-bg: #fdf0d5;
+  --ac-pfm-ov-notsent-pill-fg: #7a4f06;
+  --ac-pfm-ov-rejected: #a42a37;
+  --ac-pfm-ov-rejected-deep: #6b1f2a;
+  --ac-pfm-ov-rejected-pill-bg: #fde8ea;
+  --ac-pfm-ov-note-bg: #f2f7fd;
+  --ac-pfm-ov-note-border: #c9dcf0;
+  --ac-pfm-ov-note-fg: #1c3a5c;
+  --ac-pfm-ov-btn: #2a78c2;
+  --ac-pfm-ov-btn-hover: #1f66aa;
+  --ac-pfm-ov-btn-fg: #ffffff;
+  --ac-pfm-ov-tab-bg: #eef2f6;
+  --ac-pfm-ov-code-fg: #4f5f70;
+  --ac-pfm-ov-status: #1c3a5c;
+  --ac-pfm-ov-src-star-bg: #e7f0fb;
+  --ac-pfm-ov-src-star-fg: #1f66aa;
+  --ac-pfm-ov-src-tip-bg: #fdf0e6;
+  --ac-pfm-ov-src-tip-fg: #a94e17;
+  --ac-pfm-ov-bar-sp: #14284b;
+  --ac-pfm-ov-bar-type: #4a6fb5;
   // ONE status palette for the CGIAR Portfolio monitor and the result sidebar (client CLAUDE.md rule).
   // One distinct hue per state, never two tones of one hue; no purple for a status (owner).
   // Greens (owner): mapping Complete = the green of done; PRMS Approved = the STAR Approved sage
@@ -297,6 +323,29 @@ $colors: (
   --ac-pfm-danger-fg: #f0a39b;
   --ac-pfm-warning-bg: #3d3014;
   --ac-pfm-warning-fg: #f0cf85;
+  --ac-pfm-ov-sent: #9dc2f2;
+  --ac-pfm-ov-nores: #f0a39b;
+  --ac-pfm-ov-notsent: #f2b35c;
+  --ac-pfm-ov-notsent-pill-bg: #3d3014;
+  --ac-pfm-ov-notsent-pill-fg: #f0cf85;
+  --ac-pfm-ov-rejected: #f08a95;
+  --ac-pfm-ov-rejected-deep: #d9707d;
+  --ac-pfm-ov-rejected-pill-bg: #43211f;
+  --ac-pfm-ov-note-bg: #1b2b46;
+  --ac-pfm-ov-note-border: #2f4a70;
+  --ac-pfm-ov-note-fg: #cfe0f2;
+  --ac-pfm-ov-btn: #3a8ad6;
+  --ac-pfm-ov-btn-hover: #5a9fe0;
+  --ac-pfm-ov-btn-fg: #ffffff;
+  --ac-pfm-ov-tab-bg: #2b3037;
+  --ac-pfm-ov-code-fg: #aab5c0;
+  --ac-pfm-ov-status: #9dc2f2;
+  --ac-pfm-ov-src-star-bg: #1b2b46;
+  --ac-pfm-ov-src-star-fg: #9dc2f2;
+  --ac-pfm-ov-src-tip-bg: #3a2616;
+  --ac-pfm-ov-src-tip-fg: #f4b383;
+  --ac-pfm-ov-bar-sp: #7c9cb9;
+  --ac-pfm-ov-bar-type: #8cb0dc;
   --ac-pfm-warning-border: #6b5521;
   --ac-pfm-outscope-fg: var(--ac-state-out-fg);
   // ONE status palette for the CGIAR Portfolio monitor and the result sidebar (client CLAUDE.md rule).

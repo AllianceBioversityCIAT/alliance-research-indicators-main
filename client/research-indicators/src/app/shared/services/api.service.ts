@@ -12,7 +12,16 @@ import {
   piDelegateScopeParam,
   ProjectDelegates
 } from '../interfaces/pi-delegates.interface';
-import { PfmQueue, PfmQueueQuery, PfmResultRow, PfmScope, PfmSummary, pfmQueryString } from '@platform/pages/pooled-funding-monitor/pfm.interfaces';
+import {
+  PfmQueue,
+  PfmQueueQuery,
+  PfmResultRow,
+  PfmScope,
+  PfmSummary,
+  PfmSyncedResultsPage,
+  PfmSyncedResultsQuery,
+  pfmQueryString
+} from '@platform/pages/pooled-funding-monitor/pfm.interfaces';
 import { GetViewComponents, Indicator, IndicatorTypes } from '../interfaces/api.interface';
 import { GeneralInformation } from '@interfaces/result/general-information.interface';
 import {
@@ -1538,6 +1547,12 @@ export class ApiService {
   /** GET /api/pooled-funding-monitor/queue?scope&project&sp&status&type&chip */
   GET_PfmQueue = (query: PfmQueueQuery): Promise<MainResponse<PfmQueue>> => {
     const url = () => `pooled-funding-monitor/queue${pfmQueryString(query)}`;
+    return this.TP.get(url(), {});
+  };
+
+  /** GET /api/pooled-funding-monitor/synced-results?scope&sp&type&status&search&page&limit */
+  GET_PfmSyncedResults = (query: PfmSyncedResultsQuery): Promise<MainResponse<PfmSyncedResultsPage>> => {
+    const url = () => `pooled-funding-monitor/synced-results${pfmQueryString(query)}`;
     return this.TP.get(url(), {});
   };
 

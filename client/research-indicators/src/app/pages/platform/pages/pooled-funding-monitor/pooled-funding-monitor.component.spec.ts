@@ -1,36 +1,24 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, NavigationStart, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, NavigationStart, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { savePfmReturnState } from './pfm-return-state';
 import { signal } from '@angular/core';
 import { ApiService } from '@services/api.service';
 import { RolesService } from '@shared/services/cache/roles.service';
 import PooledFundingMonitorComponent from './pooled-funding-monitor.component';
-import { PfmQueue, PfmScope, PfmSummary } from './pfm.interfaces';
-
-// These suites cover the three tabs, so they run with no tab hidden. The hidden-tab setup that
-// ships today (Stats only) is covered in pfm-hidden-tabs.spec.ts.
-jest.mock('./pfm.interfaces', () => {
-  const actual = jest.requireActual('./pfm.interfaces');
-  return {
-    ...actual,
-    PFM_HIDDEN_TABS: [],
-    PFM_VISIBLE_TABS: actual.PFM_TABS,
-    isPfmTabVisible: (tab: string | null | undefined) => (actual.PFM_TABS as readonly string[]).includes(tab ?? '')
-  };
-});
+import { PfmQueue, PfmResultRow, PfmScope, PfmSummary } from './pfm.interfaces';
 
 const ok = <T>(data: T) => ({ successfulRequest: true, data });
 
 const summary = (scope: PfmScope, isPi = true): PfmSummary => ({
   scope,
   is_pi_of_any: isPi,
-  // Distinct per scope so a leak between scopes shows in the DOM.
-  kpis:
+  kpis: { projects: 1, projects_total: 1, monitored: 1, need_attention: 0, synced: 0, in_prms_scope: 0 },
+  // Distinct per scope so a leak between scopes shows in the DOM: Results created = in_prms + not_synced.
+  pipeline:
     scope === 'mine'
-      ? { projects: 2, projects_total: 40, monitored: 5, need_attention: 3, synced: 1, in_prms_scope: 4 }
-      : { projects: 40, projects_total: 40, monitored: 500, need_attention: 123, synced: 77, in_prms_scope: 400 },
-  pipeline: { total: 0, in_scope: 0, not_synced: 0, in_prms: 0, out_of_scope: 0, stages: [] },
+      ? { total: 4, in_scope: 4, not_synced: 3, in_prms: 1, out_of_scope: 0, stages: [] }
+      : { total: 200, in_scope: 200, not_synced: 123, in_prms: 77, out_of_scope: 0, stages: [] },
   sp_coverage: [],
   monthly: [],
   synced_this_year: 0
@@ -58,11 +46,11 @@ function deferred<T>(): Deferred<T> {
 describe('PooledFundingMonitorComponent', () => {
   let fixture: ComponentFixture<PooledFundingMonitorComponent>;
   let el: HTMLElement;
-  let api: { GET_PfmSummary: jest.Mock; GET_PfmQueue: jest.Mock };
+  let api: { GET_PfmSummary: jest.Mock; GET_PfmQueue: jest.Mock; GET_PfmProjectResults?: jest.Mock };
   let routerEvents: Subject<unknown>;
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
-  /** The coverage tab's "need action" figure (same summary data the KPI cards used to show). */
-  const needAction = () => q('pfm-progress-left')?.getAttribute('aria-label');
+  /** The Overview's "Results created in STAR" total (not yet sent + sent): same summary data the KPI cards used to show. */
+  const resultsTotal = () => q('pfm-overview-card-results')?.querySelector('[data-testid="pfm-overview-total"]')?.textContent?.trim();
   const flush = async () => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -73,8 +61,8 @@ describe('PooledFundingMonitorComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PooledFundingMonitorComponent],
       providers: [
+        provideRouter([]),
         { provide: ApiService, useValue: api },
-        { provide: Router, useValue: { navigate: jest.fn().mockResolvedValue(true), events: routerEvents } },
         {
           provide: RolesService,
           useValue: { isAdmin: signal(!!opts.admin), canAccessPooledFundingMonitor: signal(!opts.contributorPi) }
@@ -82,17 +70,19 @@ describe('PooledFundingMonitorComponent', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(opts.params ?? {}) } } }
       ]
     }).compileComponents();
+    const router = TestBed.inject(Router);
+    jest.spyOn(router, 'navigate').mockResolvedValue(true);
+    routerEvents = router.events as unknown as Subject<unknown>;
     fixture = TestBed.createComponent(PooledFundingMonitorComponent);
     el = fixture.nativeElement;
   }
 
   beforeEach(() => {
-    routerEvents = new Subject<unknown>();
     sessionStorage.clear();
     api = { GET_PfmSummary: jest.fn(), GET_PfmQueue: jest.fn().mockResolvedValue(ok(queue)) };
   });
 
-  it('no KPI cards; the coverage panel shows a skeleton while loading, then the coverage (load -> data, KZ-015)', async () => {
+  it('no KPI cards; the panel shows a skeleton while loading, then the Overview (load -> data, KZ-015)', async () => {
     const pending = deferred<ReturnType<typeof ok<PfmSummary>>>();
     api.GET_PfmSummary.mockReturnValue(pending.promise);
     await create();
@@ -101,16 +91,18 @@ describe('PooledFundingMonitorComponent', () => {
     expect(q('pfm-kpi-skeleton')).toBeNull();
     expect(q('pfm-kpi-cards')).toBeNull();
     expect(q('pfm-coverage-skeleton')).not.toBeNull();
+    expect(q('pfm-overview-tab')).toBeNull();
     // toggle and tabs stay usable while loading (R-PFM-016)
     expect(q('pfm-scope-all')?.hasAttribute('disabled')).toBe(false);
-    expect(q('pfm-tab-queue')?.hasAttribute('disabled')).toBe(false);
+    expect(q('pfm-tab-stats')?.hasAttribute('disabled')).toBe(false);
 
     pending.resolve(ok(summary('mine')));
     await flush();
 
     expect(q('pfm-coverage-skeleton')).toBeNull();
     expect(q('pfm-kpi-cards')).toBeNull();
-    expect(needAction()).toBe('3 results still need action. Click to see them.');
+    expect(q('pfm-overview-tab')).not.toBeNull();
+    expect(resultsTotal()).toBe('4');
   });
 
   it('defaults to the PI scope and swaps to portfolio numbers when toggled', async () => {
@@ -123,6 +115,7 @@ describe('PooledFundingMonitorComponent', () => {
     expect(q('pfm-scope-all')?.getAttribute('aria-pressed')).toBe('false');
     expect(q('pfm-scope-mine')?.textContent?.trim()).toBe('Only my results as PI');
     expect(q('pfm-scope-all')?.textContent?.trim()).toBe('Whole portfolio');
+    expect(resultsTotal()).toBe('4');
 
     q('pfm-scope-all')?.click();
     await flush();
@@ -130,7 +123,7 @@ describe('PooledFundingMonitorComponent', () => {
 
     expect(q('pfm-scope-all')?.getAttribute('aria-pressed')).toBe('true');
     expect(q('pfm-scope-mine')?.getAttribute('aria-pressed')).toBe('false');
-    expect(needAction()).toBe('123 results still need action. Click to see them.');
+    expect(resultsTotal()).toBe('200');
   });
 
   describe('admin default scope (HITL 20)', () => {
@@ -164,7 +157,7 @@ describe('PooledFundingMonitorComponent', () => {
     });
   });
 
-  it('PI with no projects: shows the empty state, no KPI values, and switches to portfolio on click', async () => {
+  it('PI with no projects: shows the empty state, no panel, and switches to portfolio on click', async () => {
     api.GET_PfmSummary.mockImplementation((scope: PfmScope) => Promise.resolve(ok(summary(scope, scope === 'all'))));
     await create();
     fixture.detectChanges();
@@ -175,6 +168,8 @@ describe('PooledFundingMonitorComponent', () => {
     // HITL 20: the notice sits in the content area below the white band, not in the header card
     expect(q('pfm-band')?.contains(q('pfm-pi-empty'))).toBe(false);
     expect(q('pfm-panel-coverage')).toBeNull();
+    expect(q('pfm-overview-tab')).toBeNull();
+    expect(el.querySelector('[aria-label="Monitor sections"]')).toBeNull();
 
     q('pfm-pi-empty-switch')?.click();
     await flush();
@@ -182,7 +177,7 @@ describe('PooledFundingMonitorComponent', () => {
 
     expect(q('pfm-pi-empty')).toBeNull();
     expect(q('pfm-scope-all')?.getAttribute('aria-pressed')).toBe('true');
-    expect(needAction()).toBe('123 results still need action. Click to see them.');
+    expect(resultsTotal()).toBe('200');
   });
 
   describe('Contributor who is PI / delegate of a project (no other role)', () => {
@@ -223,108 +218,7 @@ describe('PooledFundingMonitorComponent', () => {
     });
   });
 
-  it('a click on a coverage card opens the Results queue on that quick view', async () => {
-    api.GET_PfmSummary.mockImplementation((scope: PfmScope) =>
-      Promise.resolve(ok({ ...summary(scope), chip_counts: { all: 5, attention: 3, mapping: 1, ready: 1, prms_rejected: 1, synced: 1 } }))
-    );
-    await create();
-    fixture.detectChanges();
-    await flush();
-    expect(q('pfm-tab-coverage')?.getAttribute('aria-selected')).toBe('true');
-    api.GET_PfmQueue.mockClear();
-
-    q('pfm-next-ready_to_sync')?.click();
-    await flush();
-    await flush();
-
-    expect(q('pfm-tab-queue')?.getAttribute('aria-selected')).toBe('true');
-    expect(api.GET_PfmQueue).toHaveBeenCalledWith(expect.objectContaining({ chip: 'ready_to_sync' }));
-    expect(q('pfm-chip-ready_to_sync')?.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('a chip change refetches without removing the filters; only the groups area shows a skeleton (T-12)', async () => {
-    api.GET_PfmSummary.mockResolvedValue(ok(summary('mine')));
-    await create();
-    fixture.detectChanges();
-    await flush();
-    q('pfm-tab-queue')?.click();
-    await flush();
-    expect(q('pfm-filter-project')).not.toBeNull();
-
-    const next = deferred<ReturnType<typeof ok<PfmQueue>>>();
-    api.GET_PfmQueue.mockReturnValue(next.promise);
-    q('pfm-chip-synced')?.click();
-    fixture.detectChanges();
-    expect(q('pfm-queue-skeleton')).toBeNull();
-    expect(q('pfm-filter-project')).not.toBeNull();
-    expect(q('pfm-groups-skeleton')).not.toBeNull();
-
-    next.resolve(ok(queue));
-    await flush();
-    expect(q('pfm-groups-skeleton')).toBeNull();
-    expect(q('pfm-chip-synced')?.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  describe('stale queue numbers (NFR-PFM-006)', () => {
-    const loaded: PfmQueue = {
-      ...queue,
-      chip_counts: { all: 41, attention: 7, mapping: 5, ready: 3, prms_rejected: 2, synced: 13 },
-      groups: [
-        {
-          code: 'P100',
-          name: 'Alpha',
-          lead_pi: null,
-          donor: null,
-          result_count: 4,
-          attention: 1,
-          counts: { approved: 1, pending: 1, rejected: 1, out_of_scope: 0, not_sent: 1 }
-        }
-      ],
-      totals: { results: 41, projects: 6, monitored_total: 99 }
-    };
-    async function openQueueLoaded(): Promise<void> {
-      api.GET_PfmSummary.mockResolvedValue(ok(summary('mine')));
-      api.GET_PfmQueue.mockResolvedValue(ok(loaded));
-      await create();
-      fixture.detectChanges();
-      await flush();
-      q('pfm-tab-queue')?.click();
-      await flush();
-      expect(q('pfm-count-line')?.textContent).toContain('41 results');
-    }
-    const noOldNumbers = () => {
-      expect(el.textContent).not.toContain('flagged portfolio-wide');
-      expect(el.textContent).not.toContain('99');
-      expect(q('pfm-chip-count')).toBeNull();
-      expect(q('pfm-count-line')).toBeNull();
-      expect(q('pfm-group-P100')).toBeNull();
-    };
-
-    it('a failed refetch after a scope change shows only filters + error + Retry, no old counts', async () => {
-      await openQueueLoaded();
-      const failing = deferred<ReturnType<typeof ok<PfmQueue>>>();
-      api.GET_PfmQueue.mockReturnValue(failing.promise);
-      q('pfm-scope-all')?.click();
-      failing.reject(new Error('boom'));
-      await flush();
-      await flush();
-      expect(q('pfm-queue-error')).not.toBeNull();
-      expect(q('pfm-filter-project')).not.toBeNull();
-      noOldNumbers();
-    });
-
-    it('during an in-flight refetch no old count is visible; filters stay', async () => {
-      await openQueueLoaded();
-      api.GET_PfmQueue.mockReturnValue(deferred<ReturnType<typeof ok<PfmQueue>>>().promise);
-      q('pfm-chip-synced')?.click();
-      fixture.detectChanges();
-      expect(q('pfm-filter-project')).not.toBeNull();
-      expect(q('pfm-groups-skeleton')).not.toBeNull();
-      noOldNumbers();
-    });
-  });
-
-  it('a failed summary shows an inline error with Retry; the queue tab still works (R-PFM-016)', async () => {
+  it('a failed summary shows an inline error with Retry on whichever tab is open (R-PFM-016)', async () => {
     // Reject on a later tick, as a real HTTP failure does: an already-rejected mock promise is flagged
     // "uncaught" by zone.js before the store's await handles it, and the error then lands in a later test.
     api.GET_PfmSummary.mockImplementationOnce(() => new Promise((_, reject) => setTimeout(() => reject(new Error('boom'))))).mockResolvedValue(
@@ -333,22 +227,25 @@ describe('PooledFundingMonitorComponent', () => {
     await create();
     fixture.detectChanges();
     await flush();
-
-    expect(q('pfm-summary-error')).toBeNull(); // the KPI band is gone; the coverage panel owns the error
-    expect(q('pfm-coverage-error')).not.toBeNull();
-
-    q('pfm-tab-queue')?.click();
+    await new Promise(r => setTimeout(r));
     await flush();
-    expect(q('pfm-queue-error')).toBeNull();
-    expect(q('pfm-panel-queue')).not.toBeNull();
 
+    expect(q('pfm-summary-error')).toBeNull(); // the KPI band is gone; the panel owns the error
+    expect(q('pfm-coverage-error')?.textContent).toContain('Overview could not be loaded.');
+    expect(q('pfm-coverage-skeleton')).toBeNull();
+
+    q('pfm-tab-stats')?.click();
+    await flush();
+    expect(q('pfm-coverage-error')?.textContent).toContain('Stats could not be loaded.');
     q('pfm-tab-coverage')?.click();
     await flush();
+
     (q('pfm-coverage-error')?.querySelector('button') as HTMLButtonElement).click();
     await flush();
     await flush();
     expect(q('pfm-coverage-error')).toBeNull();
-    expect(needAction()).toBe('3 results still need action. Click to see them.');
+    expect(api.GET_PfmSummary).toHaveBeenCalledTimes(2);
+    expect(resultsTotal()).toBe('4');
   });
 
   describe('tabs', () => {
@@ -359,13 +256,23 @@ describe('PooledFundingMonitorComponent', () => {
       await flush();
     });
 
-    it('renders exactly three tabs in a tablist with aria-selected', () => {
-      const tabs = Array.from(el.querySelectorAll('[role="tablist"] [role="tab"]'));
-      expect(tabs.map(t => t.textContent?.trim())).toEqual(['Portfolio coverage', 'Results queue', 'Stats']);
-      expect(tabs.map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
-      expect(tabs.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
-      // aria-controls only on the selected tab: the inactive panels are not in the DOM
-      expect(tabs.map(t => t.getAttribute('aria-controls'))).toEqual(['pfm-panel-coverage', null, null]);
+    const pageTabs = () => Array.from(el.querySelectorAll('[aria-label="Monitor sections"] [role="tab"]'));
+
+    it('renders exactly two tabs, Overview and Stats, in a tablist with aria-selected', () => {
+      expect(el.querySelectorAll('[aria-label="Monitor sections"]')).toHaveLength(1);
+      const tabs = pageTabs();
+      expect(tabs.map(t => t.textContent?.trim())).toEqual(['Overview', 'Stats']);
+      expect(tabs.map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(tabs.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+      // aria-controls only on the selected tab: the inactive panel is not in the DOM
+      expect(tabs.map(t => t.getAttribute('aria-controls'))).toEqual(['pfm-panel-coverage', null]);
+      expect(q('pfm-tab-queue')).toBeNull();
+    });
+
+    it('opens on the Overview and its panel is the only one', () => {
+      expect(q('pfm-panel-coverage')?.getAttribute('aria-labelledby')).toBe('pfm-tab-coverage');
+      expect(q('pfm-panel-coverage')?.querySelector('[data-testid="pfm-overview-tab"]')).not.toBeNull();
+      expect(q('pfm-panel-stats')).toBeNull();
     });
 
     it('the Stats tab shows the charts in its own panel', async () => {
@@ -375,19 +282,26 @@ describe('PooledFundingMonitorComponent', () => {
       expect(q('pfm-panel-stats')?.getAttribute('aria-labelledby')).toBe('pfm-tab-stats');
       expect(q('pfm-panel-stats')?.querySelector('[data-testid="pfm-stats-tab"]')).not.toBeNull();
       expect(q('pfm-panel-coverage')).toBeNull();
+      expect(q('pfm-overview-tab')).toBeNull();
     });
 
-    it('ArrowRight / ArrowLeft / End / Home move selection and focus', async () => {
+    it('a click on a tab selects it', async () => {
+      q('pfm-tab-stats')?.click();
+      await flush();
+      expect(q('pfm-tab-stats')?.getAttribute('aria-selected')).toBe('true');
+      q('pfm-tab-coverage')?.click();
+      await flush();
+      expect(q('pfm-tab-coverage')?.getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('ArrowRight / ArrowLeft / End / Home move selection and focus across the two tabs, wrapping', async () => {
       const press = async (id: string, key: string) => {
         q(id)?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
         await flush();
       };
       await press('pfm-tab-coverage', 'ArrowRight');
-      expect(q('pfm-tab-queue')?.getAttribute('aria-selected')).toBe('true');
-      expect(document.activeElement).toBe(q('pfm-tab-queue') ?? undefined);
-
-      await press('pfm-tab-queue', 'ArrowRight');
       expect(q('pfm-tab-stats')?.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(q('pfm-tab-stats') ?? undefined);
 
       await press('pfm-tab-stats', 'ArrowRight'); // wraps
       expect(q('pfm-tab-coverage')?.getAttribute('aria-selected')).toBe('true');
@@ -395,25 +309,20 @@ describe('PooledFundingMonitorComponent', () => {
       await press('pfm-tab-coverage', 'ArrowLeft'); // wraps back
       expect(q('pfm-tab-stats')?.getAttribute('aria-selected')).toBe('true');
 
-      await press('pfm-tab-stats', 'Home');
+      await press('pfm-tab-stats', 'ArrowLeft');
       expect(q('pfm-tab-coverage')?.getAttribute('aria-selected')).toBe('true');
+
       await press('pfm-tab-coverage', 'End');
       expect(q('pfm-tab-stats')?.getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('ArrowLeft from the second tab goes to the first', async () => {
-      fixture.componentInstance.selectTab('queue');
-      await flush();
-
-      q('pfm-tab-queue')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
-      await flush();
-
+      await press('pfm-tab-stats', 'Home');
       expect(q('pfm-tab-coverage')?.getAttribute('aria-selected')).toBe('true');
     });
 
     it('ignores other keys', async () => {
-      q('pfm-tab-coverage')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      const ev = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      q('pfm-tab-coverage')?.dispatchEvent(ev);
       await flush();
+      expect(ev.defaultPrevented).toBe(false);
       expect(q('pfm-tab-coverage')?.getAttribute('aria-selected')).toBe('true');
     });
   });
@@ -428,104 +337,103 @@ describe('PooledFundingMonitorComponent', () => {
     expect(buttons.some(t => /sync/i.test(t))).toBe(false);
     expect(el.textContent).not.toMatch(/Sync now/i);
     expect(el.textContent).not.toMatch(/PRMS sync:/i);
-    expect(el.querySelectorAll('[role="tab"]')).toHaveLength(3);
+    expect(el.querySelectorAll('[aria-label="Monitor sections"] [role="tab"]')).toHaveLength(2);
   });
 
-  // Owner 2026-11-09: a stage action opens the Results queue; coming back must keep the stage.
-  describe('Portfolio coverage keeps its stage', () => {
-    const journey = {
-      projects: { total: 3, with_results: 2, without_results: 1 },
-      star: { draft: 4, submitted: 5, approved: 22 },
-      answer: { not_answered: 2, contributes: 18, no_sp: 2 },
-      mapping: { incomplete: 3, complete: 15 },
-      sync: { ready: 6, synced: 9, rejected: 3 }
-    };
-    beforeEach(() => api.GET_PfmSummary.mockImplementation((scope: PfmScope) => Promise.resolve(ok({ ...summary(scope), journey, portfolio_projects: [] }))));
-
-    it('a stage action opens the Results queue and coming back shows the same stage', async () => {
-      await create();
-      fixture.detectChanges();
-      await flush();
-      q('pfm-journey-stage-2')!.click();
-      await flush();
-      q('pfm-journey-cta')!.click();
-      await flush();
-      expect(fixture.componentInstance.store.tab()).toBe('queue');
-      expect(fixture.componentInstance.store.chip()).toBe('awaiting_pi');
-
-      fixture.componentInstance.selectTab('coverage');
-      await flush();
-      expect(q('pfm-journey-kicker')?.textContent?.trim()).toBe('Stage 2 of 5');
-      expect(q('pfm-journey-stage-2')?.getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('leaving for a result saves the stage, and coming back restores it', async () => {
-      await create();
-      fixture.detectChanges();
-      await flush();
-      q('pfm-journey-stage-4')!.click();
-      await flush();
-      routerEvents.next(new NavigationStart(1, '/result/STAR-629/general-information?from=pfm-monitor'));
-      expect(JSON.parse(sessionStorage.getItem('pfm-monitor-return-state') ?? 'null')).toEqual(
-        expect.objectContaining({ coverageStage: 3, projectsFilter: 'without' })
-      );
-
-      fixture.destroy();
-      TestBed.resetTestingModule();
-      await create();
-      fixture.detectChanges();
-      await flush();
-      fixture.componentInstance.selectTab('coverage');
-      await flush();
-      expect(q('pfm-journey-kicker')?.textContent?.trim()).toBe('Stage 4 of 5');
-    });
-  });
-
-  // Owner 2026-10-22: back from a result (breadcrumb or browser Back) = the same place in the queue.
+  // Owner 2026-10-22: back from a result (breadcrumb or browser Back) = the same place in the Overview.
   describe('return from a result', () => {
-    beforeEach(() => api.GET_PfmSummary.mockImplementation((scope: PfmScope) => Promise.resolve(ok(summary(scope)))));
+    const notSentQueue: PfmQueue = {
+      ...queue,
+      groups: [
+        {
+          code: 'P100',
+          name: 'Alpha',
+          lead_pi: null,
+          donor: null,
+          result_count: 1,
+          attention: 0,
+          counts: { approved: 0, pending: 0, rejected: 0, out_of_scope: 0, not_sent: 1 }
+        }
+      ]
+    };
+    const resultRow = {
+      result_code: 'STAR-629',
+      platform_code: 'STAR',
+      official_code: 629,
+      star_status_id: 1,
+      snapshot_years: [],
+      title: 'Maize yields',
+      type: 'Innovation'
+    } as unknown as PfmResultRow;
 
-    it('leaving for a result opened from the monitor saves the view', async () => {
+    beforeEach(() => {
+      api.GET_PfmSummary.mockImplementation((scope: PfmScope) => Promise.resolve(ok(summary(scope))));
+      api.GET_PfmQueue.mockResolvedValue(ok(notSentQueue));
+      api.GET_PfmProjectResults = jest.fn().mockResolvedValue(ok([resultRow]));
+    });
+
+    // jsdom has no scrollIntoView and no CSS.escape; a restored row triggers the scroll-back timer in any test of this block.
+    const realScroll = Element.prototype.scrollIntoView;
+    const realEscape = (globalThis as { CSS?: { escape?: (v: string) => string } }).CSS?.escape;
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = jest.fn();
+      ((globalThis as { CSS?: object }).CSS ??= {}) as { escape?: (v: string) => string };
+      (globalThis as unknown as { CSS: { escape: (v: string) => string } }).CSS.escape = (v: string) => v;
+    });
+    afterEach(async () => {
+      await new Promise(r => setTimeout(r));
+      Element.prototype.scrollIntoView = realScroll;
+      (globalThis as { CSS: { escape?: (v: string) => string } }).CSS.escape = realEscape;
+    });
+
+    it('leaving for a result opened from the monitor saves the folder, the open projects and their views', async () => {
       await create();
       fixture.detectChanges();
       await flush();
       const store = fixture.componentInstance.store;
-      store.openQueue({ chip: 'ready_to_sync' });
+      store.setAttentionTab('notsent');
+      store.toggleGroup('P100');
       store.setGroupView('P100', { first: 10, rows: 10, search: 'seed', sortField: 'updated_sort', sortOrder: -1 });
       routerEvents.next(new NavigationStart(1, '/result/STAR-629/general-information?from=pfm-monitor'));
       const saved = JSON.parse(sessionStorage.getItem('pfm-monitor-return-state') ?? 'null');
       expect(saved).toEqual(
         expect.objectContaining({
-          tab: 'queue',
-          chip: 'ready_to_sync',
+          tab: 'coverage',
+          attentionTab: 'notsent',
+          openGroups: ['P100'],
           resultCode: 'STAR-629',
           groupViews: { P100: { first: 10, rows: 10, search: 'seed', sortField: 'updated_sort', sortOrder: -1 } }
         })
       );
     });
 
-    it('coming back restores the queue view, the open projects and their table views, once', async () => {
+    it('coming back restores the folder, the open project and its rows, once', async () => {
       savePfmReturnState({
         scope: 'mine',
-        tab: 'queue',
-        filters: { project: null, sp: 'SP06', type: null },
-        chip: 'ready_to_sync',
+        tab: 'coverage',
+        filters: { project: null, sp: null, type: null },
+        chip: null,
+        attentionTab: 'notsent',
         openGroups: ['P100'],
         groupViews: { P100: { first: 10, rows: 10, search: 'seed', sortField: 'updated_sort', sortOrder: -1 } },
         resultCode: 'STAR-629'
       });
-      (api as unknown as { GET_PfmProjectResults: jest.Mock }).GET_PfmProjectResults = jest.fn().mockResolvedValue(ok([]));
       await create();
       fixture.detectChanges();
+      expect(fixture.componentInstance.store.focusResult()).toBe('STAR-629'); // pending until its row is on screen
+      await flush();
       await flush();
       const back = fixture.componentInstance.store;
-      expect(back.tab()).toBe('queue');
-      expect(back.chip()).toBe('ready_to_sync');
-      expect(back.filters().sp).toBe('SP06');
+      expect(back.tab()).toBe('coverage');
+      expect(back.attentionTab()).toBe('notsent');
       expect([...back.openGroups()]).toEqual(['P100']);
       expect(back.groupViews()['P100']).toEqual({ first: 10, rows: 10, search: 'seed', sortField: 'updated_sort', sortOrder: -1 });
-      expect(back.focusResult()).toBe('STAR-629');
-      expect(api.GET_PfmQueue).toHaveBeenCalledWith(expect.objectContaining({ chip: 'ready_to_sync', sp: 'SP06' }));
+      expect(api.GET_PfmQueue).toHaveBeenCalledWith(expect.objectContaining({ chip: 'need_attention' }));
+      expect(api.GET_PfmProjectResults).toHaveBeenCalledWith('P100', expect.objectContaining({ scope: 'mine' }));
+      // the Overview shows the restored folder with the project open and its row on screen
+      expect(q('pfm-folder-notsent')?.getAttribute('aria-selected')).toBe('true');
+      expect(q('pfm-notsent-toggle-P100')?.getAttribute('aria-expanded')).toBe('true');
+      expect(el.querySelector('[data-result-code="STAR-629"]')).not.toBeNull();
       // read once: nothing is left for the next visit
       expect(sessionStorage.getItem('pfm-monitor-return-state')).toBeNull();
     });
@@ -564,6 +472,28 @@ describe('PooledFundingMonitorComponent', () => {
         expect(fixture.componentInstance.store.focusResult()).toBeNull();
       });
 
+      it('after a return, scrolls to the real Overview row once its project rows have loaded', async () => {
+        savePfmReturnState({
+          scope: 'mine',
+          tab: 'coverage',
+          filters: { project: null, sp: null, type: null },
+          chip: null,
+          attentionTab: 'notsent',
+          openGroups: ['P100'],
+          groupViews: {},
+          resultCode: 'STAR-629'
+        });
+        await create();
+        fixture.detectChanges();
+        await flush();
+        await flush();
+        await new Promise(r => setTimeout(r));
+
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+        expect((scrollIntoView.mock.contexts[0] as HTMLElement).getAttribute('data-result-code')).toBe('STAR-629');
+        expect(fixture.componentInstance.store.focusResult()).toBeNull();
+      });
+
       it('waits (keeps the pending focus) while the row is not rendered yet', async () => {
         await create();
         fixture.detectChanges();
@@ -582,7 +512,6 @@ describe('PooledFundingMonitorComponent', () => {
       await create();
       fixture.detectChanges();
       await flush();
-      fixture.componentInstance.store.openQueue({ chip: 'synced' });
       routerEvents.next(new NavigationStart(1, '/results-center'));
       routerEvents.next(new NavigationStart(2, '/result/STAR-1/general-information?from=results-center'));
       expect(sessionStorage.getItem('pfm-monitor-return-state')).toBeNull();
