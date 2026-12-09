@@ -18,6 +18,7 @@ import { FindContracts } from '@shared/interfaces/find-contracts.interface';
 import { AllModalsService } from '@shared/services/cache/all-modals.service';
 import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
 import { PfmAttentionTab, PfmGroup, PfmPortfolioProject, PfmSummary, PfmSyncedResultRow } from '../../pfm.interfaces';
+import { PFM_HELP } from '../../pfm-help';
 import { PFM_ATTENTION_PAGE_SIZES, PfmStoreService } from '../../services/pfm-store.service';
 
 /** One legend row of a summary card. `go` is where a click leads; none = not clickable. */
@@ -181,9 +182,9 @@ export class PfmOverviewTabComponent implements OnDestroy {
   readonly folders = computed(() => {
     const s = this.summary();
     return [
-      { key: 'nores' as const, label: 'W3/BLTR mapped projects with no results reported yet', count: this.projectsWithout().length, color: PFM_OV_COLOR.noResults },
-      { key: 'notsent' as const, label: 'W3/BLTR Results not yet submitted to CGIAR (PRMS)', count: s.pipeline.not_synced, color: PFM_OV_COLOR.notSent },
-      { key: 'rej' as const, label: 'Results rejected in CGIAR (PRMS) QA', count: this.stage('rejected'), color: PFM_OV_COLOR.rejectedTab }
+      { key: 'nores' as const, label: 'W3/BLTR mapped projects with no results reported yet', help: PFM_HELP.folderNoResults, count: this.projectsWithout().length, color: PFM_OV_COLOR.noResults },
+      { key: 'notsent' as const, label: 'W3/BLTR Results not yet submitted to CGIAR (PRMS)', help: PFM_HELP.folderNotSent, count: s.pipeline.not_synced, color: PFM_OV_COLOR.notSent },
+      { key: 'rej' as const, label: 'Results rejected in CGIAR (PRMS) QA', help: PFM_HELP.folderRejected, count: this.stage('rejected'), color: PFM_OV_COLOR.rejectedTab }
     ];
   });
 
