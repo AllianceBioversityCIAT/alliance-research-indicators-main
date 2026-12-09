@@ -798,7 +798,53 @@ The integration and e2e suites are inconclusive, not red. They will be re-run on
 
 The editor was left with Cancel and nothing was saved. The tab was closed.
 
-#### Still owed
+#### Integration and e2e re-run (Leader, 2026-12-09, scratch DB container `research_indicators_server_test_mysql` started; no worker active)
 
-- integration and e2e re-run (needs the local scratch DB on `:3307`)
-- the QA sign-off quote
+| Suite | Result |
+| --- | --- |
+| `npm run test:integration` | 31 suites passed, 10 failed: 415 tests passed, 105 failed |
+| `npm run test:e2e` | 5 suites passed, 4 failed: 47 tests passed, 32 failed |
+
+**This spec's suites all pass:**
+- KPI integration suites:
+  - `institutional-kpis-write`
+  - `institutional-kpis-read`
+  - `institutional-kpis-read-timing`
+  - `institutional-kpis-delete-carry-forward`
+  - `institutional-kpis-usage`
+  - `institutional-kpis-seed`
+  - `kpi-list-attributes-seed`
+- the 9 `control-lists-*` suites
+- the 9 `strategy-framework-*` suites (child 3, consumer)
+- e2e `institutional-kpis.app-boot`
+
+**The failing suites belong to other modules:**
+- integration: bilateral-primary-contributing-sp, org-structure-lifecycle/save, pi-delegates-auth-sql, pool-funding-contributor-year, pooled-funding-monitor, reporting-year-sql, result-prms-sync-claim-concurrency/log-outcome, tip-versioning
+- e2e: pooled-funding-monitor (×2), prms-sync, results-ai-formalize-bulk
+
+**Their causes are environmental:**
+- `PID_MYSQL_PASSWORD is not set` (the suite refuses to run without it)
+- scratch-schema drift: `Unknown column 'result_id'`
+- connection-less fixtures: `Cannot read properties of undefined (reading 'query')`
+
+The branch changes nothing under `server/researchindicators/test` relative to the merge base with `origin/dev` (`git diff --name-only` is empty).
+
+**What this cannot reach (KZ-017):** whether those foreign suites pass in a fully provisioned environment. Their state is pre-existing and not owned by this spec.
+
+#### Human pass (owner/QA)
+
+- The owner relayed on 2026-12-09: *"nos dieron luz verde para comenzar el proceso de archivar el spec de kpi"* and *"hasta ahora todo lo de kpi esta en luz verde para archivar"*.
+- No direct QA quote or screenshot was provided. The approval is recorded as relayed by the owner.
+- Coverage of this relay (Disqualifier): it is an approval of the KPI work QA tested on Dev; it does not say which screens were shown. The Leader's own rendered and keyboard checks above cover the list, the editor, History and Browse.
+
+#### T-18 — closing: **PASS**
+
+- **Docs half:** Reviewer PASS (above).
+- **Measurements, keyboard pass and suites:** recorded above, with what each one cannot reach.
+- **Open gaps:**
+  1. NFR-KPI-001 is not measured at 300 rows and has no p95.
+  2. Not checked: the filter selects' visible focus ring.
+  3. Layout at 1024 px: Target values wrap and the Data column needs horizontal scroll (no mock exists at that width).
+  4. Foreign integration and e2e suites fail on environment (listed above).
+  5. Docs ADVISORY 1–3.
+- **Budget:** no code in T-18; docs +29 lines; review rounds +1.

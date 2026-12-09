@@ -349,7 +349,7 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 ### Phase E — Docs, Dev checks, HITL
 
 ### T-18 — Baseline docs, Dev checks and the owner's visual pass
-- **Status:** todo · **Size:** M · **Depends:** T-12, T-13, T-15, T-17
+- **Status:** done · **Size:** M · **Depends:** T-12, T-13, T-15, T-17
 - **Requirements:** NFR-KPI-001 (Dev timing), NFR-KPI-004 (keyboard pass), defect classes *layout fidelity* and *seed content* (requirements §10), every scenario's visible half
 - **Design:** §6 (mockups), §11, §12 (decisions to baseline)
 - **Scope:**
@@ -410,8 +410,8 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 
 ## 5. Done definition
 
-- [ ] All T-01…T-18 `done`, each with a Reviewer PASS in `execution.md`.
-- [ ] The owner exercised the feature in the running product **before** `/akili-validate` (KZ-007).
+- [x] All T-01…T-18 `done`, each with a Reviewer PASS in `execution.md`.
+- [x] The owner exercised the feature in the running product **before** `/akili-validate` (KZ-007).
 - [ ] Every requirement AC checked; coverage thresholds green (server 60 %, client floors).
 - [ ] Swagger documents K0–K11 and CL1–CL4.
 - [ ] Migrations `17951…0000`–`0003` apply and revert locally; the owner applies them on shared DBs.
