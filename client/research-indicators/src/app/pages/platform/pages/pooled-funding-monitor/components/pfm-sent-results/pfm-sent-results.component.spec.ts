@@ -70,8 +70,13 @@ describe('PfmSentResultsComponent', () => {
     expect(q('pfm-sent-toggle')?.getAttribute('aria-expanded')).toBe('true');
     expect(q('pfm-sent-toggle')?.textContent?.trim()).toBe('Hide list');
     expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
-    expect(q('pfm-sent-search')?.getAttribute('aria-label')).toBe('Find a result by code, title or project');
-    expect(q('pfm-sent-search')?.getAttribute('placeholder')).toBe('Find a result by code, title or project');
+    // The Results Center toolbar: the shared search (no Apply Filters) with Clear Filters
+    const input = q('pfm-sent-search')?.querySelector('input') as HTMLInputElement;
+    expect(input.getAttribute('placeholder')).toBe('Find a result by code, title or project');
+    expect(q('pfm-sent-search')?.textContent).toContain('Clear Filters');
+    expect(q('pfm-sent-search')?.textContent).not.toContain('Apply Filters');
+    // ...and the Results Center table look
+    expect(q('pfm-sent-table')?.querySelector('.table-custom-styles')).not.toBeNull();
   });
 
   it('the button reads "Show list (N)": the PRMS total of the summary while closed', () => {
@@ -141,7 +146,8 @@ describe('PfmSentResultsComponent', () => {
     q('pfm-sent-toggle')!.click();
     await flush();
     expect(q('pfm-sent-empty')?.textContent?.trim()).toBe('No result matches this filter.');
-    expect(q('pfm-sent-table')).toBeNull();
+    expect(all('pfm-sent-row')).toHaveLength(0);
+    expect(el.querySelector('.p-paginator')).toBeNull();
   });
 
   it('shows a skeleton on the first load and an error with Retry that recovers', async () => {
@@ -175,37 +181,52 @@ describe('PfmSentResultsComponent', () => {
     store.toggleSentList();
     await flush();
     jest.useFakeTimers();
-    const input = q('pfm-sent-search') as HTMLInputElement;
+    const input = q('pfm-sent-search')!.querySelector('input') as HTMLInputElement;
     api.GET_PfmSyncedResults.mockClear();
     for (const text of ['m', 'ma', 'maize']) {
       input.value = text;
       input.dispatchEvent(new Event('input'));
     }
     expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(300);
+    jest.advanceTimersByTime(500 + 300);
     expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
     expect(api.GET_PfmSyncedResults.mock.calls[0][0]).toEqual(expect.objectContaining({ search: 'maize', page: 1 }));
   });
 
-  it('paginates when the total is over the page size, and not otherwise', async () => {
-    api.GET_PfmSyncedResults.mockResolvedValue(ok(page([row()], 10)));
+  it('Clear Filters drops the search and the chart pick together', async () => {
+    store.pickSentFilter({ kind: 'status', value: 'rejected', label: 'Rejected in QA', count: 7 });
+    store.sentSearch.set('maize');
+    await flush();
+    api.GET_PfmSyncedResults.mockClear();
+    fixture.componentInstance.clear();
+    await flush();
+    expect(store.sentSearch()).toBe('');
+    expect(store.sentFilter()).toBeNull();
+    expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
+    expect(api.GET_PfmSyncedResults.mock.calls[0][0]).toEqual(expect.objectContaining({ search: null, status: null }));
+  });
+
+  it('the Results Center paginator: "Showing 1 to 10 of 23 results", server pages and rows per page', async () => {
+    api.GET_PfmSyncedResults.mockResolvedValue(ok(page([row()], 23)));
     q('pfm-sent-toggle')!.click();
     await flush();
-    expect(q('pfm-sent-pager')).toBeNull();
+    expect(el.querySelector('.p-paginator-current')?.textContent?.trim()).toBe('Showing 1 to 10 of 23 results');
+    expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
 
-    api.GET_PfmSyncedResults.mockResolvedValue(ok(page([row()], 23)));
-    await store.retrySent();
-    fixture.detectChanges();
-    expect(q('pfm-sent-page')?.textContent?.trim()).toBe('Page 1 of 3');
-    expect((q('pfm-sent-prev') as HTMLButtonElement).disabled).toBe(true);
+    fixture.componentInstance.onPage({ first: 20, rows: 10 });
+    await flush();
+    expect(api.GET_PfmSyncedResults.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ page: 3, limit: 10 }));
+    expect(el.querySelector('.p-paginator-current')?.textContent?.trim()).toBe('Showing 21 to 23 of 23 results');
 
-    api.GET_PfmSyncedResults.mockResolvedValue(ok(page([row()], 23, 3)));
-    q('pfm-sent-next')!.click();
+    // A new page size goes back to page 1
+    fixture.componentInstance.onPage({ first: 20, rows: 25 });
     await flush();
-    q('pfm-sent-next')!.click();
-    await flush();
-    expect(api.GET_PfmSyncedResults.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ page: 3 }));
-    expect(q('pfm-sent-page')?.textContent?.trim()).toBe('Page 3 of 3');
-    expect((q('pfm-sent-next') as HTMLButtonElement).disabled).toBe(true);
+    expect(api.GET_PfmSyncedResults.mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ page: 1, limit: 25 }));
+    expect(store.sentPage()).toBe(1);
+
+    // A size the paginator never offers is ignored
+    const calls = api.GET_PfmSyncedResults.mock.calls.length;
+    fixture.componentInstance.onPage({ first: 0, rows: 7 });
+    expect(api.GET_PfmSyncedResults.mock.calls.length).toBe(calls);
   });
 });
