@@ -765,9 +765,40 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
 
 The integration and e2e suites are inconclusive, not red. They will be re-run once the scratch DB is up.
 
+#### Rendered and timing checks (Leader, Chrome, 2026-12-09, no worker active)
+
+**Environment.** The owner's local client `http://localhost:4200/administration/ods-admin/kpi-setup` was served by the owner's local server `localhost:3001`. The owner reported it running against Dev and had the SSO session open; the Leader entered no credentials. The data was live: Portfolio 2, 2026, 72 seeded KPIs, and an edit by Manuel dated 2026-12-09 was visible in History.
+
+**K1 timing (NFR-KPI-001).**
+- Method: `GET /api/institutional-kpis?portfolioId=2&year=2026`, triggered 3 times by switching Year 2027 → 2026. Durations come from Resource Timing.
+- 2026 (72 KPIs): **466 / 434 / 382 ms**. The spread is 22 %, under 30 %, so the result is conclusive. Each run includes the network, so the server read alone was at most these figures.
+- Against the target (≤ 500 ms server read, ≤ 2 s page): **pass**.
+- For reference, the empty year 2027 took 150 / 243 / 202 ms.
+- **Not covered:** a 300-row year (only 72 exist), and a p95 (3 runs give no p95).
+
+**Width 1 — 1728 px** (the window is maximized and the extension could not resize it):
+- header, reporting-year strip, deadline row, 3 cards, filters and table fit with no page overflow (`scrollWidth = innerWidth`).
+
+**Width 2 — 1024 px** (the same page loaded in a 1024 px same-origin iframe):
+- the header actions wrap under the title and the 3 cards stack vertically.
+- the table (960 px) scrolls horizontally inside its own `p-datatable-table-container` (`overflow-x: auto`, container 866 px); the page itself does not overflow.
+- Target values wrap ("90 / %") and the "n missing" text in the Data column sits partly off the scrolled edge.
+- The global top bar's avatar overflows at this width; that is shared layout, not this spec.
+- **Gap noted:** no mock exists at 1024 px, so this is an observation, not a defect.
+
+**Keyboard pass (NFR-KPI-004):**
+
+| Area | Result |
+| --- | --- |
+| List | Tab order: Search → Portfolio → Year → 7 filter selects → 7 sortable headers → rows. Rows show a 2 px outline; headers a 1 px outline. **Not checked:** the selects' visible focus ring (they focus the inner span, and its computed outline is `none`). |
+| History dialog | Enter on the focused History button opens it. `role=dialog`, `aria-modal=true`, label "History · 2026". Focus lands on Close and stays inside after 15 Tabs. Esc closes and returns focus to History. |
+| Editor | Enter on the focused KPI-001 row opens the editor. Every input and combobox has a label. The 10 segmented buttons expose `aria-pressed`, in 4 labelled groups: "Direction", "KPI level", "To present to SMT", "Joint reporting between units". |
+| Browse dialog | Opens with Enter, label "Alliance structure". Focus is trapped (20 Tabs). Esc closes and returns focus to Browse. |
+| Data column | Carries text ("n missing"), so colour is not the only cue. |
+
+The editor was left with Cancel and nothing was saved. The tab was closed.
+
 #### Still owed
 
-- integration and e2e re-run
-- rendered measurement at two widths, with a keyboard pass
-- Dev timing of K1 over the seeded year, 3 runs
+- integration and e2e re-run (needs the local scratch DB on `:3307`)
 - the QA sign-off quote
