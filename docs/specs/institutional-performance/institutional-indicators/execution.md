@@ -726,3 +726,48 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
   - KPI-111 (indicator 4.4.1) lists only IOB-28, plus its stored IOB-25 marked "(not linked to 4.4.1)".
   - A new KPI shows the picker disabled with "Select an indicator first".
 - requirements.md R-KPI-007 Details amended. A small, single-purpose UI change: no Reviewer spawned. Waiting for the owner's look.
+
+### T-18 — Baseline docs, Dev checks and the owner's visual pass — in progress (2026-12-09)
+
+- **Trigger:** the owner reported on 2026-12-09 that QA and the product side gave the green light to archive all the KPI work. The owner asked that everything still owed be validated before the archive, so T-18 is being closed in full first.
+- **Owner/QA human pass:** QA approved on 2026-12-09, relayed by the owner. The QA sign-off quote and what was shown on screen are still to be recorded here (Disqualifier: a "looks good" covers only what was on screen).
+
+#### Docs half — PASS (attempt 1)
+
+- **Implementer:** `akili-implementer` (sonnet), effort medium, docs only, no commands run.
+- **Files:**
+  - `docs/ux-ui/design.md` (+9): two 2026-12-09 decisions-log entries, KPI setup page and Control Lists metadata form.
+  - `docs/trd/trd.md` (+20): §4.1 Institutional KPIs module plus Control Lists metadata block; §4.2 ODS Admin client row.
+- **Deliberately left out:**
+  - the KPI reporting year (separate spec `changes/kpi-reporting-year`)
+  - migration `1795100000004`
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `git diff --stat` shows the 2 docs files only.
+  - The KPI controller has no `@Version` decorator (the single grep hit is a comment at line 66).
+  - `main.routes.ts:290` reads `path: 'institutional-kpis'`.
+- **Reviewer:** `akili-reviewer` (opus), **PASS**. Every claim was checked against code; the format matches the neighbouring entries; no `/v1`; no reporting-year content.
+- **ADVISORY (recorded, not applied):**
+  1. The TRD concurrency row omits that `PUT deadline` also locks the `portfolios` row.
+  2. The design.md entry cites R-KPI-014 in a bullet but not in its heading.
+  3. The by-key read answers 404 for an unknown portfolio; the write side answers 400. The doc is correct; the difference is only noted.
+- **spawns:**
+  - implementer: 19 calls, 121,997 tokens, ended complete
+  - reviewer: not reported by host, ended complete
+
+#### Full suites (Leader, 2026-12-09, no worker active)
+
+| Suite | Result |
+| --- | --- |
+| Server `npm test` | 542 suites / 6860 tests passed |
+| Client `npm test` | 430 suites / 10218 tests passed |
+| Server `npm run test:integration` | 520 failed — **environmental**: the local scratch DB `127.0.0.1:3307` was down (`CannotExecuteNotConnectedError`; `nc -z 127.0.0.1 3307` failed before the run) |
+| Server `npm run test:e2e` | 27 failed — same cause (`ECONNREFUSED 127.0.0.1:3307`) |
+
+The integration and e2e suites are inconclusive, not red. They will be re-run once the scratch DB is up.
+
+#### Still owed
+
+- integration and e2e re-run
+- rendered measurement at two widths, with a keyboard pass
+- Dev timing of K1 over the seeded year, 3 runs
+- the QA sign-off quote

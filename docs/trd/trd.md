@@ -182,6 +182,25 @@ server/researchindicators/src/
 
 Naming: files kebab-case; module folder == primary entity name; entities under `<module>/entities/*.entity.ts`, DTOs under `dto/*.dto.ts`, enums under `enum/*.enum.ts`.
 
+#### Institutional KPIs module (`domain/entities/institutional-kpis/`) and Control Lists metadata
+
+Spec: `docs/specs/institutional-performance/institutional-indicators`. Mounted at **`/api/institutional-kpis`, unversioned** (`main.routes.ts` registers the path; no handler declares `@Version`). Class-level `RolesGuard` and `KpiExceptionFilter`.
+
+| Topic | Decision |
+| --- | --- |
+| **Endpoints (K0–K11)** | `GET context`, `GET /` (list), `GET :kpiYearId`, `GET next-code`, `POST /`, `PATCH :kpiYearId`, `DELETE :kpiYearId`, `POST carry-forward`, `GET history`, `PUT deadline`, `GET units`, `GET read`. Literal routes are declared before `:kpiYearId` so they never reach its handler. |
+| **Authorization** | Everything except `GET read` is `@Roles(ODS_ADMIN, SYSTEM_ADMIN)`; writes (create, update, delete, carry forward, deadline) add `HumanCredentialGuard`. `GET read` (consumer read, K11) has no `@Roles`: any authenticated caller, machine tokens included. |
+| **Tables** | `institutional_kpis` (identity), `institutional_kpi_years` (one row per KPI and year), `institutional_kpi_year_people`, `institutional_kpi_year_units`, `institutional_kpi_change_log`, `institutional_kpi_year_settings` (reporting deadline per portfolio and year). Migration `1795100000001-createInstitutionalKpis`. |
+| **Rules** | One pure `KpiRulesService` is authoritative; the client mirrors it (`kpi-rules.ts`) and both are tested on one shared case table (`kpi-rules.cases.ts`). `KpiWriteService` writes, `KpiReadService` reads (list, detail, history, completeness). |
+| **Concurrency** | Optimistic lock with an explicit `row_version` (incremented by the service, not `@VersionColumn`); a stale version on update or delete answers `409`. Create, update, delete and carry forward first lock the `portfolios` row (`SELECT … FOR UPDATE`), serialising KPI writes per portfolio. |
+| **Delete** | Physical, after a full snapshot is written to `institutional_kpi_change_log` (`action = delete`); the identity row stays, so a KPI number is never reused. |
+| **Lock conflicts** | MySQL deadlock (1213) and lock-wait timeout (1205) answer `409` with `errors.retryable: true`, mapped by a filter scoped to this controller (`GlobalExceptions` unchanged). Other unexpected errors answer a fixed `500`. |
+| **Registries** | Registers usage providers into the Framework, Control Lists and Org units usage registries, plus a report-count seam (`KpiReportCountRegistry`, zeros until a provider registers). |
+
+**Control Lists metadata** (`domain/entities/control-lists/`, migration `1795100000000-createControlListAttributes`): two typed tables, `control_list_attributes` (per-list attribute declaration: key, name, `data_type` BOOLEAN/NUMBER/TEXT/CHOICE, required, system flag) and `control_list_value_attributes` (value per attribute, stored as string). `ControlListMetadataService` coerces values by type and is exported for other modules. Admin routes under `/api/control-lists` (`lists/:id/attributes`, `attributes/:id`; roles `SYSTEM_ADMIN`, `TECHNICAL_SUPPORT`); value writes accept an optional `metadata` map, and value reads return `metadata`. The by-key read `GET /api/control-lists/by-key/:listKey/values` has no `@Roles` (any authenticated user) and takes an optional `portfolioId` filter (unknown or inactive portfolio: `404`).
+
+Other migrations of this spec: `1795100000002-seedKpiListAttributes` (metadata onto the existing KPI lists), `1795100000003-addPeriodToKpiLevelHints`, `1795100000005-seedKpisAsOf20261203` (the 2026 KPIs). Migrations are applied per the deployment rules in root `CLAUDE.md` §4.3.
+
 ### 4.2 Client modules
 
 Organized by **page domain** under `src/app/pages/`, cross-cutting code under `src/app/shared/`.
@@ -198,6 +217,7 @@ Organized by **page domain** under `src/app/pages/`, cross-cutting code under `s
 | **Profile / About** | `pages/platform/pages/profile/`, `about/` | User settings, theme, app info |
 | **Administration / Center Admin** | `pages/platform/pages/administration/center-admin/` | Bulk upload, SDG management, portfolio management, AGRESSO Pool Funding tag override, Bilateral Mapping (AGRESSO↔CLARISA project mapping CRUD). All gated by `centerAdminGuard` |
 | **Administration / Configuration** | `pages/platform/pages/administration/configuration/variable-configuration/` | Configuration variables editor, gated by `appConfigurationGuard` (the third client guard, alongside `rolesGuard` and `centerAdminGuard`) |
+| **ODS Admin** | `pages/platform/pages/administration/ods-admin/` | ODS Admin pages (Strategy Framework, Institutional Objectives, **KPI setup** at `administration/ods-admin/kpi-setup`), gated by `odsAdminGuard`; KPI setup keeps its own `p-table`, rules mirror (`kpi-rules.ts`) and state service. Control Lists screen (`administration/configuration/control-lists/`) edits per-list metadata attributes and value metadata |
 | **What's New** | `pages/platform/pages/whats-new/` | Release notes — list (`whats-new-home`) + detail (`details/:id`) |
 | **Auth / Landing** | `pages/login/`, `pages/auth/`, `pages/landing/` | Cognito entry & callback; public surface |
 | **Report viewer** | `pages/star-report-viewer/` | Standalone result report at `/reports/result/:id`; top-level route (outside the platform shell), guarded by `rolesGuard` |
