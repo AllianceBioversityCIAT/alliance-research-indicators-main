@@ -117,8 +117,21 @@ describe('PfmOverviewTabComponent', () => {
   };
   const card = (key: string) => q(`pfm-overview-card-${key}`)!;
   const total = (key: string) => card(key).querySelector('[data-testid="pfm-overview-total"]')?.textContent?.trim();
-  const pageButtons = () => all('pfm-folder-page').map(b => b.textContent?.trim());
-  const pagerBtn = (label: string) => el.querySelector(`[data-testid="pfm-folder-pager"] button[aria-label="${label}"]`) as HTMLButtonElement;
+  // The Results Center paginator (PrimeNG): its own classes, not ours
+  const pager = () => el.querySelector('[data-testid="pfm-folder-pager"]');
+  const pagerInfo = () => pager()?.querySelector('.p-paginator-current')?.textContent?.trim();
+  const pageLinks = () => Array.from(pager()?.querySelectorAll('.p-paginator-page') ?? []) as HTMLButtonElement[];
+  const pageButtons = () => pageLinks().map(b => b.textContent?.trim());
+  const pagerBtn = (which: 'first' | 'prev' | 'next' | 'last') => pager()!.querySelector(`.p-paginator-${which}`) as HTMLButtonElement;
+  // The Results Center search box: Enter asks straight away (typing waits for the pause)
+  const searchInput = () => q('pfm-folder-search')!.querySelector('input') as HTMLInputElement;
+  const typeSearch = async (v: string) => {
+    const input = searchInput();
+    input.value = v;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+  };
+  const clearButton = () => Array.from(q('pfm-folder-search')!.querySelectorAll('button')).find(b => b.textContent?.includes('Clear Filters')) as HTMLButtonElement;
 
   function build(summary: PfmSummary = baseSummary()): void {
     TestBed.configureTestingModule({
@@ -195,6 +208,9 @@ describe('PfmOverviewTabComponent', () => {
       expect(strokes('projects')).toEqual([PFM_OV_COLOR.withResults, PFM_OV_COLOR.noResults]);
       expect(strokes('results')).toEqual([PFM_OV_COLOR.sent, PFM_OV_COLOR.notSent]);
       expect(strokes('rejection')).toEqual([PFM_OV_COLOR.rejectedCard, PFM_OV_COLOR.notRejected]);
+      // 'Approved or pending QA' is the navy of the other 'all good' slices, not the empty grey
+      expect(PFM_OV_COLOR.notRejected).toBe(PFM_OV_COLOR.sent);
+      expect(PFM_OV_COLOR.notRejected).not.toBe('var(--ac-state-empty)');
       expect(strokes('rejection')[0]).toBe('var(--ac-pfm-ov-rejected-deep)');
     });
 
@@ -372,12 +388,8 @@ describe('PfmOverviewTabComponent', () => {
     });
 
     it('search matches code, name and PI; no match shows the search text; clearing brings the list back', async () => {
-      const input = q('pfm-folder-search') as HTMLInputElement;
-      const type = async (v: string) => {
-        input.value = v;
-        input.dispatchEvent(new Event('input'));
-        await flush();
-      };
+      const type = typeSearch;
+      expect(searchInput().getAttribute('placeholder')).toBe('Find a project by code, name or Principal Investigator');
       await type('maize');
       expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(1);
       await type('ana gomez');
@@ -387,7 +399,7 @@ describe('PfmOverviewTabComponent', () => {
       expect(q('pfm-nores-row-P-200')).toBeNull();
       await type('zzz');
       expect(q('pfm-folder-empty')?.textContent?.trim()).toBe('No project matches this search.');
-      q('pfm-folder-clear')!.click();
+      clearButton().click();
       await flush();
       expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(2);
       expect(store.attentionSearch().nores).toBe('');
@@ -587,12 +599,7 @@ describe('PfmOverviewTabComponent', () => {
       await openFolder();
       q('pfm-notsent-toggle-P-100')!.click();
       await settle();
-      const type = async (v: string) => {
-        const input = q('pfm-folder-search') as HTMLInputElement;
-        input.value = v;
-        input.dispatchEvent(new Event('input'));
-        await flush();
-      };
+      const type = typeSearch;
       const shown = () => Array.from(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).map(g => g.getAttribute('data-testid')?.replace('pfm-notsent-group-', ''));
 
       await type('p-200');
@@ -625,11 +632,11 @@ describe('PfmOverviewTabComponent', () => {
       build();
       await openFolder();
       expect(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).toHaveLength(10);
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 12');
-      pagerBtn('Next page').click();
+      expect(pagerInfo()).toBe('Showing 1 to 10 of 12 projects');
+      pagerBtn('next').click();
       await flush();
       expect(el.querySelectorAll('[data-testid^="pfm-notsent-group-"]')).toHaveLength(2);
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–12 of 12');
+      expect(pagerInfo()).toBe('Showing 11 to 12 of 12 projects');
       expect(store.attentionPage().notsent).toBe(2);
     });
   });
@@ -654,12 +661,7 @@ describe('PfmOverviewTabComponent', () => {
       q(`pfm-rej-toggle-${code}`)!.click();
       await settle();
     };
-    const type = async (v: string) => {
-      const input = q('pfm-folder-search') as HTMLInputElement;
-      input.value = v;
-      input.dispatchEvent(new Event('input'));
-      await flush();
-    };
+    const type = (v: string) => typeSearch(v);
     const shown = () => Array.from(el.querySelectorAll('[data-testid^="pfm-rej-group-"]')).map(g => g.getAttribute('data-testid')?.replace('pfm-rej-group-', ''));
 
     it('shows a skeleton while the list loads, then the project groups (construct closed, then open: KZ-015)', async () => {
@@ -802,18 +804,16 @@ describe('PfmOverviewTabComponent', () => {
       build();
       await openRej();
       expect(shown()).toHaveLength(10);
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 12');
+      expect(pagerInfo()).toBe('Showing 1 to 10 of 12 projects');
       api.GET_PfmSyncedResults.mockClear();
-      pagerBtn('Next page').click();
+      pagerBtn('next').click();
       await flush();
       expect(shown()).toEqual(['Q-011', 'Q-012']);
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–12 of 12');
+      expect(pagerInfo()).toBe('Showing 11 to 12 of 12 projects');
       expect(store.attentionPage().rej).toBe(2);
       expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
 
-      const select = q('pfm-folder-size') as HTMLSelectElement;
-      select.value = '5';
-      select.dispatchEvent(new Event('change'));
+      fixture.componentInstance.onPage({ first: 0, rows: 5 });
       await flush();
       expect(shown()).toHaveLength(5);
       expect(store.attentionPage().rej).toBe(1);
@@ -821,65 +821,81 @@ describe('PfmOverviewTabComponent', () => {
     });
   });
 
+  it('the folder panel does not repeat the tab title: only the tab names it', async () => {
+    build();
+    for (const tab of ['nores', 'notsent', 'rej'] as const) {
+      q(`pfm-folder-${tab}`)!.click();
+      await settle();
+      const panel = q(`pfm-folder-panel-${tab}`)!;
+      const label = q(`pfm-folder-${tab}`)!.textContent!.replace(/\d+/g, '').trim();
+      expect(panel.querySelector('h3')).toBeNull();
+      expect(panel.textContent).not.toContain(label);
+      expect(panel.getAttribute('aria-labelledby')).toBe(`pfm-folder-tab-${tab}`);
+    }
+  });
+
   describe('pagination', () => {
     const manyProjects = (n: number) => baseSummary({ portfolio_projects: Array.from({ length: n }, (_, i) => project(`P-${String(i + 1).padStart(3, '0')}`, 0)) });
 
-    it('is hidden when the list fits one page (total <= size)', () => {
+    it('like the Results Center it shows on any non-empty list, and not on an empty one', () => {
       build(manyProjects(10));
-      expect(q('pfm-folder-pager')).toBeNull();
+      expect(pagerInfo()).toBe('Showing 1 to 10 of 10 projects');
       expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(10);
+      fixture.componentRef.setInput('summary', manyProjects(0));
+      fixture.detectChanges();
+      expect(pager()).toBeNull();
     });
 
     it('shows when the list is longer than a page: info, numbers, disabled first / previous on page 1', () => {
       build(manyProjects(12));
       expect(q('pfm-folder-pager')).not.toBeNull();
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–10 of 12');
+      expect(pagerInfo()).toBe('Showing 1 to 10 of 12 projects');
       expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(10);
       expect(pageButtons()).toEqual(['1', '2']);
-      expect(all('pfm-folder-page')[0].getAttribute('aria-current')).toBe('page');
-      expect(all('pfm-folder-page')[1].getAttribute('aria-current')).toBeNull();
-      expect(pagerBtn('First page').disabled).toBe(true);
-      expect(pagerBtn('Previous page').disabled).toBe(true);
-      expect(pagerBtn('Next page').disabled).toBe(false);
-      expect(pagerBtn('Last page').disabled).toBe(false);
+      expect(pageLinks()[0].getAttribute('aria-current')).toBe('page');
+      expect(pageLinks()[1].getAttribute('aria-current')).toBeNull();
+      expect(pagerBtn('first').disabled).toBe(true);
+      expect(pagerBtn('prev').disabled).toBe(true);
+      expect(pagerBtn('next').disabled).toBe(false);
+      expect(pagerBtn('last').disabled).toBe(false);
     });
 
     it('next, previous, last, first and a number change the page and the rows shown', async () => {
       build(manyProjects(25));
-      pagerBtn('Next page').click();
+      pagerBtn('next').click();
       await flush();
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–20 of 25');
+      expect(pagerInfo()).toBe('Showing 11 to 20 of 25 projects');
       expect(q('pfm-nores-row-P-011')).not.toBeNull();
       expect(q('pfm-nores-row-P-001')).toBeNull();
-      expect(pagerBtn('First page').disabled).toBe(false);
+      expect(pagerBtn('first').disabled).toBe(false);
 
-      pagerBtn('Last page').click();
+      pagerBtn('last').click();
       await flush();
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 21–25 of 25');
+      expect(pagerInfo()).toBe('Showing 21 to 25 of 25 projects');
       expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(5);
-      expect(pagerBtn('Next page').disabled).toBe(true);
-      expect(pagerBtn('Last page').disabled).toBe(true);
+      expect(pagerBtn('next').disabled).toBe(true);
+      expect(pagerBtn('last').disabled).toBe(true);
 
-      pagerBtn('Previous page').click();
+      pagerBtn('prev').click();
       await flush();
       expect(store.attentionPage().nores).toBe(2);
-      pagerBtn('First page').click();
+      pagerBtn('first').click();
       await flush();
       expect(store.attentionPage().nores).toBe(1);
 
-      all('pfm-folder-page')[2].click();
+      pageLinks()[2].click();
       await flush();
       expect(store.attentionPage().nores).toBe(3);
-      expect(all('pfm-folder-page')[2].getAttribute('aria-current')).toBe('page');
+      expect(pageLinks()[2].getAttribute('aria-current')).toBe('page');
     });
 
     it('shows at most five page numbers around the current one', async () => {
       build(manyProjects(60));
       expect(pageButtons()).toEqual(['1', '2', '3', '4', '5']);
-      pagerBtn('Last page').click();
+      pagerBtn('last').click();
       await flush();
       expect(pageButtons()).toEqual(['2', '3', '4', '5', '6']);
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 51–60 of 60');
+      expect(pagerInfo()).toBe('Showing 51 to 60 of 60 projects');
       store.setAttentionPage('nores', 4);
       await flush();
       expect(pageButtons()).toEqual(['2', '3', '4', '5', '6']);
@@ -888,51 +904,41 @@ describe('PfmOverviewTabComponent', () => {
       expect(pageButtons()).toEqual(['1', '2', '3', '4', '5']);
     });
 
-    it('goToPage ignores a page outside the list', () => {
+    it('a page outside the list is ignored', () => {
       build(manyProjects(12));
-      fixture.componentInstance.goToPage(0);
-      fixture.componentInstance.goToPage(3);
+      fixture.componentInstance.onPage({ first: -10, rows: 10 });
       expect(store.attentionPage().nores).toBe(1);
     });
 
-    it('rows per page: 5 / 10 / 20, changing it goes back to page 1 with that many rows', async () => {
-      build(manyProjects(25));
-      const select = q('pfm-folder-size') as HTMLSelectElement;
-      expect(Array.from(select.options).map(o => o.textContent?.trim())).toEqual(['5', '10', '20']);
-      expect(select.value).toBe('10');
+    it('rows per page: 5 / 10 / 25 / 50 (the Results Center choices), changing it goes back to page 1 with that many rows', async () => {
+      build(manyProjects(60));
+      expect(fixture.componentInstance.pageSizes).toEqual([5, 10, 25, 50]);
+      expect(store.attentionSize()).toBe(10);
 
-      pagerBtn('Next page').click();
+      pagerBtn('next').click();
       await flush();
-      select.value = '5';
-      select.dispatchEvent(new Event('change'));
+      fixture.componentInstance.onPage({ first: 10, rows: 5 });
       await flush();
       expect(store.attentionSize()).toBe(5);
       expect(store.attentionPage().nores).toBe(1);
       expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(5);
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 1–5 of 25');
-      expect(pageButtons()).toEqual(['1', '2', '3', '4', '5']);
+      expect(pagerInfo()).toBe('Showing 1 to 5 of 60 projects');
 
-      select.value = '20';
-      select.dispatchEvent(new Event('change'));
+      fixture.componentInstance.onPage({ first: 0, rows: 25 });
       await flush();
-      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(20);
-
-      // a list of exactly 20 fits one page of 20: no pager
-      fixture.componentRef.setInput('summary', manyProjects(20));
-      fixture.detectChanges();
-      expect(q('pfm-folder-pager')).toBeNull();
+      expect(el.querySelectorAll('[data-testid^="pfm-nores-row-"]')).toHaveLength(25);
     });
 
     it('each folder keeps its own page', async () => {
       build(manyProjects(25));
-      pagerBtn('Next page').click();
+      pagerBtn('next').click();
       await flush();
       q('pfm-folder-notsent')!.click();
       await settle();
       expect(store.attentionPage()).toEqual({ nores: 2, notsent: 1, rej: 1 });
       q('pfm-folder-nores')!.click();
       await flush();
-      expect(q('pfm-folder-pager-info')?.textContent?.trim()).toBe('Showing 11–20 of 25');
+      expect(pagerInfo()).toBe('Showing 11 to 20 of 25 projects');
     });
   });
 });
