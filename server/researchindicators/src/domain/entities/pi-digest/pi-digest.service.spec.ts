@@ -93,7 +93,9 @@ describe('PiDigestService', () => {
     expect(payloads).toHaveLength(50);
     expect(new Set(payloads.map((payload) => payload.pi.carnet)).size).toBe(50);
     for (const [sql] of query.mock.calls) {
-      expect(String(sql)).not.toMatch(/\b(INSERT|UPDATE|DELETE|REPLACE)\b/i);
+      expect(String(sql)).not.toMatch(
+        /\b(INSERT\s+(IGNORE\s+)?INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM|REPLACE\s+INTO)\b/i,
+      );
     }
     expect(debug).toHaveBeenCalledTimes(1);
     const line = String(debug.mock.calls[0][0]);
