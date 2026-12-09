@@ -1,6 +1,6 @@
 // Overview tab (owner 2026-12-07): the old Portfolio coverage and Results queue tabs in one page, as the
-// mockup draws it. Three summary donuts (projects, results, what requires your attention), then the three
-// attention folders: projects with no results yet, results not yet sent to CGIAR (the queue, grouped by
+// mockup draws it. Three summary donuts, one per attention folder (W3/BLTR projects, W3/BLTR results, CGIAR
+// (PRMS) QA rejection rate), then the three folders: projects with no results yet, results not yet sent to CGIAR (the queue, grouped by
 // project) and results rejected in PRMS QA (grouped by project). "Sent to CGIAR" opens the Stats tab's
 // "Results sent to CGIAR" list. Read-only except Create result, which opens the usual create-result modal.
 // Colours are the mockup's, as --ac-pfm-ov-* tokens (styles/colors.scss): never a hex here.
@@ -30,6 +30,10 @@ export interface PfmOverviewCard {
   key: string;
   title: string;
   total: number;
+  /** What the donut centre shows instead of the total, e.g. the rejection ratio "9/195". */
+  centre?: string;
+  /** One line under the legend, e.g. the rejection rate as a percentage. */
+  note?: string;
   items: PfmOverviewItem[];
 }
 
@@ -59,7 +63,9 @@ export const PFM_OV_COLOR = {
   noResults: 'var(--ac-pfm-ov-nores)',
   notSent: 'var(--ac-pfm-ov-notsent)',
   rejectedTab: 'var(--ac-pfm-ov-rejected)',
-  rejectedCard: 'var(--ac-pfm-ov-rejected-deep)'
+  rejectedCard: 'var(--ac-pfm-ov-rejected-deep)',
+  /** The part of the PRMS results that was not rejected: the 'nothing to do' grey, so the rate stands out. */
+  notRejected: 'var(--ac-state-empty)'
 } as const;
 
 const SOURCE_COLORS = {
@@ -108,17 +114,13 @@ export class PfmOverviewTabComponent implements OnDestroy {
     };
     const sent = s.pipeline.in_prms;
     const notSent = s.pipeline.not_synced;
-    const attention: PfmOverviewItem[] = this.folders().map(f => ({
-      key: f.key,
-      label: f.short,
-      value: f.count,
-      color: f.key === 'rej' ? PFM_OV_COLOR.rejectedCard : f.color,
-      go: { attention: f.key }
-    }));
+    // QA rejection rate: rejected over everything that reached CGIAR (PRMS), whatever its review status.
+    const rejected = this.stage('rejected');
+    const rate = sent ? (rejected / sent) * 100 : 0;
     return [
       {
         key: 'projects',
-        title: 'Projects mapped to the CGIAR Portfolio',
+        title: 'Alliance W3/BLTR projects mapped to the CGIAR Portfolio',
         total: projects.total,
         items: [
           { key: 'with', label: 'With results', value: projects.with_results, color: PFM_OV_COLOR.withResults },
@@ -127,14 +129,24 @@ export class PfmOverviewTabComponent implements OnDestroy {
       },
       {
         key: 'results',
-        title: 'Results created in STAR',
+        title: 'W3/BLTR results reported in STAR',
         total: sent + notSent,
         items: [
-          { key: 'sent', label: 'Sent to CGIAR (PRMS)', value: sent, color: PFM_OV_COLOR.sent, go: { sent: 'all' } },
-          { key: 'not_sent', label: 'Not yet sent', value: notSent, color: PFM_OV_COLOR.notSent, go: { attention: 'notsent' } }
+          { key: 'sent', label: 'Submitted to CGIAR (PRMS)', value: sent, color: PFM_OV_COLOR.sent, go: { sent: 'all' } },
+          { key: 'not_sent', label: 'Not yet submitted', value: notSent, color: PFM_OV_COLOR.notSent, go: { attention: 'notsent' } }
         ]
       },
-      { key: 'attention', title: 'What requires your attention', total: attention.reduce((a, i) => a + i.value, 0), items: attention }
+      {
+        key: 'rejection',
+        title: 'CGIAR (PRMS) QA rejection rate',
+        total: sent,
+        centre: `${rejected}/${sent}`,
+        note: `${rate.toFixed(1)}% of the results in CGIAR (PRMS) were rejected in QA.`,
+        items: [
+          { key: 'rejected', label: 'Rejected in QA', value: rejected, color: PFM_OV_COLOR.rejectedCard, go: { attention: 'rej' } },
+          { key: 'not_rejected', label: 'Approved or pending QA', value: sent - rejected, color: PFM_OV_COLOR.notRejected }
+        ]
+      }
     ];
   });
 
@@ -164,22 +176,22 @@ export class PfmOverviewTabComponent implements OnDestroy {
   readonly folders = computed(() => {
     const s = this.summary();
     return [
-      { key: 'nores' as const, label: 'Projects with no results yet', short: 'Projects with no results yet', count: this.projectsWithout().length, color: PFM_OV_COLOR.noResults },
-      { key: 'notsent' as const, label: 'Results not yet sent to CGIAR', short: 'Results not yet sent', count: s.pipeline.not_synced, color: PFM_OV_COLOR.notSent },
-      { key: 'rej' as const, label: 'Rejected in PRMS QA', short: 'Rejected in PRMS QA', count: this.stage('rejected'), color: PFM_OV_COLOR.rejectedTab }
+      { key: 'nores' as const, label: 'W3/BLTR mapped projects with no results reported yet', count: this.projectsWithout().length, color: PFM_OV_COLOR.noResults },
+      { key: 'notsent' as const, label: 'W3/BLTR Results not yet submitted to CGIAR (PRMS)', count: s.pipeline.not_synced, color: PFM_OV_COLOR.notSent },
+      { key: 'rej' as const, label: 'Results rejected in CGIAR (PRMS) QA', count: this.stage('rejected'), color: PFM_OV_COLOR.rejectedTab }
     ];
   });
 
   readonly copy: Record<PfmAttentionTab, { title: string; intro: string; search: string; empty: string; emptySearch: string }> = {
     nores: {
-      title: 'Projects with no results yet',
+      title: 'W3/BLTR mapped projects with no results reported yet',
       intro: 'Create at least one result for each project.',
       search: 'Find a project by code, name or Principal Investigator',
       empty: '✓ Every project has at least one result.',
       emptySearch: 'No project matches this search.'
     },
     notsent: {
-      title: 'Results not yet sent to CGIAR',
+      title: 'W3/BLTR Results not yet submitted to CGIAR (PRMS)',
       intro:
         'These results are not in PRMS yet. Open a project, finish each result, complete its CGIAR Portfolio mapping and approve it: it is then sent to PRMS automatically.',
       search: 'Find a project or a result',
@@ -187,7 +199,7 @@ export class PfmOverviewTabComponent implements OnDestroy {
       emptySearch: 'No project or result matches this search.'
     },
     rej: {
-      title: 'Rejected in PRMS QA',
+      title: 'Results rejected in CGIAR (PRMS) QA',
       intro: 'The Science Program quality assessors returned these results. Open a project, open each result to read why it was rejected, fix it and save it: it is sent to PRMS again.',
       search: 'Find a project or a result',
       empty: '✓ No result has been rejected in PRMS QA.',

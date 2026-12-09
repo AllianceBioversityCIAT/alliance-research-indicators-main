@@ -21,7 +21,7 @@
         <h2 [id]="'pfm-card-title-' + card.key" class="m-0 text-[14px] font-semibold text-[var(--ac-pfm-accent-navy)]">{{ card.title }}</h2>
         <div class="mt-2.5 flex items-center gap-4">
           <div class="relative h-[76px] w-[76px] flex-none">
-            <svg width="76" height="76" viewBox="0 0 42 42" role="img" [attr.aria-label]="card.title + ': ' + card.total">
+            <svg width="76" height="76" viewBox="0 0 42 42" role="img" [attr.aria-label]="card.title + ': ' + (card.centre ?? card.total)">
               <circle cx="21" cy="21" [attr.r]="r" fill="none" stroke="var(--ac-pfm-neutral-bg)" stroke-width="6"></circle>
               @for (s of slices(card); track s.key) {
                 <circle
@@ -37,9 +37,9 @@
               }
             </svg>
             <div
-              class="absolute inset-0 flex items-center justify-center text-[17px] font-semibold tabular-nums text-[var(--ac-pfm-accent-navy)]"
+              class="absolute inset-0 flex items-center justify-center font-semibold tabular-nums text-[var(--ac-pfm-accent-navy)] {{ (card.centre?.length ?? 0) > 6 ? 'text-[12px]' : card.centre ? 'text-[14px]' : 'text-[17px]' }}"
               data-testid="pfm-overview-total">
-              {{ card.total | number }}
+              {{ card.centre ?? (card.total | number) }}
             </div>
           </div>
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -64,6 +64,9 @@
             }
           </div>
         </div>
+        @if (card.note) {
+          <p class="m-0 mt-2 text-[12px] leading-[1.45] text-[var(--ac-pfm-neutral-fg)]" data-testid="pfm-overview-note-line">{{ card.note }}</p>
+        }
       </section>
     }
   </div>
@@ -75,25 +78,25 @@
       class="inline-flex cursor-help text-[var(--ac-pfm-neutral-fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)]"
       tabindex="0"
       aria-describedby="pfm-attention-help"
-      pTooltip="The three things the PI or a delegate has to act on. Projects with no results yet: create a result. Results not yet sent: finish, map and approve them so they sync to PRMS. Rejected in PRMS QA: read the QA comments, fix the result and resync it."
+      pTooltip="The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. Results not yet submitted to CGIAR (PRMS): finish, map and approve them so they sync to PRMS. Results rejected in CGIAR (PRMS) QA: read the QA comments, fix the result and resync it."
       tooltipEvent="both"
       tooltipPosition="top"
       data-testid="pfm-attention-help">
       <i class="pi pi-info-circle !text-[15px]" aria-hidden="true"></i>
       <span class="sr-only" id="pfm-attention-help">
-        The three things the PI or a delegate has to act on. Projects with no results yet: create a result. Results not yet sent: finish, map and approve them so they
-        sync to PRMS. Rejected in PRMS QA: read the QA comments, fix the result and resync it.
+        The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. Results not yet submitted to CGIAR (PRMS): finish, map and approve them so they sync to PRMS. Results rejected in CGIAR (PRMS) QA: read the QA comments, fix the result and resync it.
       </span>
     </span>
   </div>
 
-  <div class="mt-3 flex items-end gap-1 overflow-x-auto pt-0.5" role="tablist" aria-label="Pending actions">
+  <!-- The strip, not each tab, overlaps the panel border by 1px: a tab hanging out of a scrolling box made it scroll vertically. -->
+  <div class="relative z-[2] -mb-px mt-3 flex items-end gap-1 overflow-x-auto overflow-y-hidden pt-0.5" role="tablist" aria-label="Pending actions">
     @for (f of folders(); track f.key; let i = $index) {
       @let on = store.attentionTab() === f.key;
       <button
         type="button"
         role="tab"
-        class="relative -mb-px inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-t-[10px] border border-solid border-t-4 border-[color:var(--ac-pfm-surface-border)] text-[13.5px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)] {{
+        class="relative inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-t-[10px] border border-solid border-t-4 border-[color:var(--ac-pfm-surface-border)] text-[13.5px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)] {{
           on
             ? 'z-[2] border-b-[color:var(--ac-pfm-surface)] bg-[var(--ac-pfm-surface)] px-[18px] pb-3 pt-[13px] font-semibold text-[var(--ac-pfm-accent-navy)]'
             : 'z-[1] bg-[var(--ac-pfm-ov-tab-bg)] px-4 py-2.5 font-medium text-[var(--ac-pfm-neutral-fg)]'
