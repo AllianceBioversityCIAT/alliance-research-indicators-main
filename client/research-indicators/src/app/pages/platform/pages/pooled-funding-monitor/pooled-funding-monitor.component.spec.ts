@@ -113,7 +113,7 @@ describe('PooledFundingMonitorComponent', () => {
 
     expect(q('pfm-scope-mine')?.getAttribute('aria-pressed')).toBe('true');
     expect(q('pfm-scope-all')?.getAttribute('aria-pressed')).toBe('false');
-    expect(q('pfm-scope-mine')?.textContent?.trim()).toBe('Only my results as PI');
+    expect(q('pfm-scope-mine')?.textContent?.trim()).toBe('Only my results as PI/delegate');
     expect(q('pfm-scope-all')?.textContent?.trim()).toBe('Whole portfolio');
     expect(resultsTotal()).toBe('4');
 
@@ -184,7 +184,7 @@ describe('PooledFundingMonitorComponent', () => {
     beforeEach(() => api.GET_PfmSummary.mockImplementation((scope: PfmScope) => Promise.resolve(ok(summary(scope)))));
 
     // Owner 2026-10-21 (DD-PFM-29): a PI / delegate only gets their own results, never the whole portfolio.
-    it('offers only Only my results as PI, and opens on mine', async () => {
+    it('offers only Only my results as PI/delegate, and opens on mine', async () => {
       await create({ contributorPi: true });
       fixture.detectChanges();
       await flush();
