@@ -2,12 +2,12 @@
 
 - **Module:** institutional-performance — server `domain/entities/institutional-kpis/` + `control-lists` extension; client *ODS Admin › KPI setup* + Control Lists screen
 - **Spec id:** 2026-12-institutional-indicators
-- **Status:** not-started — **approved 2026-12-01** (Phase 3 gate, owner)
+- **Status:** done — all 18 tasks closed 2026-12-09; validated (validation-report.md). Approved 2026-12-01 (Phase 3 gate, owner)
 - **Owner:** Hector F. Tobón (requester) · Manuel Almánzar (IBD) · implementation: the child-3 teammate (proposal hand-off)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (r3, Judgment Day **APPROVED** — [`judgment.md`](judgment.md))
 - **Baseline commit for every observed red below:** `f89673b4f`
-- **Last updated:** 2026-12-01
+- **Last updated:** 2026-12-09
 
 > **Answer first.** 18 tasks in 5 phases: Control Lists metadata (T-01…T-04), KPI server (T-05…T-11), seed (T-12), client (T-13…T-17), Dev + HITL (T-18). **Three PRs recommended:** PR 1 Control Lists metadata (T-01…T-04, T-13), PR 2 KPI server + seed (T-05…T-12), PR 3 KPI client + HITL (T-14…T-18). Tripwire after **T-07**: server actuals vs 3,600 LOC (design §14).
 
@@ -404,9 +404,9 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 
 | # | Date | Risk / Blocker | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- |
-| RB-1 | 2026-12-01 | Seed workbook on SharePoint (P-23) | Owner downloads it at T-12 | owner | open |
-| RB-2 | 2026-12-01 | src §12 data issues | Settled with ODS in T-12 before generation | Manuel / ODS | open |
-| RB-3 | 2026-12-01 | Dev seed failure blocks every deploy | Dev pre-check in T-12 before merge | owner | open |
+| RB-1 | 2026-12-01 | Seed workbook on SharePoint (P-23) | Owner downloads it at T-12 | owner | closed (T-12) |
+| RB-2 | 2026-12-01 | src §12 data issues | Settled with ODS in T-12 before generation | Manuel / ODS | closed (T-12 owner decisions 1–7) |
+| RB-3 | 2026-12-01 | Dev seed failure blocks every deploy | Dev pre-check in T-12 before merge | owner | closed — seed deployed to Dev, 72 KPIs seen live at T-18 (pre-check result itself not recorded) |
 
 ## 5. Done definition
 
@@ -414,4 +414,4 @@ Parallel-safe pairs (one server + one client, editing only): T-05…T-11 with T-
 - [x] The owner exercised the feature in the running product **before** `/akili-validate` (KZ-007).
 - [ ] Every requirement AC checked; coverage thresholds green (server 60 %, client floors).
 - [ ] Swagger documents K0–K11 and CL1–CL4.
-- [ ] Migrations `17951…0000`–`0003` apply and revert locally; the owner applies them on shared DBs.
+- [ ] Migrations `17951…0000`–`0003` and `0005` apply and revert locally; the owner applies them on shared DBs.

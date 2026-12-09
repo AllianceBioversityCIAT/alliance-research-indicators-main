@@ -7,7 +7,7 @@
 - **Linked requirements:** [`./requirements.md`](requirements.md) (approved 2026-12-01)
 - **Linked detailed design:** [`docs/trd/trd.md`](../../../trd/trd.md) — server module layout, persistence, client architecture
 - **Baseline commit:** `8114f452d`
-- **Last updated:** 2026-12-01
+- **Last updated:** 2026-12-09 — validation corrections: §2.1 folder, §6.2 selectors, §9 log level, §10 seed test, §11 migrations, P-23 resolved. Previous: 2026-12-01
 
 > **Answer first.** One new server module `institutional-kpis` (five KPI tables + a settings table, one controller, a write service, a read service, a validation service, three usage providers, a report-count registry) and one new client page under *ODS Admin*. Control Lists gains two tables and a typed `metadata` object on every value read. Every KPI rule reads control-list **metadata** through an injected read, never a label or a code. Each KPI year is its own row, so years never share state.
 
@@ -52,7 +52,7 @@ Module owners: `control-lists` (archived child 1 + `changes/control-lists-global
 | `…/kpi-rules.service.ts` | Pure rule evaluation over a loaded snapshot: target validation by metadata, mode availability, SMT, completeness. No repository access |
 | `…/kpi-code.util.ts` | `KPI-###` formatting and parsing |
 | `…/kpi-report-count.registry.ts` | Report-count seam (R-KPI-021); dedup by `consumerName` (as `OrgUnitUsageRegistry`) |
-| `…/providers/kpi-framework-usage.provider.ts`, `kpi-control-list-usage.provider.ts`, `kpi-org-unit-usage.provider.ts` | Usage counts for the three registries |
+| `…/usage/kpi-framework-usage.provider.ts`, `kpi-control-list-usage.provider.ts`, `kpi-org-unit-usage.provider.ts` | Usage counts for the three registries |
 | `…/entities/*.entity.ts` | §3 tables |
 | `…/repositories/*.repository.ts` | Query encapsulation (list query with joins, max number, SMT count) |
 | `…/dto/*.dto.ts` | Request DTOs, `whitelist` + `forbidNonWhitelisted` (an Id in the body → `400`, R-KPI-005) |
@@ -209,7 +209,7 @@ None outside the DB: no OpenSearch, Socket.IO, RabbitMQ. `LoggerUtil` lines on c
 Route `administration/ods-admin/kpi-setup` with `canMatch: [odsAdminGuard]` (System Admin or ODS Admin, P-16). Sidebar ODS Admin group: third child *KPI setup*, `pi-sliders-h`, link equal to the route path (KZ-017).
 
 ### 6.2 Page layout (mockup `kpi-setup-list.png`)
-Header (eyebrow, title, subtitle; right: History · Carry forward · Add KPI · Export .xlsx). Deadline row. Cards row (3 cards, top accent per card). List card: count line, find field + selects (Portfolio · Year right-aligned on the find row, child-3 B-10), filters row, table. Editor replaces the list card, keeping header, selectors and deadline visible (mockup `kpi-setup-editor.png` shows the year bar above the editor).
+Header (eyebrow, title, subtitle; right: History · Carry forward · Add KPI · Export .xlsx). Deadline row. Cards row (3 cards, top accent per card). List card: count line, find field + selects (Portfolio · Year right-aligned on the find row, child-3 B-10), filters row, table. Editor replaces the list card, keeping header and deadline visible; the Portfolio and Year selectors live in the list card (R-KPI-018) and are hidden while editing (amended 2026-12-09 at validation; owner: the code that passed QA wins).
 
 ### 6.3 Table (R-KPI-018, F-7) — D-KPI-9
 `p-table` with paginator 10/25/50/100, `resizableColumns`, sortable headers with `aria-sort`, default natural sort indicator code → KPI number. Row left bar via a state class (`smt` / `complete` / `missing`) using tokens; the Data column text is the accessible cue. Export through `exportRowsToXlsx` with the filtered, sorted rows.
@@ -237,18 +237,18 @@ None external. Internal: three registries (§5.5), two exported read services (P
 §4 roles; writes reject machine tokens (`HumanCredentialGuard`); K11 open to any authenticated user (consumer read, as child 3 A1); it returns staff name and email as child 3's open framework read returns responsibles' email (P-33); Control Lists routes unchanged roles (OQ-1). No PII beyond staff names/emails already shown by child 3.
 
 ## 9. Observability
-`LoggerUtil.log` on carry forward (`copied`, `withoutObjective`) and seed (counts); `warn` on version conflicts. No new log tables beyond the change log.
+`LoggerUtil.log` on carry forward (`copied`, `withoutObjective`) and seed (counts). A version conflict returns 409 with no log line (amended 2026-12-09 at validation; owner: the code that passed QA wins). No new log tables beyond the change log.
 
 ## 10. Testing strategy
 - **Server unit:** `kpi-rules.service.spec.ts` table-driven per rule with renamed labels/codes (K-005 discriminators); `control-list-metadata.service.spec.ts` (types, coercion, system rules, back-fill); write/read services with mocked repositories **plus** integration-style tests against the local DB for: concurrent create, two concurrent SMT saves on one indicator (cap holds), year History with a deleted KPI (K8), no-op update keeps the version, carry forward with injected failure, SMT cap SQL, year isolation (KZ-001: properties of generated SQL asserted against the DB, not the call sequence).
 - **Controller:** roles per handler (ODS Admin, System Admin, Center Admin, Technical Support, Contributor) and machine-token rejection.
 - **Control Lists regression:** existing suites + `org.level` response contract (only additive `metadata: {}`).
 - **Client:** `kpi-rules.spec.ts` on the shared fixture; editor component tests driving real control changes (KZ-015 transition, not end state); table filter/sort/export; sidebar and guard; control-lists value modal with attributes.
-- **Seed:** data-file fixture test (counts, KPI-017/018 sums), migration run twice locally, post-build `ls dist/…/institutional-kpis.data.js` (K-017).
+- **Seed:** data-file fixture test (counts, KPI-017/018 marked units and no target — owner decision 2026-12-03), migration run twice locally, post-build `ls dist/…/institutional-kpis.data.js` (K-017).
 - **Builds:** `npm run build` (server) and `ng build` (client), each observed red once (K-004).
 
 ## 11. Rollout
-Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…0002` (metadata onto the existing KPI lists) → `…0005` (2026 KPIs, renamed from `…0003` by owner decision 2026-12-03, execution.md T-12; `…0003` is `addPeriodToKpiLevelHints`; requires child 3's seed present — P-24 — and passes the Dev pre-check of §3.4). Dev pipeline applies migrations on merge to `dev` (root `CLAUDE.md` §4.3, 2026-08-27 correction). No feature flag: the page is behind the ODS Admin role. Backout: code revert + `down` of the four migrations in reverse (down of `0005` deletes only seeded KPIs, `0002` only the seeded attributes and value metadata — never the lists or values; `0000` drops the attribute tables only when no non-system attribute exists, else fails naming the count).
+Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…0002` (metadata onto the existing KPI lists) → `…0003` (`addPeriodToKpiLevelHints`) → `…0005` (2026 KPIs, renamed from `…0003` by owner decision 2026-12-03, execution.md T-12; `…0003` is `addPeriodToKpiLevelHints`; requires child 3's seed present — P-24 — and passes the Dev pre-check of §3.4). Dev pipeline applies migrations on merge to `dev` (root `CLAUDE.md` §4.3, 2026-08-27 correction). No feature flag: the page is behind the ODS Admin role. Backout: code revert + `down` of the five migrations in reverse (`0005`, `0003`, `0002`, `0001`, `0000`) (down of `0005` deletes only seeded KPIs, `0002` only the seeded attributes and value metadata — never the lists or values; `0000` drops the attribute tables only when no non-system attribute exists, else fails naming the count).
 
 ## 12. Design decisions log
 
@@ -303,7 +303,7 @@ Order: `1795100000000` (attribute tables) → `…0001` (KPI tables) → `…000
 | P-20 | Child 3 context read `GET strategy-framework/context` returns portfolios and default portfolio; client uses `GET_StrategyFrameworkContext` | location | `strategy-framework.controller.ts:94-97`; `framework.component.ts:182-191` | `8114f452d` | Low — own context route | — |
 | P-21 | `DataTable` column types are `text\|code\|badge\|number` | consumer | `data-table.component.ts:12` | `8114f452d` | Low — D-KPI-9 | — |
 | P-22 | `exportRowsToXlsx` loads `exceljs` dynamically and writes one sheet | location | `xlsx-export.util.ts:46-52` (scout `:47`) | `8114f452d` | Low | — |
-| P-23 | The workbook holds the KPIs as the source spec says (≈67 rows, columns of src §4.2, 14 department columns, KPI-017/018 rows) | data-env | `UNVERIFIED — confirm at source before relying on it` | — | **High** — seed task and R-KPI-022 AC.1 change | seed task (T-14) first step, owner downloads the workbook |
+| P-23 | **Resolved at T-12: 72 KPIs seeded (execution.md T-12).** The workbook holds the KPIs as the source spec says (≈67 rows, columns of src §4.2, 14 department columns, KPI-017/018 rows) | data-env | `UNVERIFIED — confirm at source before relying on it` | — | **High** — seed task and R-KPI-022 AC.1 change | seed task (T-14) first step, owner downloads the workbook |
 | P-24 | The target DB of the KPI seed already has child 3's framework and 2026 IOBs (migration `1795000000003` applied) | data-env | `UNVERIFIED — confirm at source before relying on it` | — | **High** — seed migration fails on unresolved indicators | T-14 first step: `migration:show` on the local DB; Dev applies in order on deploy |
 | P-25 | Child 3's framework renders provider counts on every row | other | `framework-view.util.ts:149-152,217` (Judge B, round 1) | `07ce1831d` | Low — totals not shown | — |
 | P-26 | Portfolio 2 is id 2, years 2026–2030 | data-env | `1782328490591-CreatePlatformsTable.ts:14`; `SEED_PORTFOLIO_ID = 2` in `seed-data/strategy-framework.data.ts` | `8114f452d` | Low | — |

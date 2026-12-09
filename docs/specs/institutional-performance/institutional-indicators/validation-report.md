@@ -150,6 +150,31 @@ All items are document or test follow-ups; none changes behavior. Recommended sp
 /akili-archive institutional-performance/institutional-indicators
 ```
 
+### 12.1 Owner resolution (2026-12-09)
+
+The owner chose **"fix docs, accept the rest"**, and for §6.2 / R-KPI-018, **"the code wins"**.
+
+**Applied in the spec docs:**
+
+| Document | Corrections |
+| --- | --- |
+| `design.md` | §2.1 `usage/`; §6.2 selectors live in the list card; §9 version conflict has no log line; §10 seed test wording; §11 lists five migrations with `…0003` in the order; P-23 resolved |
+| `requirements.md` | R-KPI-018 loading bar; R-KPI-022 AC.1 exceptions KPI-035/036/037; C-11 resolved |
+| `tasks.md` | header status `done`; RB-1…RB-3 closed; done definition lists `0005` |
+
+Forward sweep: the superseded phrases survive only in historical `execution.md` entries, which are append-only.
+
+**Accepted as follow-ups:**
+- the NFR-KPI-002 create/update injected-failure test
+- the R-KPI-002 live "Hours" check (writes to the shared Dev DB)
+- the filter-select focus ring
+- 300-row timing and p95 on Dev
+- the style-budget warnings (+52 B, +6 B)
+- the missing `test-report.md`
+- the 4R advisories
+
+**Result:** every WARN is now either fixed or accepted. **Archive-ready.**
+
 ---
 
 ## Appendix A — Auditor detail tables
