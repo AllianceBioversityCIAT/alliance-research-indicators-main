@@ -55,7 +55,7 @@ export default class PooledFundingMonitorComponent implements OnInit {
     });
   });
 
-  private static readonly MINE = { value: 'mine' as PfmScope, label: 'Only my results as PI' };
+  private static readonly MINE = { value: 'mine' as PfmScope, label: 'Only my results as PI/delegate' };
   private static readonly ALL = { value: 'all' as PfmScope, label: 'Whole portfolio' };
   /**
    * The whole portfolio is for every role other than Contributor. A Contributor reaches this page only

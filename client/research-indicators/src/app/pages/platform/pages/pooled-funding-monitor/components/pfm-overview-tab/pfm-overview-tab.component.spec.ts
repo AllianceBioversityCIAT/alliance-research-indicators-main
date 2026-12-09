@@ -9,6 +9,9 @@ import { CreateResultManagementService } from '@shared/components/all-modals/mod
 import { PfmGroup, PfmPortfolioProject, PfmQueue, PfmResultRow, PfmSummary, PfmSyncedResultRow, PfmSyncedResultsPage } from '../../pfm.interfaces';
 import { PfmStoreService } from '../../services/pfm-store.service';
 import { PFM_OV_COLOR, PfmOverviewTabComponent } from './pfm-overview-tab.component';
+import { By } from '@angular/platform-browser';
+import { Tooltip } from 'primeng/tooltip';
+import { PFM_HELP } from '../../pfm-help';
 
 const ok = <T>(data: T) => ({ successfulRequest: true, data });
 
@@ -827,11 +830,24 @@ describe('PfmOverviewTabComponent', () => {
       q(`pfm-folder-${tab}`)!.click();
       await settle();
       const panel = q(`pfm-folder-panel-${tab}`)!;
-      const label = q(`pfm-folder-${tab}`)!.textContent!.replace(/\d+/g, '').trim();
+      const label = q(`pfm-folder-${tab}`)!.querySelector('span')!.textContent!.trim();
       expect(panel.querySelector('h3')).toBeNull();
       expect(panel.textContent).not.toContain(label);
       expect(panel.getAttribute('aria-labelledby')).toBe(`pfm-folder-tab-${tab}`);
     }
+  });
+
+  it('every folder tab has the info icon with its own tooltip, also read to screen readers', () => {
+    build();
+    const helps = { nores: PFM_HELP.folderNoResults, notsent: PFM_HELP.folderNotSent, rej: PFM_HELP.folderRejected };
+    for (const [tab, help] of Object.entries(helps)) {
+      const icon = q(`pfm-folder-help-${tab}`)!;
+      expect(icon.classList).toContain('pi-info-circle');
+      expect(fixture.debugElement.query(By.css(`[data-testid="pfm-folder-help-${tab}"]`)).injector.get(Tooltip).content).toBe(help);
+      const describedBy = q(`pfm-folder-${tab}`)!.getAttribute('aria-describedby')!;
+      expect(el.querySelector(`#${describedBy}`)!.textContent!.trim()).toBe(help);
+    }
+    expect(new Set(Object.values(helps)).size).toBe(3);
   });
 
   describe('pagination', () => {

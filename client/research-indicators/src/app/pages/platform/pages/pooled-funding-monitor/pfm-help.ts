@@ -14,6 +14,14 @@ export const PFM_HELP = {
   fromTip: 'Knowledge product reported and completed in TIP. Its CGIAR Portfolio mapping follows the same steps as a STAR result.',
   completedInTip: 'Reported and approved in TIP, ready for the next stage',
 
+  // What requires your attention: one tip per folder tab
+  folderNoResults:
+    'W3/BLTR projects mapped to the CGIAR Portfolio that have not reported any result yet. The PI or a delegate has to create at least one result for each.',
+  folderNotSent:
+    'W3/BLTR results that are not in PRMS yet: still being edited, with the CGIAR Portfolio mapping pending, or waiting for approval in STAR. Once finished, mapped and approved they are sent to PRMS automatically.',
+  folderRejected:
+    'Results that the Science Program quality assessors rejected in PRMS QA. Open each one to read why, fix it and save it: it is sent to PRMS again.',
+
   // Terms
   outOfScope:
     'Results of a contributing project that were explicitly marked as not contributing to any Science Program, so they are never sent to PRMS.',
