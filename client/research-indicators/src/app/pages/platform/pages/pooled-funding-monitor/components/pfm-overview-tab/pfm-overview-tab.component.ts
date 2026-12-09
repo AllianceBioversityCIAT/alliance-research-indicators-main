@@ -5,9 +5,12 @@
 // "Results sent to CGIAR" list. Read-only except Create result, which opens the usual create-result modal.
 // Colours are the mockup's, as --ac-pfm-ov-* tokens (styles/colors.scss): never a hex here.
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TooltipModule } from 'primeng/tooltip';
+import { TableModule } from 'primeng/table';
+import { PaginatorModule, PaginatorState } from 'primeng/paginator';
+import { SearchExportControlsComponent } from '@shared/components/search-export-controls/search-export-controls.component';
 import { RESULT_ENTRY_SOURCE_QUERY, RESULT_ENTRY_SOURCE_VALUE_PFM_MONITOR } from '@shared/constants/result-entry-source';
 import { buildResultLink } from '@shared/utils/result-link.util';
 import { ProjectUtilsService } from '@shared/services/project-utils.service';
@@ -64,8 +67,8 @@ export const PFM_OV_COLOR = {
   notSent: 'var(--ac-pfm-ov-notsent)',
   rejectedTab: 'var(--ac-pfm-ov-rejected)',
   rejectedCard: 'var(--ac-pfm-ov-rejected-deep)',
-  /** The part of the PRMS results that was not rejected: the 'nothing to do' grey, so the rate stands out. */
-  notRejected: 'var(--ac-state-empty)'
+  /** The part of the PRMS results that was not rejected: the same navy as the other 'all good' slices, never grey. */
+  notRejected: 'var(--ac-pfm-ov-sent)'
 } as const;
 
 const SOURCE_COLORS = {
@@ -82,7 +85,7 @@ const byCode = (a: { code: string }, b: { code: string }) => a.code.localeCompar
 
 @Component({
   selector: 'app-pfm-overview-tab',
-  imports: [DecimalPipe, RouterLink, TooltipModule],
+  imports: [DecimalPipe, NgTemplateOutlet, RouterLink, TooltipModule, TableModule, PaginatorModule, SearchExportControlsComponent],
   templateUrl: './pfm-overview-tab.component.html',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -96,7 +99,9 @@ export class PfmOverviewTabComponent implements OnDestroy {
   summary = input.required<PfmSummary>();
 
   readonly r = PFM_DONUT_R;
-  readonly pageSizes = PFM_ATTENTION_PAGE_SIZES;
+  readonly pageSizes = [...PFM_ATTENTION_PAGE_SIZES];
+  readonly noResultsHeaders = ['Code', 'Project Name', 'Status', 'Principal Investigator', 'PI Delegates', 'Action'];
+  readonly resultHeaders = ['Code', 'Title', 'Indicator', 'Action'];
 
   private stage(key: string): number {
     return this.summary().pipeline.stages.find(s => s.key === key)?.value ?? 0;
@@ -182,16 +187,14 @@ export class PfmOverviewTabComponent implements OnDestroy {
     ];
   });
 
-  readonly copy: Record<PfmAttentionTab, { title: string; intro: string; search: string; empty: string; emptySearch: string }> = {
+  readonly copy: Record<PfmAttentionTab, { intro: string; search: string; empty: string; emptySearch: string }> = {
     nores: {
-      title: 'W3/BLTR mapped projects with no results reported yet',
       intro: 'Create at least one result for each project.',
       search: 'Find a project by code, name or Principal Investigator',
       empty: '✓ Every project has at least one result.',
       emptySearch: 'No project matches this search.'
     },
     notsent: {
-      title: 'W3/BLTR Results not yet submitted to CGIAR (PRMS)',
       intro:
         'These results are not in PRMS yet. Open a project, finish each result, complete its CGIAR Portfolio mapping and approve it: it is then sent to PRMS automatically.',
       search: 'Find a project or a result',
@@ -199,7 +202,6 @@ export class PfmOverviewTabComponent implements OnDestroy {
       emptySearch: 'No project or result matches this search.'
     },
     rej: {
-      title: 'Results rejected in CGIAR (PRMS) QA',
       intro: 'The Science Program quality assessors returned these results. Open a project, open each result to read why it was rejected, fix it and save it: it is sent to PRMS again.',
       search: 'Find a project or a result',
       empty: '✓ No result has been rejected in PRMS QA.',
@@ -248,22 +250,9 @@ export class PfmOverviewTabComponent implements OnDestroy {
     return { rows: list.slice((page - 1) * size, page * size), pager: this.pager(page, pages, list.length) };
   }
 
-  /** "Showing a–b of n" and up to five page numbers around the current one. */
+  /** What the Results Center paginator needs: the first row of the page and the total. Every folder lists projects. */
   private pager(page: number, pages: number, total: number) {
-    const size = this.store.attentionSize();
-    let from = Math.max(1, page - 2);
-    const to = Math.min(pages, from + 4);
-    from = Math.max(1, to - 4);
-    const numbers: number[] = [];
-    for (let i = from; i <= to; i++) numbers.push(i);
-    return {
-      page,
-      pages,
-      total,
-      show: total > size,
-      numbers,
-      info: `Showing ${total ? (page - 1) * size + 1 : 0}–${Math.min(page * size, total)} of ${total}`
-    };
+    return { page, pages, total, first: (page - 1) * this.store.attentionSize(), unit: 'projects' };
   }
 
   readonly noResults = computed(() => this.paged('nores', this.noResultsAll()));
@@ -359,22 +348,18 @@ export class PfmOverviewTabComponent implements OnDestroy {
 
   trackGroup = (_: number, g: PfmGroup) => g.code;
 
-  onSearch(event: Event): void {
-    this.store.setAttentionSearch(this.store.attentionTab(), (event.target as HTMLInputElement).value);
-  }
-
   clearSearch(): void {
     this.store.setAttentionSearch(this.store.attentionTab(), '');
   }
 
-  goToPage(page: number): void {
-    const { pages } = this.currentPager();
-    if (page < 1 || page > pages) return;
-    this.store.setAttentionPage(this.store.attentionTab(), page);
-  }
-
-  onSize(event: Event): void {
-    this.store.setAttentionSize(Number((event.target as HTMLSelectElement).value));
+  /** The paginator: a new rows-per-page goes back to page 1 (in the store); otherwise the page it asks for. */
+  onPage(e: PaginatorState): void {
+    const size = e.rows ?? this.store.attentionSize();
+    if (size !== this.store.attentionSize()) {
+      this.store.setAttentionSize(size);
+      return;
+    }
+    this.store.setAttentionPage(this.store.attentionTab(), Math.floor((e.first ?? 0) / size) + 1);
   }
 
   /** WAI-ARIA tabs for the folders: arrows move and activate, Home / End jump. */
