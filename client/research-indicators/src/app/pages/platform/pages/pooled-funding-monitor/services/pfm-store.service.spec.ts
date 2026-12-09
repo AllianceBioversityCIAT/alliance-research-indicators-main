@@ -580,7 +580,7 @@ describe('PfmStoreService', () => {
       expect(store.sentOpen()).toBe(false);
       expect(store.sentFilter()).toBeNull();
       expect(store.sentPage()).toBe(1);
-      expect(store.sentSize).toBe(10);
+      expect(store.sentSize()).toBe(10);
       expect(store.sent()).toBeNull();
       expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
     });
@@ -849,7 +849,7 @@ describe('PfmStoreService', () => {
     });
 
     it('offers 5 / 10 / 20 rows per page', () => {
-      expect([...PFM_ATTENTION_PAGE_SIZES]).toEqual([5, 10, 20]);
+      expect([...PFM_ATTENTION_PAGE_SIZES]).toEqual([5, 10, 25, 50]);
     });
 
     describe('setAttentionTab', () => {
@@ -949,9 +949,9 @@ describe('PfmStoreService', () => {
         store.setAttentionPage('nores', 2);
         api.GET_PfmSyncedResults.mockClear();
 
-        store.setAttentionSize(20);
+        store.setAttentionSize(25);
         await flushAll();
-        expect(store.attentionSize()).toBe(20);
+        expect(store.attentionSize()).toBe(25);
         expect(store.attentionPage()).toEqual({ nores: 1, notsent: 1, rej: 1 });
         expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
         expect(store.rejected()).toHaveLength(1);

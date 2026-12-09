@@ -33,6 +33,8 @@ import { PfmGroupView, savePfmReturnState, takePfmReturnState } from '../pfm-ret
 
 /** Typing in the sent-results search waits this long before it asks the server. */
 const SENT_SEARCH_DEBOUNCE_MS = 300;
+/** Rows-per-page choices of the sent-results table (the Results Center's). */
+export const PFM_SENT_PAGE_SIZES = [5, 10, 25, 50];
 
 const EMPTY_FILTERS: PfmFilters = { project: null, sp: null, type: null, synced_month: null };
 
@@ -46,7 +48,7 @@ export const PFM_NOT_SENT_CHIP: PfmChip = 'need_attention';
 export const PFM_REJECTED_FETCH_SIZE = 100;
 
 /** Rows per page the Overview folders offer. */
-export const PFM_ATTENTION_PAGE_SIZES = [5, 10, 20] as const;
+export const PFM_ATTENTION_PAGE_SIZES = [5, 10, 25, 50] as const;
 
 @Injectable()
 export class PfmStoreService {
@@ -99,7 +101,8 @@ export class PfmStoreService {
   readonly sentFilter = signal<PfmSentFilter | null>(null);
   readonly sentSearch = signal('');
   readonly sentPage = signal(1);
-  readonly sentSize = 10;
+  /** Rows per page of the sent-results table: the Results Center choices. */
+  readonly sentSize = signal(10);
   /** Last page loaded; null until the list has been opened with the current scope. */
   readonly sent = signal<PfmSyncedResultsPage | null>(null);
   readonly sentState = signal<PfmSectionState>({ loading: false, error: false });
@@ -127,7 +130,7 @@ export class PfmStoreService {
       status: f?.kind === 'status' ? f.value : null,
       search: this.sentSearch().trim() || null,
       page: this.sentPage(),
-      limit: this.sentSize
+      limit: this.sentSize()
     };
   });
 
@@ -348,6 +351,18 @@ export class PfmStoreService {
     if (!Number.isInteger(page) || page < 1 || page === this.sentPage()) return;
     this.sentPage.set(page);
     if (this.sentOpen()) void this.loadSent();
+  }
+
+  /** The table paginator: a new page size goes back to page 1; anything unchanged does nothing. */
+  setSentPaging(page: number, size: number): void {
+    if (!PFM_SENT_PAGE_SIZES.includes(size)) return;
+    if (size !== this.sentSize()) {
+      this.sentSize.set(size);
+      this.sentPage.set(1);
+      if (this.sentOpen()) void this.loadSent();
+      return;
+    }
+    this.setSentPage(page);
   }
 
   retrySent(): Promise<void> {
