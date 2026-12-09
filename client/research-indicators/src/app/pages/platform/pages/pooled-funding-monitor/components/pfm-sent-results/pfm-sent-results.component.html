@@ -37,14 +37,18 @@
 
   @if (store.sentOpen()) {
     <div id="pfm-sent-body" class="mt-4" data-testid="pfm-sent-body">
-      <input
-        type="search"
-        class="w-full rounded-md border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)] px-3 py-2 text-[13px] text-[var(--ac-pfm-accent-navy)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)] sm:max-w-[26rem]"
-        placeholder="Find a result by code, title or project"
-        aria-label="Find a result by code, title or project"
-        data-testid="pfm-sent-search"
-        [value]="store.sentSearch()"
-        (input)="onSearch($event)" />
+      <!-- Same toolbar as the Results Center: the shared search with Clear Filters -->
+      <div class="flex flex-wrap items-center gap-3" data-testid="pfm-sent-toolbar">
+        <app-search-export-controls
+          class="w-fit max-w-full"
+          data-testid="pfm-sent-search"
+          [showApply]="false"
+          [showClear]="true"
+          [searchValue]="store.sentSearch()"
+          searchPlaceholder="Find a result by code, title or project"
+          (searchChange)="store.setSentSearch($event)"
+          (clear)="clear()" />
+      </div>
 
       @if (store.sentState().error) {
         <div class="mt-3 text-[13px] text-[var(--ac-pfm-danger-fg)]" role="alert" data-testid="pfm-sent-error">
@@ -54,95 +58,96 @@
           </button>
         </div>
       } @else if (firstLoad()) {
-        <div class="mt-3 h-40 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" aria-busy="true" data-testid="pfm-sent-skeleton"></div>
-      } @else if (rows().length === 0) {
-        <p class="m-0 mt-3 rounded-lg bg-[var(--ac-pfm-neutral-bg)] px-4 py-3 text-[13px] text-[var(--ac-pfm-neutral-fg)]" role="status" data-testid="pfm-sent-empty">
-          No result matches this filter.
-        </p>
+        <div class="mt-4 h-40 animate-pulse rounded-lg bg-[var(--ac-pfm-neutral-bg)]" aria-busy="true" data-testid="pfm-sent-skeleton"></div>
       } @else {
-        <div class="mt-3 overflow-x-auto" [class.opacity-60]="store.sentState().loading" [attr.aria-busy]="store.sentState().loading">
-          <table class="w-full border-collapse text-left text-[13px] text-[var(--ac-pfm-accent-navy)]" data-testid="pfm-sent-table">
-            <thead>
-              <tr class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ac-pfm-neutral-fg)]">
-                <th scope="col" class="px-2 py-2">Code</th>
-                <th scope="col" class="px-2 py-2">Result</th>
-                <th scope="col" class="px-2 py-2">Indicator</th>
-                <th scope="col" class="px-2 py-2">Project</th>
-                <th scope="col" class="px-2 py-2">Science Program</th>
-                <th scope="col" class="px-2 py-2">QA status in PRMS</th>
+        <!-- Edge to edge of the card, like the Results Center table; the page comes from the server -->
+        <div
+          class="-mx-5 -mb-5 mt-4 overflow-x-auto border-0 border-t border-solid border-[color:var(--ac-grey-200)] md:-mx-6 md:-mb-6"
+          [class.opacity-60]="store.sentState().loading"
+          [attr.aria-busy]="store.sentState().loading">
+          <p-table
+            [value]="rows()"
+            [lazy]="true"
+            [lazyLoadOnInit]="false"
+            [scrollable]="true"
+            [paginator]="total() > 0"
+            [first]="first()"
+            [rows]="store.sentSize()"
+            [totalRecords]="total()"
+            [rowsPerPageOptions]="pageSizes"
+            paginatorDropdownAppendTo="body"
+            [showCurrentPageReport]="true"
+            currentPageReportTemplate="Showing {first} to {last} of {totalRecords} results"
+            paginatorStyleClass="justify-end! border-t border-[color:var(--ac-grey-200)] bg-[color:var(--ac-white-1)] px-3 py-2"
+            [tableStyle]="{ 'min-width': '100%' }"
+            styleClass="p-datatable-gridlines table-custom-styles p-datatable-hoverable-rows"
+            aria-label="Results sent to CGIAR"
+            data-testid="pfm-sent-table"
+            (onPage)="onPage($event)">
+            <ng-template pTemplate="header">
+              <tr>
+                @for (h of headers; track h) {
+                  <th scope="col" class="atc-primary-blue-600 whitespace-nowrap">
+                    <div class="text-[14px] font-[500] leading-4.5">{{ h }}</div>
+                  </th>
+                }
               </tr>
-            </thead>
-            <tbody>
-              @for (r of rows(); track trackRow($index, r)) {
-                <tr class="border-0 border-t border-solid border-[color:var(--ac-pfm-surface-border)] align-middle" data-testid="pfm-sent-row" [attr.data-result-code]="r.row.result_code">
-                  <td class="whitespace-nowrap px-2 py-2">
-                    <div class="flex" data-testid="pfm-sent-code">
-                      <span
-                        class="min-w-[44px] rounded-l-lg px-2 py-1 text-center text-[12px] font-semibold"
-                        data-testid="pfm-sent-code-platform"
-                        [style.color]="r.colors.text"
-                        [style.background-color]="r.colors.background"
-                        >{{ r.platform }}</span
-                      ><span class="rounded-r-lg bg-[var(--ac-pfm-neutral-bg)] px-2 py-1 text-center text-[12px] text-[var(--ac-pfm-neutral-fg)]" data-testid="pfm-sent-code-number">{{ r.code }}</span>
-                    </div>
-                  </td>
-                  <td class="min-w-[12rem] max-w-[24rem] px-2 py-2">
-                    <a
-                      class="line-clamp-2 break-words text-inherit no-underline hover:underline focus-visible:underline focus-visible:outline focus-visible:outline-2"
-                      data-testid="pfm-sent-title-link"
-                      [routerLink]="r.link.commands"
-                      [queryParams]="r.link.queryParams"
-                      >{{ r.title }}</a
-                    >
-                  </td>
-                  <td class="min-w-[7rem] px-2 py-2" data-testid="pfm-sent-indicator">{{ r.row.type || '—' }}</td>
-                  <td class="px-2 py-2">
+            </ng-template>
+            <ng-template pTemplate="body" let-r>
+              <tr class="text-[14px]" data-testid="pfm-sent-row" [attr.data-result-code]="r.row.result_code">
+                <td class="min-w-[7.5rem]">
+                  <div class="flex text-[13px]" data-testid="pfm-sent-code">
                     <span
-                      class="inline-block cursor-help rounded-md bg-[var(--ac-pfm-neutral-bg)] px-2 py-0.5 text-[12px] text-[var(--ac-pfm-neutral-fg)]"
-                      tabindex="0"
-                      [pTooltip]="r.row.project_name ?? r.row.project_code"
-                      tooltipEvent="both"
-                      tooltipPosition="top"
-                      data-testid="pfm-sent-project"
-                      >{{ r.row.project_code }}<span class="sr-only"> {{ r.row.project_name }}</span></span
-                    >
-                  </td>
-                  <td class="min-w-[9rem] px-2 py-2" data-testid="pfm-sent-sp">
-                    @if (r.sp) {
-                      {{ r.sp }}
-                    } @else {
-                      <span class="text-[var(--ac-pfm-neutral-fg)]">—</span>
-                    }
-                  </td>
-                  <td class="min-w-[8rem] px-2 py-2" data-testid="pfm-sent-status">
-                    <app-custom-tag [statusName]="r.row.prms_status" [statusColor]="r.tone.fg" [statusBorder]="r.tone.border" [icon]="true" [iconColor]="r.tone.fg" [tiny]="true" />
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+                      class="min-w-[58px] max-w-[58px] rounded-l-lg px-2 py-1 text-center font-[600]"
+                      data-testid="pfm-sent-code-platform"
+                      [style.color]="r.colors.text"
+                      [style.background-color]="r.colors.background"
+                      >{{ r.platform }}</span
+                    ><span class="min-w-[43px] rounded-r-lg bg-[var(--ac-grey-200)] px-2 py-1 text-center text-[var(--ac-grey-700)]" data-testid="pfm-sent-code-number">{{ r.code }}</span>
+                  </div>
+                </td>
+                <td class="min-w-[14rem] max-w-[26rem] break-words">
+                  <a
+                    class="block text-inherit no-underline hover:underline focus-visible:underline"
+                    data-testid="pfm-sent-title-link"
+                    [routerLink]="r.link.commands"
+                    [queryParams]="r.link.queryParams">
+                    <div class="line-clamp-3 overflow-hidden xl:line-clamp-2" [appTruncatedTooltip]="r.title" tooltipPosition="top">{{ r.title }}</div>
+                  </a>
+                </td>
+                <td class="min-w-[8rem]" data-testid="pfm-sent-indicator">{{ r.row.type || '—' }}</td>
+                <td class="min-w-[6rem]">
+                  <span
+                    class="inline-block cursor-help rounded-lg bg-[var(--ac-pfm-neutral-bg)] px-2 py-1 text-[13px] text-[var(--ac-pfm-neutral-fg)]"
+                    tabindex="0"
+                    [pTooltip]="r.row.project_name ?? r.row.project_code"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                    data-testid="pfm-sent-project"
+                    >{{ r.row.project_code }}<span class="sr-only"> {{ r.row.project_name }}</span></span
+                  >
+                </td>
+                <td class="min-w-[10rem]" data-testid="pfm-sent-sp">
+                  @if (r.sp) {
+                    {{ r.sp }}
+                  } @else {
+                    <span class="text-[var(--ac-pfm-neutral-fg)]">—</span>
+                  }
+                </td>
+                <td class="min-w-[9rem]" data-testid="pfm-sent-status">
+                  <app-custom-tag [statusName]="r.row.prms_status" [statusColor]="r.tone.fg" [statusBorder]="r.tone.border" [icon]="true" [iconColor]="r.tone.fg" [tiny]="true" />
+                </td>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="emptymessage">
+              <tr>
+                <td [attr.colspan]="headers.length" class="!py-6 text-center text-[13px] text-[var(--ac-pfm-neutral-fg)]" role="status" data-testid="pfm-sent-empty">
+                  No result matches this filter.
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
         </div>
-        @if (showPager()) {
-          <nav class="mt-3 flex items-center justify-end gap-3 text-[13px] text-[var(--ac-pfm-neutral-fg)]" aria-label="Results sent to CGIAR pages" data-testid="pfm-sent-pager">
-            <button
-              type="button"
-              class="cursor-pointer rounded-md border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)] px-3 py-1 text-[var(--ac-pfm-accent-navy)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)] disabled:cursor-default disabled:opacity-50"
-              [disabled]="store.sentPage() <= 1"
-              data-testid="pfm-sent-prev"
-              (click)="store.setSentPage(store.sentPage() - 1)">
-              Previous
-            </button>
-            <span data-testid="pfm-sent-page">Page {{ store.sentPage() }} of {{ pages() }}</span>
-            <button
-              type="button"
-              class="cursor-pointer rounded-md border border-solid border-[color:var(--ac-pfm-surface-border)] bg-[var(--ac-pfm-surface)] px-3 py-1 text-[var(--ac-pfm-accent-navy)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)] disabled:cursor-default disabled:opacity-50"
-              [disabled]="store.sentPage() >= pages()"
-              data-testid="pfm-sent-next"
-              (click)="store.setSentPage(store.sentPage() + 1)">
-              Next
-            </button>
-          </nav>
-        }
       }
     </div>
   }

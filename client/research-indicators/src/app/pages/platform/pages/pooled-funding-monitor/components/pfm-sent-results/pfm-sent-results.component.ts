@@ -2,26 +2,31 @@
 // a pick in a Stats chart opens it on exactly that filter. State lives in the page store (it loads only while open).
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { TableModule, TablePageEvent } from 'primeng/table';
 import { TooltipModule } from 'primeng/tooltip';
+import { TruncatedTextTooltipDirective } from '@shared/directives/truncated-text-tooltip.directive';
+import { SearchExportControlsComponent } from '@shared/components/search-export-controls/search-export-controls.component';
 import { PLATFORM_COLOR_MAP } from '@shared/constants/platform-colors';
 import { PRMS_STATUS_BORDER, statusColor } from '@shared/constants/pfm-status-colors';
 import { RESULT_ENTRY_SOURCE_QUERY, RESULT_ENTRY_SOURCE_VALUE_PFM_MONITOR } from '@shared/constants/result-entry-source';
 import { buildResultLink } from '@shared/utils/result-link.util';
 import { CustomTagComponent } from '@shared/components/custom-tag/custom-tag.component';
-import { PfmSyncedResultRow } from '../../pfm.interfaces';
-import { PfmStoreService } from '../../services/pfm-store.service';
+import { PFM_SENT_PAGE_SIZES, PfmStoreService } from '../../services/pfm-store.service';
 
 @Component({
   selector: 'app-pfm-sent-results',
-  imports: [RouterLink, TooltipModule, CustomTagComponent],
+  imports: [RouterLink, TableModule, TooltipModule, TruncatedTextTooltipDirective, CustomTagComponent, SearchExportControlsComponent],
   templateUrl: './pfm-sent-results.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class PfmSentResultsComponent {
   readonly store = inject(PfmStoreService);
 
-  readonly pages = computed(() => Math.max(1, Math.ceil((this.store.sent()?.total ?? 0) / this.store.sentSize)));
-  readonly showPager = computed(() => (this.store.sent()?.total ?? 0) > this.store.sentSize);
+  readonly headers = ['Code', 'Result', 'Indicator', 'Project', 'Science Program', 'QA status in PRMS'];
+  readonly pageSizes = PFM_SENT_PAGE_SIZES;
+  readonly total = computed(() => this.store.sent()?.total ?? 0);
+  /** Index of the page's first row, which is what the paginator is driven by. */
+  readonly first = computed(() => (this.store.sentPage() - 1) * this.store.sentSize());
   /** First load of the list: nothing to show yet, so a skeleton instead of an empty-state line. */
   readonly firstLoad = computed(() => !this.store.sent() && !this.store.sentState().error);
 
@@ -49,9 +54,13 @@ export class PfmSentResultsComponent {
     })
   );
 
-  trackRow = (_: number, r: { row: PfmSyncedResultRow }) => r.row.result_code;
+  onPage(e: TablePageEvent): void {
+    this.store.setSentPaging(Math.floor(e.first / e.rows) + 1, e.rows);
+  }
 
-  onSearch(event: Event): void {
-    this.store.setSentSearch((event.target as HTMLInputElement).value);
+  /** Clear Filters: the search and the chart pick both go. */
+  clear(): void {
+    if (this.store.sentSearch()) this.store.setSentSearch('');
+    this.store.clearSentFilter();
   }
 }
