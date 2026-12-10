@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-03 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-04 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -134,7 +134,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-04 — Calculator and report rules (pure)
-- **Status:** todo · **Size:** M · **Depends:** T-03 (attribute shapes)
+- **Status:** done (2026-12-10, Reviewer PASS — `execution.md`) · **Size:** M · **Depends:** T-03 (attribute shapes)
 - **Requirements:** R-RPT-010 Details (only submitted values count; aggregation table rows One unit / SUM / AVERAGE / ALL_YES; % of target higher- and lower-is-better, rounded, capped at 100; target 0 → 100% (Q-20); no target → "Not set", excluded from averages; unit progress in *By unit*; no submitted value → "—", no %; client computes nothing), scenario *Drafts never count* incl. BUT must NOT include POD's 5 anywhere, R-RPT-010 AC.1, AC.2, AC.4 calculation half (changing `aggregation` changes the result); R-RPT-011 Details + AC.1; R-RPT-006 Details + AC.1 (Percentage 0–100, 101 refused; Count rejects decimals; Yes/No only 1/0); R-RPT-007 Details (missing items, one ordered list; evidence not checked before I3); R-RPT-022 AC.2 calculation half (no pairing or deduction — asserted again in T-17 with entries); DC-1
 - **Design:** §5.5 (steps 1–6), §5.1 step 4–5 (`ReportRules.validate`, `missingForSubmit`); D-RPT-5; §17 A-6, B-8
 - **Scope:**

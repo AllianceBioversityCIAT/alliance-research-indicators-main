@@ -239,3 +239,58 @@
   - reviewer: not reported by host, ended complete.
 - **Running totals vs budget:** tasks 3/26 · LOC ≈ 2,200 / 24,000 · review rounds 3/39. Within budget.
 - **Approval gate:** auto-approved (owner standing rule).
+
+### T-04 — Calculator and report rules (pure) — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:** all new, in `server/researchindicators/src/domain/entities/kpi-reporting/`:
+  - `kpi-report.calculator.ts` and its `.spec.ts` (79 tests)
+  - `report-rules.ts` and its `.spec.ts` (66 tests)
+- **Red run (observed, test-first against an inert stub):**
+  - Calculator: `Tests: 71 failed, 8 passed, 79 total`. For example, `SUM adds submitted values` expected `"value": 14` and received `null`.
+  - Rules: `38 failed, 28 passed, 66 total`. For example, `percent 101 refused` expected `above_max` and received `[]`.
+- **Falsifiers (each executed against the post-change code, then restored and checked with `diff`):**
+  - **(a) No SUBMITTED filter.** *Drafts never count* fails with `- "value": 10 / + "value": 15`. The chip reads `2 of 3` where `1 of 3` is expected. `Tests: 10 failed`.
+  - **(b) No `min(100, …)`.** The capped row fails with `- 100 / + 120`.
+  - **(c) value ÷ target for Decrease.** The row with value 20 fails with `- 50 / + 100`.
+  - **(d) Aggregation read from the label.** `6 failed`, all in the renamed run or the AC.4 test. The original-label run stays green.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - `npx jest src/domain/entities/kpi-reporting --coverage`: 4 suites / 168 tests.
+  - Coverage:
+    - Calculator: 100 / 100 / 100 / 100.
+    - `report-rules.ts`: 100 statements, 94.73 branches, 100 lines (floor: 90% lines).
+  - `npx eslint`: exit 0.
+  - Full server `npm test`: **550/550 suites, 7051 tests**. The Implementer's single failure in `control-lists.validation.spec.ts` did not reproduce; it was transient.
+- **Reviewer verdict:** **PASS** (opus, full review, lens checklist). No spec tension.
+  - §5.5 steps 1–6 hold in order, and all six method lines are covered.
+  - The calculator honours Q-20 (target 0 → 100), B-8, A-6, the cap, K-005 and the AC.4 flip.
+  - The fixture disqualifiers hold.
+  - The rules use child 4's metadata keys and rule codes.
+  - `missingForSubmit` returns `value, description, evidence`, and evidence is skipped before I3.
+- **ADVISORY (advisory, no rework):**
+  - *Risk:* `percent()` has no lower bound. Increase with target 10 and value −5 gives −50%. A seeded unit cannot reach this, because every seeded unit has min 0 or is boolean. It becomes reachable if an Admin adds a unit with `min` null. **Owner question** (see below).
+  - *Reliability:* lower-is-better with target 0 gives 0% for value > 0 and 100% for value 0. This follows the approved formula target ÷ value, and Q-20 covers only higher-is-better. **Owner question** (see below).
+  - *Reliability:* `decimalsOf` uses `toFixed(10)`, while child 4 reads the text. A value below 1e-10 is accepted and stored as 0, which is harmless.
+  - *Reliability:* the `submitted` and `draft` counts include every report row, not only contributing units. Unreachable today under §5.3 and the unique key.
+  - *Readability:* the files sit at the module root, while §2.1 draws a `services/` folder.
+- **Decisions:**
+  - **Placement convention:** new kpi-reporting providers go at the module root (T-03 and T-04 precedent), not under `services/`. Later tasks follow the same convention.
+  - The calculator input is nested: `unitOfMeasure: { label, code, aggregation }` and `direction: { label, code, lowerIsBetter }`. Only the metadata is read. T-09 and T-18 must pass this shape.
+  - `compute` takes no entries, because the stored value already includes the entries sum (§5.1 step 6).
+  - `validate` returns `{ field: 'value', rule }[]` using child 4's codes. T-06 maps them to 400.
+- **Open owner questions (recorded, no code change):**
+  - **OQ-T04-1:** should % of target be clamped at 0 for negative values?
+  - **OQ-T04-2:** is 0% the intended result for lower-is-better with target 0 and value > 0?
+- **Requirements covered:**
+  - R-RPT-010: Details, *Drafts never count*, AC.1, AC.2, and the calculation half of AC.4.
+  - R-RPT-011: Details and AC.1.
+  - R-RPT-006: Details and AC.1.
+  - R-RPT-007: Details.
+  - R-RPT-022 AC.2: calculation half.
+  - DC-1.
+- **spawns:**
+  - implementer: 24 calls, 137,113 tokens, ended complete.
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 4/26 · LOC ≈ 3,150 / 24,000 · review rounds 4/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).
