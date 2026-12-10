@@ -100,6 +100,7 @@ import { ControlListsModule } from './control-lists/control-lists.module';
 import { OrganizationalStructureModule } from './organizational-structure/organizational-structure.module';
 import { StrategyFrameworkModule } from './strategy-framework/strategy-framework.module';
 import { InstitutionalKpisModule } from './institutional-kpis/institutional-kpis.module';
+import { KpiReportingModule } from './kpi-reporting/kpi-reporting.module';
 import { StrategicObjectivesModule } from './strategic-objectives/strategic-objectives.module';
 import { ImpactOutcomesModule } from './impact-outcomes/impact-outcomes.module';
 import { ResultImpactOutcomesModule } from './result-impact-outcomes/result-impact-outcomes.module';
@@ -216,6 +217,7 @@ import { ImpersonationModule } from './impersonation/impersonation.module';
     OrganizationalStructureModule,
     StrategyFrameworkModule,
     InstitutionalKpisModule,
+    KpiReportingModule,
     StrategicObjectivesModule,
     ImpactOutcomesModule,
     ResultImpactOutcomesModule,

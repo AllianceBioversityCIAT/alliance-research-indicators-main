@@ -99,3 +99,78 @@
   - reviewer: not reported by host, ended complete.
 - **Running totals vs budget:** tasks 1/26 · LOC ≈ 330 (diff) / 24,000 · review rounds 1/39. Within budget.
 - **Approval gate:** auto-approved (owner standing rule, see Document Control).
+
+### T-02 — Reports and history tables, entities, module shell, route registration — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:**
+  - New:
+    - `server/researchindicators/src/db/migrations/1797000000002-createKpiReports.ts`
+    - `server/researchindicators/src/db/migration-specs/1797000000002-createKpiReports.spec.ts`
+    - `server/researchindicators/src/domain/entities/kpi-reporting/`:
+      - `kpi-reporting.module.ts`
+      - `kpi-reporting.errors.ts`
+      - `kpi-reporting.types.ts`
+      - `entities/kpi-report.entity.ts`
+      - `entities/kpi-report-history.entity.ts`
+      - `entities/kpi-reporting.entities.spec.ts`
+    - `server/researchindicators/test/kpi-reporting-schema.integration-spec.ts`
+  - Modified:
+    - `src/domain/routes/main.routes.ts`
+    - `src/domain/entities/entities.module.ts`
+- **Red run (observed, greenfield):**
+  - Falsifier A: `last_saved_by` as `int`, with `@@foreign_key_checks`=1. Result: `ER_FK_INCOMPATIBLE_COLUMNS` on `FK_ikpir_last_saved_by`.
+  - Falsifier B: a plain INDEX instead of UNIQUE. Result: `✕ refuses a second report for the same KPI-year and unit with ER_DUP_ENTRY — Received promise resolved instead of rejected`, `Tests: 2 failed, 6 passed`.
+
+  Both files were restored and checked with `diff` against the backup.
+- **Implementer verification:**
+  - Up on scratch: `Migration CreateKpiReports1797000000002 has been executed successfully.`
+  - Down refusal with 1 report: `Error: Cannot revert 1797000000002: 1 institutional_kpi_reports row(s) exist. Dropping the table would lose report data; delete them deliberately first.`
+  - Revert with 0 rows: tables gone. Then re-applied.
+  - No-diff `migration:generate` on the test datasource: 8 lines mention the new tables. All 8 drop and re-add FKs on `sec_users(sec_user_id)`, which comes from existing drift: `sec_user_id` is AUTO_INCREMENT in the DB but not in the entity, and `pi_delegates` is affected the same way. There are no CREATE, column, index or unique changes.
+  - `npm run test:e2e -- app.e2e-spec`: 1/1.
+  - The partial table left by falsifier A was dropped by hand on scratch.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - `npx jest src/domain/entities/kpi-reporting src/db/migration-specs src/domain/entities/entities.module src/domain/routes --silent`: 38 suites / 319 tests.
+  - `npm run test:integration -- kpi-reporting-schema`: 8/8.
+  - Full server `npm test`: **545/545 suites, 6875 tests**.
+  - `npm run build`: exit 0.
+  - `npx eslint` on all touched paths: exit 0.
+- **Reviewer verdict:** **PASS** (opus, lens checklist).
+  - The columns and types match design §3.2, and all user columns are `bigint`.
+  - The unique key and the 5 RESTRICT FKs are present.
+  - `recorded_at` is used rather than `created_at` (A-9), and `carnet` is nullable (B-5).
+  - The module is registered in both `main.routes.ts` and `EntitiesModule` (KZ-017).
+  - The `down` refusal follows §11.
+  - All of the Implementer's assumptions agree with §3.2.
+- **ADVISORY (advisory, no rework):**
+  - *Reliability:* the "unknown user FK" integration test uses an invalid unit and an invalid user at once, so either FK can satisfy the regex. The user FK is still proven by the 5-RESTRICT-FK count and by falsifier A.
+  - *Risk:* `afterAll` in `kpi-reporting-schema.integration-spec.ts` deletes every report and history row for the first two KPI-year ids, not only the rows it created. Later report-writing integration specs (T-05, T-06, T-09) could lose rows if suites run concurrently. **Forward pointer:** carry this into the T-06 and T-09 briefs. Those specs must scope their fixtures and cleanup to their own ids, and the conflict must be watched when the full integration suite runs.
+  - *Readability:* the `idx_ikpir_*` and `idx_ikpirh_*` names abbreviate the table name. They are consistent with the FK names.
+  - *Readability:* the history test selects `created_at` but never asserts on it.
+  - *Resilience:* in `down`, the count and the DROP are not atomic. Reverts are offline.
+- **Not Done / Assumptions (verbatim summary from the Implementer):**
+  - Scope notes only: the full integration set was not re-run (the 9 non-KPI drift suites), and route reachability is not proven because there is no controller until T-10.
+  - Assumptions:
+    - `submitted_by` is bigint NULL with no FK.
+    - `carnet` is varchar(10) NULL.
+    - `last_saved_at` is NOT NULL.
+    - `recorded_at` defaults to CURRENT_TIMESTAMP(3).
+    - Each FK column has an explicit index.
+
+  No owed item, and the Reviewer confirmed all of these against §3.2.
+- **Decisions:**
+  - HTTP reachability is deferred to T-10, where an e2e request must prove it.
+- **Issues:**
+  - The scratch `sec_users.sec_user_id` drift makes `migration:generate` drop and re-add every FK to it.
+- **Scratch DB state at close:** `1797000000002` applied; 0 report rows, 0 history rows.
+- **Requirements covered:**
+  - R-RPT-005 Details, and the storage half of AC.1 (the unique key).
+  - R-RPT-009 Details (the entry fields and the append-only table).
+  - NFR-RPT-003.
+- **spawns:**
+  - implementer: 31 calls, 154,666 tokens, ended complete.
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 2/26 · LOC ≈ 1,160 / 24,000 · review rounds 2/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).

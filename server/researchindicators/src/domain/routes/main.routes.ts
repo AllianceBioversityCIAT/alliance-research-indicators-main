@@ -78,6 +78,7 @@ import { ControlListsModule } from '../entities/control-lists/control-lists.modu
 import { OrganizationalStructureModule } from '../entities/organizational-structure/organizational-structure.module';
 import { StrategyFrameworkModule } from '../entities/strategy-framework/strategy-framework.module';
 import { InstitutionalKpisModule } from '../entities/institutional-kpis/institutional-kpis.module';
+import { KpiReportingModule } from '../entities/kpi-reporting/kpi-reporting.module';
 import { StrategicObjectivesModule } from '../entities/strategic-objectives/strategic-objectives.module';
 import { ImpactOutcomesModule } from '../entities/impact-outcomes/impact-outcomes.module';
 import { PiDelegatesModule } from '../entities/pi-delegates/pi-delegates.module';
@@ -289,6 +290,10 @@ const children: Routes = [
   {
     path: 'institutional-kpis',
     module: InstitutionalKpisModule,
+  },
+  {
+    path: 'kpi-reporting',
+    module: KpiReportingModule,
   },
   {
     path: 'configuration',

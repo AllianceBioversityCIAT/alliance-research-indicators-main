@@ -1,0 +1,20 @@
+// @akili-spec institutional-performance/kpi-reporting
+import { Module } from '@nestjs/common';
+import { ControlListsModule } from '../control-lists/control-lists.module';
+import { InstitutionalKpisModule } from '../institutional-kpis/institutional-kpis.module';
+import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
+
+/**
+ * KPI reporting module shell (kpi-reporting design 2.1). Controller, services
+ * and repositories arrive with later tasks. The route node is `main.routes.ts`
+ * (`kpi-reporting`); this module is also imported by `EntitiesModule` (KZ-017:
+ * the route node alone does not mount it).
+ */
+@Module({
+  imports: [
+    InstitutionalKpisModule,
+    OrganizationalStructureModule,
+    ControlListsModule,
+  ],
+})
+export class KpiReportingModule {}

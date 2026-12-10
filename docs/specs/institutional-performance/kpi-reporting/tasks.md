@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01, T-02 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -98,7 +98,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`
 
 ### T-02 — Reports and history tables, entities, module shell, route registration
-- **Status:** todo · **Size:** M · **Depends:** T-01 (migration order)
+- **Status:** done (2026-12-10, Reviewer PASS — `execution.md`) · **Size:** M · **Depends:** T-01 (migration order)
 - **Requirements:** R-RPT-005 Details (one report per KPI-year and unit; *Not started* = no row; version), R-RPT-005 AC.1 storage half (at most one report — unique key), R-RPT-009 Details (entry fields: report, action, person carnet + name, capacity, time, changes; append-only), NFR-RPT-003 (unique key; FK RESTRICT)
 - **Design:** §2.1 (module layout), §3.2 (`institutional_kpi_reports`, `institutional_kpi_report_history` incl. `carnet`, `recorded_at`), §3.5 (`1797000000002 createKpiReports`), §11 (backout: `down` fails when reports exist); P-22; §17 A-9, B-5
 - **Scope:**
