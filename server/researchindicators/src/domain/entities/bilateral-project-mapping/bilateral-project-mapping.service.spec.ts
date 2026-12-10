@@ -807,7 +807,31 @@ describe('BilateralProjectMappingService', () => {
       expect(result.source).toBe(MappingSourceEnum.MANUAL);
       expect(result.clarisa_external_code).toBe('KEEP');
       expect(result.is_active).toBe(false);
-      expect(mockClarisaProjectsService.findProjectById).not.toHaveBeenCalled();
+    });
+
+    it('finishes the CLARISA lookup before opening the locking transaction', async () => {
+      const order: string[] = [];
+      mockClarisaProjectsService.findProjectById.mockImplementation(
+        async () => {
+          order.push('clarisa');
+          return { id: 7, external_code: 'B-NEW' };
+        },
+      );
+      mockDataSource.transaction.mockImplementation(async (fn) => {
+        order.push('transaction');
+        return fn({ getRepository: txGetRepository });
+      });
+      lockLookup(null);
+      txCreate.mockImplementation((row) => row);
+      txSave.mockImplementation(async (row) => ({ id: 30, ...row }));
+
+      const result = (await service.create(
+        { agresso_agreement_id: 'A2000', clarisa_project_id: 7 },
+        fakeUser,
+      )) as UpsertResult;
+
+      expect(order).toEqual(['clarisa', 'transaction']);
+      expect(result.clarisa_external_code).toBe('NEW');
     });
 
     it('retries once when the first transaction fails with errno 1213', async () => {

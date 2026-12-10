@@ -490,6 +490,10 @@ export class BilateralProjectMappingService {
     const actorUserId = user.sec_user_id;
     const agreementId = dto.agresso_agreement_id.trim();
     const reportingYear = await this.reportingYearResolver.resolve();
+    // Resolved before the transaction so no CLARISA call (possibly a cold
+    // full-feed fetch) runs while the pessimistic_write row lock is held.
+    // Used only when the row is created or its project changes.
+    const externalCode = await this.externalCodeFor(dto.clarisa_project_id);
 
     return this.dataSource.transaction(async (manager) => {
       const txRepo = manager.getRepository(BilateralProjectMapping);
@@ -506,9 +510,7 @@ export class BilateralProjectMappingService {
           reporting_year: reportingYear,
           clarisa_project_id: dto.clarisa_project_id,
           clarisa_project_short_name: dto.clarisa_project_short_name ?? null,
-          clarisa_external_code: await this.externalCodeFor(
-            dto.clarisa_project_id,
-          ),
+          clarisa_external_code: externalCode,
           // A person submitted this insert. A submitted source is ignored
           // (R-APM-006 AC.5).
           source: MappingSourceEnum.MANUAL,
@@ -532,9 +534,7 @@ export class BilateralProjectMappingService {
       // project. Submitted source is ignored (FB-1).
       existing.source = MappingSourceEnum.MANUAL;
       if (projectChanged) {
-        existing.clarisa_external_code = await this.externalCodeFor(
-          dto.clarisa_project_id,
-        );
+        existing.clarisa_external_code = externalCode;
       }
       if (dto.confidence_score !== undefined) {
         existing.confidence_score = dto.confidence_score;
