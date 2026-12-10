@@ -2,19 +2,19 @@
 
 - **Module:** institutional-performance — server + client
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** **draft rev 2** — Phase 1; owner answers of 2026-12-07 applied: Q-17 agreed, Q-18 inverted formula for *Decrease* (revised the same day), Q-19 yes
+- **Status:** **rev 3** — Phase 1 passed 2026-12-07 (owner answers applied: Q-17 agreed, Q-18 inverted formula for *Decrease*, revised the same day; Q-19 yes). Rev 3 (2026-12-10, Phase 2 gate): Q-20 added to R-RPT-010 (design review B-9); the *Depends on* line updated
 - **Depth:** **Full** — new module (reports, shared contributions, evidence, history), the first permission granted by org-structure membership, file storage, changes to the delivered KPI setup (publication, unit-removal block, STAR source), an `app_config` switch, and a calculation contract the dashboard (child 6) will reuse
 - **Type:** Change · **Deliverable:** software · **AI Agent:** no · **Approval Mode:** `gated`
 - **Owner:** Manuel Almánzar (IBD, product owner, source author) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Parent spec:** [`../family.md`](../family.md), child 5. F-2, F-5, F-7 and F-9 apply as written. **F-1 and F-4 carry child-5 exceptions** (family amendment 2026-12-07)
-- **Depends on:** `institutional-performance/institutional-indicators` (child 4), currently **`active`**: T-01…T-17 are delivered and T-18 is pending. Execution waits for it (proposal R-1)
+- **Depends on:** `institutional-performance/institutional-indicators` (child 4), **done** (archived 2026-12-09), so proposal R-1 is satisfied
 - **Extends:** child 4 (R-KPI-004, R-KPI-012, R-KPI-013, R-KPI-019, R-KPI-021) and `changes/kpi-reporting-year`
 - **Linked PRD section:** [`docs/prd.md`](../../../prd.md) — admin tools
 - **Linked tickets:** none known (proposal R-8)
 - **Proposal:** [`proposal.md`](proposal.md), rev 3, approved 2026-12-07. Decisions are cited as `D-n`. **Source:** [`source/Report-KPIs-Specification.md`](source/Report-KPIs-Specification.md); source rules are cited as `src BR-…`, `src US-…` and `src §…`
 - **Visual reference:** Claude Design canvas v89, page *Report KPIs* (proposal §8, D-13). Screenshots are captured into `mockup/` at Phase 2
 - **Delivery:** four increments, in order (proposal §5.1). Each requirement names its increment as **[I1]…[I4]**
-- **Last updated:** 2026-12-07
+- **Last updated:** 2026-12-10
 
 ## 1. Executive summary
 
@@ -299,6 +299,7 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
   - **lower is better** (*Decrease*): target ÷ value × 100. A value of 0 reads 100%. Example: target 10 days → 5 days = 100%, 10 days = 100%, 20 days = 50%.
   - No 2026 seeded KPI is *Decrease* today (C-14); the rule is in place for later years and for edits in KPI setup.
   - Which rule applies is read from a new **system attribute `lower_is_better`** (`BOOLEAN`, required, default No) on the `kpi.direction` control list, seeded Yes for *Decrease* and No for the others — never from the label (child 4 R-KPI-004 principle).
+  - **Target 0** with higher is better: any value ≥ 0 reads 100% (Q-20, owner 2026-12-07).
   - A KPI-year without a target shows *"Not set"* and is excluded from every average.
 - **Unit progress** = unit value ÷ unit target × 100 (or unit target ÷ unit value × 100 when lower is better), capped at 100%, only in *By unit* mode.
 - **No submitted value yet:** the value reads "—" and % of target is not computed. The KPI still counts in *Partial / Complete*.
@@ -313,7 +314,7 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 **Acceptance criteria**
 - [ ] AC.1 — Each table row is covered by a test on the service with mixed Draft and Submitted reports; the % cap is checked at 100%, below and above it; a *Decrease* KPI uses target ÷ value (target 10 → values 5, 10, 20 give 100%, 100%, 50%), and a value of 0 gives 100% (Q-18).
 - [ ] AC.4 — The `aggregation` attribute exists on `kpi.unit_of_measure` as a system attribute with the seeded values above; changing a value's `aggregation` changes the calculation with no code change. The `lower_is_better` attribute exists on `kpi.direction` as a system attribute, Yes only for *Decrease*.
-- [ ] AC.2 — A KPI without a target → "Not set", and it is excluded from averages and from "reaching target" counts.
+- [ ] AC.2 — A KPI without a target → "Not set", and it is excluded from averages and from "reaching target" counts; a target of 0 with higher is better → 100% (Q-20); a KPI with a target but no submitted value has no % and is not "reaching target".
 - [ ] AC.3 — The dashboard read (R-RPT-018) and the pages return the same numbers for the same data.
 
 ### R-RPT-011 — Partial / Complete (src §5.5, US-08)

@@ -102,3 +102,7 @@ JUDGMENT: APPROVED ✅
 The design's migrations were renumbered from `17952000000NN` to `17965000000NN`, after the newest migration on `origin/dev` (`1796400219042`). JD-S5's `1795200000001 extendKpiChangeLogActions` is now `1796500000001`. Ledger row P-8 was rewritten to cover every remote branch. Content and order of the migrations are unchanged.
 
 The outside-the-target stale text listed in the frozen ledger was fixed the same day, outside this review: `proposal.md` §5.1 (Q-11) and §5.4 (Q-8) now cite the answers; fact 3.10 is corrected (no HTTP upload endpoint exists in STAR; the AI ROAR broker only types a `Multer.File` argument); `family.md` child 6 now reads only Published KPI-years.
+
+## Note after the terminal state (2026-12-10, not re-judged)
+
+At the Phase 2 gate the design was adjusted without re-judgment (*Adjust and continue*): the migrations were renumbered again, from `17965000000NN` to `17970000000NN`, after `1796915981034` landed on `dev`, `staging` and `main`; JD-S5's migration is now `1797000000001`. Every open warning above (JD-W2…W5, JD-N1…N5, A-6…A-18, B-4…B-23) now has a decision or an owning task in design §17. P-24 (Playwright sign-in) was added as a new `UNVERIFIED` premise.

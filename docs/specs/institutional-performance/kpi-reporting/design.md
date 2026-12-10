@@ -6,14 +6,14 @@
 | --- | --- |
 | Spec path | `docs/specs/institutional-performance/kpi-reporting/` |
 | Parent spec | `institutional-performance` (child 5 of `family.md`) |
-| Requirements | `requirements.md` draft rev 2 (Q-17, Q-18, Q-19 answered 2026-12-07) |
-| Status | **draft** — Phase 2, awaiting the owner's gate |
+| Requirements | `requirements.md` rev 3 (Q-17, Q-18, Q-19 answered 2026-12-07; Q-20 added 2026-12-10) |
+| Status | **approved 2026-12-10** — Phase 2 gate passed with *Adjust and continue* (David Casañas, on the strength of judgment-day APPROVED). The adjustments are listed in §17; none was re-judged |
 | Depth | Full: new module, schema in three modules, file storage, a new test runner |
 | Approval Mode | `gated` |
 | AI Agent | no |
 | Increments | I1 core reporting · I2 shared contributions · I3 evidence · I4 STAR KPIs (proposal D-1) |
-| Depends on | child 4 `institutional-indicators` (T-18 pending; seam, completeness, change log, `KPI.REPORTING_YEAR`) |
-| Base commit | `908899e92` |
+| Depends on | child 4 `institutional-indicators`, **done** (archived 2026-12-09; seam, completeness, change log, `KPI.REPORTING_YEAR`) |
+| Base commit | `908899e92`; re-checked at `94aedd940` on 2026-12-10: `git diff --stat 908899e92 94aedd940 -- server/researchindicators/src client/research-indicators/src` → empty, so every verified premise still holds |
 
 **What the owner decides at this gate** (each has a section below):
 
@@ -126,7 +126,7 @@ client/research-indicators/e2e/             # Playwright (D-12, §10)
 
 - Route `institutional-indicators/report-kpis` and `institutional-indicators/report-kpis/:year/:kpiYearId`, lazy `loadComponent`, no role guard (every signed-in user, D-9). They sit under the platform shell's existing auth guard.
 - Sidebar: a new top-level group **Institutional Indicators** with the item **Report KPIs**. It is **not** behind `canAccessOdsAdmin()` (`alliance-sidebar.component.ts:124`).
-- The KPI-setup pickers move or are re-exported for reuse. `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` live in `ods-admin/kpi-setup/components/`. They gain an `excludeIds` input so the report's own unit cannot be picked. Their KPI setup consumers stay unchanged.
+- The KPI-setup pickers move or are re-exported for reuse. `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` live in `pages/platform/pages/administration/ods-admin/kpi-setup/components/` (path corrected 2026-12-10; `find client/research-indicators/src/app -name 'kpi-unit-picker*'`). They gain an `excludeIds` input so the report's own unit cannot be picked. Their KPI setup consumers stay unchanged.
 
 ---
 
@@ -158,7 +158,7 @@ client/research-indicators/e2e/             # Playwright (D-12, §10)
 | `last_saved_at` | datetime | |
 | `last_saved_capacity` | varchar(16) | `UNIT` or `ADMIN` |
 | `submitted_by` / `submitted_at` | bigint NULL / datetime NULL | Cleared on Reopen |
-| **unique** | `uq_kpi_report_year_unit (kpi_year_id, org_unit_id)` | One report per KPI-year and unit. Two concurrent first saves: the loser hits the key and gets the version `409` (NFR-RPT-003) |
+| **unique** | `uq_kpi_report_year_unit (kpi_year_id, org_unit_id)` | One report per KPI-year and unit. Two concurrent first saves are serialised by the KPI-year lock (§5.1 step 0): the second one sees the new row and gets the version `409`. The key is the database backstop if a path ever skips the lock (NFR-RPT-003; JD-W2) |
 
 **`institutional_kpi_report_history`** [I1] — append-only, the same pattern as `org_unit_change_log` (child 4 P-15)
 
@@ -167,10 +167,10 @@ client/research-indicators/e2e/             # Playwright (D-12, §10)
 | `id` | bigint PK | |
 | `report_id` | bigint FK → reports (RESTRICT) | Reports are never deleted while history exists |
 | `action` | `enum('SAVE_DRAFT','SUBMIT','REOPEN','ADMIN_EDIT')` | |
-| `sec_user_id`, `user_name` | bigint FK, varchar(255) | The name is snapshotted, so the history reads correctly after the user leaves |
+| `sec_user_id`, `user_name`, `carnet` | bigint FK, varchar(255), varchar NULL | The name and carnet are snapshotted, so the history reads correctly after the user leaves (R-RPT-009 asks for the carnet; B-5) |
 | `capacity` | varchar(64) | Unit acronym, or `Admin` |
 | `changes` | json | `{ field: { old, new } }`; `sharedContributions` and `evidence` as whole-list snapshots [I2, I3] |
-| `created_at` | datetime(3) | |
+| `recorded_at` | datetime(3) | Not named `created_at`, which `AuditableEntity` already maps (A-9) |
 
 **`institutional_kpi_shared_contributions`** [I2]: `id`, `report_id` FK (CASCADE), `value decimal(18,4)`, `description text NOT NULL`, `position smallint`.
 
@@ -180,7 +180,7 @@ client/research-indicators/e2e/             # Playwright (D-12, §10)
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `id`, `report_id` FK NOT NULL (CASCADE) | | Every item belongs to a report row from the start: R7 creates the Draft report when none exists (§5.1). No unattached uploads exist, so nothing needs a sweep |
+| `id`, `report_id` FK NOT NULL (CASCADE) | | Every item belongs to a report row from the start: R7 creates the Draft report when none exists (§5.1). A crash between upload and commit, or a failed best-effort delete, can still leave an orphan drive item; it is logged with its item id and folder path, and no automatic sweep is built (JD-N1, §7.2) |
 | `kind` | `enum('FILE','LINK')` | |
 | `url` | varchar(2048) NULL | LINK: `http(s)` only |
 | `label` | varchar(255) NULL | |
@@ -198,7 +198,7 @@ One migration adds two system attributes through the same insert path as `kpi-li
 | `kpi.unit_of_measure` | `aggregation` | CHOICE `SUM`,`AVERAGE`,`ALL_YES` | yes | `SUM` | Count, USD → `SUM`; Percentage, Score, Ratio, Days → `AVERAGE`; Yes/No → `ALL_YES` |
 | `kpi.direction` | `lower_is_better` | BOOLEAN | yes | `false` | Decrease → `true`; Increase, Maintain within range → `false` |
 
-The migration looks values up by `(list key, value code)`, not by numeric id. Its `down` removes only these two attributes and their value rows.
+The migration follows child 4's seed: values are resolved by **fixed value id** (unit of measure 1–7, direction 8–10), after asserting that each id belongs to its list, never by code or label (`kpi-list-attributes.seed.ts:16-18,40-60`; JD-W5). The seeded names above match the control-lists seed (`control-lists.seed.ts:176-249`: 1 Percentage, 2 Count, 3 Days, 4 Score, 5 USD, 6 Ratio, 7 Yes/No, 8 Increase, 9 Decrease, 10 Maintain within range; read 2026-12-10). Its `down` removes only these two attributes and their value rows. A unit of measure or direction added later gets the attribute's default (`SUM`, `false`) through child 4's default back-fill (B-11); the task confirms that path.
 
 ### 3.4 Reporting switch (Q-16) [I1]
 
@@ -213,18 +213,18 @@ The migration looks values up by `(list key, value code)`, not by numeric id. It
 
 ### 3.5 Migrations (append-only; numbers checked again at T-01)
 
-Numbered after the newest migration on `origin/dev` (`1796400219042`, P-8), not only after this branch's last one, so they stay in order once the branch reaches `dev`.
+Numbered after the newest migration on any remote branch (`1796915981034-addOrcidIdToAllianceUserStaff`, on `origin/dev`, `origin/staging` and `origin/main` since 2026-12-10, P-8), not only after this branch's last one, so they stay in order once the branch reaches `dev`. Renumbered on 2026-12-10 from `17965…` to `17970…`.
 
 | # | Name | Content | Inc. |
 | --- | --- | --- | --- |
-| `1796500000000` | `addKpiYearStatus` | `status` column + index; existing rows `DRAFT` | I1 |
-| `1796500000001` | `extendKpiChangeLogActions` | `institutional_kpi_change_log.action` enum + `'publish','unpublish'` (P-23); `KpiChangeAction` and the history labels follow | I1 |
-| `1796500000002` | `createKpiReports` | reports + history | I1 |
-| `1796500000003` | `seedKpiReportingAttributes` | §3.3 | I1 |
-| `1796500000004` | `seedKpiReportingOpen` | §3.4 | I1 |
-| `1796500000005` | `createKpiSharedContributions` | two tables | I2 |
-| `1796500000006` | `createKpiReportEvidence` | evidence table | I3 |
-| `1796500000007` | `addKpiYearStarSource` | `star_source` | I4 |
+| `1797000000000` | `addKpiYearStatus` | `status` column + index; existing rows `DRAFT` | I1 |
+| `1797000000001` | `extendKpiChangeLogActions` | `institutional_kpi_change_log.action` enum + `'publish','unpublish'` (P-23); `KpiChangeAction` and the history labels follow | I1 |
+| `1797000000002` | `createKpiReports` | reports + history | I1 |
+| `1797000000003` | `seedKpiReportingAttributes` | §3.3 | I1 |
+| `1797000000004` | `seedKpiReportingOpen` | §3.4 | I1 |
+| `1797000000005` | `createKpiSharedContributions` | two tables | I2 |
+| `1797000000006` | `createKpiReportEvidence` | evidence table | I3 |
+| `1797000000007` | `addKpiYearStarSource` | `star_source` | I4 |
 
 The Dev pipeline applies migrations on merge to `dev` (root `CLAUDE.md` §4.3, 2026-08-27 correction). On Prod this is unverified.
 
@@ -278,7 +278,7 @@ Literal routes (`context`, `read`, `evidence`) are declared **before** `/:kpiYea
 
 ### 5.1 Write pipeline (R3, R4, R5, R7)
 
-All of it runs in one transaction.
+All of it runs in one transaction. **R7 is the exception** (JD-N1): it runs the gates of step 3 once read-only, uploads, and only then runs this pipeline from step 0, re-running every gate (§7.2 *Order of R7*).
 
 0. Lock the KPI-year row: `SELECT … FOR UPDATE` on `institutional_kpi_years`. This serialises writes per KPI-year, so a joint-reporting change in KPI setup and a report save cannot interleave.
 1. Validate the DTO shape (`class-validator`). Values are JSON numbers with |x| < 1e14 and ≤ 4 decimals.
@@ -331,7 +331,7 @@ stateDiagram-v2
 
 | Action | Gates | On success |
 | --- | --- | --- |
-| Publish | lock the portfolio row (child 4 D-KPI-17) → version → `completeness(state)` empty (`kpi-rules.service.ts:316`) | change-log `publish` (new enum value, migration `1796500000001`) |
+| Publish | lock the portfolio row (child 4 D-KPI-17) → version → `completeness(state)` empty (`kpi-rules.service.ts:316`) | change-log `publish` (new enum value, migration `1797000000001`) |
 | Back to draft | version → report-count seam `reports = 0` | change-log `unpublish` |
 | K5 edit of a Published KPI-year | after child 4's own rules, `completeness` of the **new** state must be empty, else 409 `{ missing }` | — |
 | K5 unit removal | for each removed unit with a report row (Draft or Submitted) → 409 naming the unit and status | — |
@@ -455,7 +455,8 @@ Reads (R0–R2, R6, R8–R9) are open to any authenticated user (D-9). R0 return
 | Upload | Server creates an upload session; the **browser** PUTs the bytes (`createUploadSession`); a server-side variant `uploadFromStream` exists | **Server-side only** (as `uploadFromStream`): R7 receives the file through `multer` (memory, 10 MB limit), validates it, creates the session and PUTs it in one request with an **explicit `Content-Length`** (their production failure without it) and a 30 s timeout |
 | Reading | A sharing link (`createLink`, scope `anonymous` or `organization`) stored and opened by the user | **No sharing links.** R8 proxies Graph `/items/{id}/content` after STAR's own authentication, so every signed-in STAR user reads (D-9) and nobody else does. This avoids their documented problem: revoking an anonymous link is not reliable |
 | Delete | Graph delete | Removing an item from a report deletes the drive item after the database commit; a failed delete is logged, never shown to the user |
-| Failed save after upload | — | R7 uploads before the transaction commits. If the transaction then fails (gate, version, cap), R7 deletes the drive item it just created; a failed delete is logged with the item id |
+| Order of R7 (JD-N1, 2026-12-10) | — | **(1)** the §5.1 gates run read-only, without the lock, so a refused caller never pushes a file; **(2)** the file is validated and uploaded, outside any database lock, so a slow Graph call (up to 30 s) never blocks KPI-year writes; **(3)** the transaction takes the KPI-year lock, **re-runs every gate** and the 10-item cap, attaches the item, writes history and commits. If step 3 fails, R7 deletes the drive item it just created; a failed delete, or a crash between steps 2 and 3, leaves an orphan, which is logged with its item id and `folder_path`. No automatic sweep is built |
+| History for R7 (JD-N2) | — | An upload **is** a change. R7 on a missing or Draft report writes `SAVE_DRAFT`; an ODS editor's R7 on a Submitted report writes `ADMIN_EDIT`. `changes` = `{ evidence: { old: [...], new: [...] } }`, whole-list snapshots as for R3 |
 
 **Limits:**
 - **10 MB** per file and 10 items per report;
@@ -523,7 +524,7 @@ Claude Design artifact *Institutional monitoring framework*, version `1796681033
 | Impeccable | Skill source `vendored (4.11.0)`; engine `installed (consented)`, 0.1.30, `~/.impeccable/bin/0.1.30/impeccable.exe` |
 | Detector, source scan | Exit `2`: 0 findings on the reporting screens; `overused-font` (Space Grotesk) is STAR's own font and is waived; 9 `cramped-padding` on admin screens (KPI configuration, KPI setup, Framework; likely false positives of a scan without rendering) and 1 `dark-glow` without a line. Open for `/akili-validate` |
 | Detector, URL scan and first visit | `Unevaluated` — the artifact needs a sign-in; run at `/akili-validate` against the built Angular page |
-| Skills for UI tasks | `angular-developer`, `impeccable-bridge` (build route, craft floor before edits, `polish` at the end) |
+| Skills for UI tasks | `angular-developer`, `ui-ux-pro-max`. *(2026-12-10: `impeccable-bridge` was named here, but it is not an installed skill in this checkout; the Impeccable scans stay a `/akili-validate` step run by hand)* |
 
 
 ---
@@ -549,7 +550,7 @@ Claude Design artifact *Institutional monitoring framework*, version `1796681033
 | Integration | `test/kpi-reporting-*.integration-spec.ts` against the scratch schema: concurrent first saves (one row), version 409, the access SQL (director, delegate, removed delegate, other year), sub-unit lookup, the switch flip between two requests (DC-8, K-016), the provider counts, migrations up and down. **Assertions are on rows and generated SQL results, not on call sequences** (KZ-017, DC-3) | `npm run test:integration` — note `npm test` does **not** run these (`rootDir src`) |
 | e2e | Controller roles per persona (ODS Admin, System Admin, director, delegate, non-member, no-carnet user, machine token); route order | `npm run test:e2e` |
 | Client unit | Components per state; `ApiService` methods; selector logic | `npm test` (client Jest) |
-| Playwright | **New** (D-12). `@playwright/test` as a client devDependency, `e2e/` folder, `playwright.config.ts`. It runs against the Docker Compose stack with seeded test users. Covers US-01…US-09 with the §5.9 scenarios, `@axe-core/playwright` scans of S1 and S2, and bounding-rect checks at 1024 and 1440 px (DC-4, DC-5). The suite is proven able to fail once (K-004) | `npx playwright test` |
+| Playwright | **New** (D-12). `@playwright/test` as a client devDependency, `e2e/` folder, `playwright.config.ts`. It runs against the **native** local stack (`ng serve` + the server started from its package; the owner does not run Docker, 2026-12-10). How it signs in is open (P-24): a `storageState` saved from one manual SSO login (gitignored), or `page.route` stubs at the `/api` edge for the persona matrix. Covers US-01…US-09 with the §5.9 scenarios, `@axe-core/playwright` scans of S1 and S2, and bounding-rect checks at 1024 and 1440 px (DC-4, DC-5). The suite is proven able to fail once (K-004) | `npx playwright test` |
 | Builds | `npm run build` (server), `ng build` (client), each observed red once (K-004) | |
 
 Playwright is new to the repository (P-15). Its first task installs it, adds one smoke test, shows it failing and passing, and documents how to run it. CI wiring is **out of scope** unless the owner asks; the suite runs locally and at the HITL.
@@ -566,7 +567,7 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 | I4 | STAR source and values | unchanged |
 
 - After the I1 migration, **every 2026 KPI-year is Draft**. ODS must publish them before units see anything. The hand-over says so (§12, reversion challenge).
-- **Backout:** revert the code, then run `down` in reverse order. The `down` of `1796500000002` fails when reports exist, naming the count, so that no report data is dropped silently.
+- **Backout:** revert the code, then run `down` in reverse order. The `down` of `1797000000002` fails when reports exist, naming the count, so that no report data is dropped silently.
 
 ---
 
@@ -597,7 +598,7 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 
 ## 13. Premise Ledger
 
-**Count:** 23 rows — 19 verified, 1 partly verified (P-20, Low), 1 verified only against an external repository (P-21), 2 `UNVERIFIED` (High: P-18, P-19). P-22 and P-23 were added by the design review (JD-S3, JD-S5).
+**Count:** 24 rows — 19 verified, 1 partly verified (P-20, Low), 1 verified only against an external repository (P-21), 3 `UNVERIFIED` (all High: P-18, P-19, P-24). P-22 and P-23 were added by the design review (JD-S3, JD-S5); P-8 was re-run and P-24 added at the Phase 2 gate (2026-12-10).
 **Blast-radius triggers:**
 - `live-path`: sidebar → route → page; P-14.
 - `shared-state`: the KPI-year row and its status, the shared sidebar, child 4's registries; P-1, P-3, P-14.
@@ -612,7 +613,7 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 | P-5 | Version conflict shape: `versionConflict` → `ConflictException({message:{description,…}})` | location | `kpi-write.service.ts:291-292,1050,1231-1234`; `kpi-errors.ts:31-34` | `908899e92` | Low | — |
 | P-6 | `KpiReportingYearResolver.resolve()` reads `app_config` with no cache, as a singleton on `DataSource`; returns `null` on a bad value | location | `kpi-reporting-year.resolver.ts:8-9,19-38` | `908899e92` | High — §3.4 copies it | — |
 | P-7 | `AppConfigService` injects request-scoped `CurrentUserUtil` | shared-state | `app-config.service.ts:18,23`; `current-user.util.ts:7` | `908899e92` | Low — would allow reuse | — |
-| P-8 | The newest migration on any branch is `1796400219042-createPiDigestDelivery.ts` on `origin/dev`; this branch ends at `1795100000005`, `origin/main` at `1792764939185`. This spec's migrations start at `1796500000000`, after all of them | data-env | `git ls-tree --name-only <branch> server/researchindicators/src/db/migrations/ \| sort \| tail -1` for `origin/dev`, `origin/main`, `HEAD`, plus every `origin/*` branch for `179[6-9]*` | `908899e92`, fetched 2026-12-07 | Low — renumber again at T-01 if a later one lands |
+| P-8 | The newest migration on any remote branch is `1796915981034-addOrcidIdToAllianceUserStaff.ts` (on `origin/dev`, `origin/staging`, `origin/main`); this branch ends at `1795100000005`. This spec's migrations start at `1797000000000`, after all of them | data-env | `git ls-tree --name-only <branch> server/researchindicators/src/db/migrations/ \| grep '\.ts$' \| sort \| tail -1` for `origin/dev`, `origin/staging`, `origin/main`, `HEAD`, plus every `origin/*` branch grepped for `179[6-9]` (2026-12-10; the 2026-12-07 reading `1796400219042` was superseded the same day the owner's orcid migration landed). Note: without `grep '\.ts$'` the sort ends on the `seed-data` folder | `94aedd940`, fetched 2026-12-10 | Low — renumber again at T-01 if a later one lands | T-01 first step |
 | P-9 | `sec_users.carnet` exists, nullable | existence | `users/entities/sec-user.entity.ts:55-59` | `908899e92` | High — §6 needs another key (email → `alliance_user_staff`, `agresso-contract.repository.ts:427`) | — |
 | P-10 | Org: `director_carnet` on versions, `staff_carnet` on delegates; `resolve(ids, year)` returns versions + delegates; service exported | location | `org-unit-version.entity.ts:46-53`; `org-unit-delegate.entity.ts:22-24`; `org-structure-read.service.ts:192-224`; `organizational-structure.module.ts:42` | `908899e92` | High — §6 | — |
 | P-11 | No query finds the units a carnet manages | existence | `grep -rn -E "(director_carnet\|staff_carnet)\s*(=\|IN)\s*[?:(]" src/domain --include=*.ts \| grep -v spec` → 0 | `908899e92` | Low — reuse it | — |
@@ -627,7 +628,8 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 | P-20 | `CHOICE`/`BOOLEAN` attributes accept the seeded values through the child 4 insert path | location | `kpi-list-attributes.seed.ts:22,75,135`; `control-list-attribute.entity.ts:17` (type exists; the insert of a new `CHOICE` list is not re-run) | `908899e92` | Low | migration task runs up/down |
 | P-21 | The Reporting Tool stores evidence in SharePoint through Graph with client credentials, an upload session and an explicit `Content-Length` on server-side PUTs | location | `onecgiar_pr` `onecgiar-pr-server/src/shared/services/share-point/share-point.service.ts` (`createUploadSession`, `uploadFromStream`, `getToken` `:378-405`, `addFileAccess`); `api/results/evidences/evidences.controller.ts` | `onecgiar_pr` `master`, shallow clone 2026-12-07 | Low — STAR writes its own service | — |
 | P-22 | `sec_users.sec_user_id` is `bigint`, so every user FK of the new tables is `bigint` | location | `sec-user.entity.ts:16-18` (`@PrimaryColumn({ type: 'bigint', name: 'sec_user_id' })`) | `908899e92` | **High** — an `int` FK fails the migration | T-01 |
-| P-23 | `institutional_kpi_change_log.action` is a closed enum without `publish`/`unpublish` | location | `1795100000001-createInstitutionalKpis.ts:148`; `institutional-kpis.types.ts:1-8` (`KpiChangeAction`) | `908899e92` | **High** — Publish would fail on insert | migration `1796500000001` |
+| P-23 | `institutional_kpi_change_log.action` is a closed enum without `publish`/`unpublish` | location | `1795100000001-createInstitutionalKpis.ts:148`; `institutional-kpis.types.ts:1-8` (`KpiChangeAction`) | `908899e92` | **High** — Publish would fail on insert | migration `1797000000001` |
+| P-24 | A Playwright run can sign in to the local STAR stack as each persona (unit member, ODS Admin, viewer). STAR signs in through Cognito SSO, which earlier blocked automated screenshots for the user manual (owner memory, 2026-12) | data-env | `UNVERIFIED — confirm at source before relying on it` | — | **High** — the Playwright gates of DC-4 and DC-5 fall back to human checks | T-11 first step (choose `storageState` or `/api` stubs; owner HITL) |
 
 ---
 
@@ -635,10 +637,10 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 
 | Measure | Estimate | Basis |
 | --- | --- | --- |
-| Tasks | **26** (I1 15 · I2 4 · I3 4 · I4 3) | §2 layout; I4 count fixed after Q-13 |
-| LOC incl. tests | **≈ 24,000** (server ≈ 15,000 · client ≈ 7,000 · Playwright ≈ 2,000) | Child 4 actuals ≈ 21,500 for 18 tasks, about two-thirds tests (child 4 §14 re-estimates) |
+| Tasks | **26** (I1 16 · I2 4 · I3 4 · I4 2) | `tasks.md` (2026-12-10); I4 count is fixed again after Q-13 |
+| LOC incl. tests | **≈ 24,000** (server ≈ 15,000 · client ≈ 7,000 · Playwright ≈ 2,000) | Child 4 re-estimate ≈ 21,500 LOC for 18 tasks, about two-thirds tests (child 4 §14; a re-estimate, not measured actuals — A-13) |
 | Review rounds | **≈ 39** (1.5 × 26) | Child 4 ratio |
-| Planned budget checks | after I1 T-05 (calculator + write path) and at each increment end | |
+| Planned budget checks | after T-06 (calculator + access + write path) and at each increment end (T-16, T-20, T-24) | |
 
 **Depth check:** Full confirmed — three modules' schemas, new storage, a new test runner, cross-module seams.
 
@@ -656,8 +658,60 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 
 ## 16. References
 
-- proposal rev 3; requirements draft rev 2; `source/Report-KPIs-Specification.md`;
+- proposal rev 3; requirements rev 3; `source/Report-KPIs-Specification.md`;
 - child 4 `institutional-indicators/design.md`;
 - mockup `Report KPIs.dc.html`, artifact version `1796681033-5cdc` (local copy in `mockup/`);
 - `docs/infrastructure.md` §Object storage, OI-3;
 - Kaizen K-004, K-015, K-016, KZ-017.
+
+---
+
+## 17. Phase 2 gate adjustments (2026-12-10)
+
+Applied with *Adjust and continue*, after judgment-day APPROVED. **Not re-judged.** Every open item from `judgment.md` either has a decision here or a named owning task, so none stays loose.
+
+**Point fixes in this document**
+
+| Fix | Where |
+| --- | --- |
+| Migrations renumbered `17965…` → `17970…`, after `1796915981034` (landed 2026-12-10) | §3.5, P-8 |
+| Child 4 is `done`, not "T-18 pending"; base commit re-checked, no code drift | §0 |
+| Client picker path is `administration/ods-admin/kpi-setup/components/` | §2.2 |
+| Playwright runs on the native stack; sign-in is open (P-24) | §10, P-24 |
+| `impeccable-bridge` is not an installed skill; UI tasks use `ui-ux-pro-max` | §8.3 |
+
+**Review items (decision → owning task)**
+
+| ID | Decision | Task |
+| --- | --- | --- |
+| JD-W2 | The lock serialises first saves; the unique key is a backstop (§3.2) | T-06 (integration test asserts one row + a version `409`) |
+| JD-W3 | Each undeclared premise is re-read at `file:line` as the owning task's first step: child 4's lock order and `request.user` shape → T-06; portfolio selection and deadline source → T-09; lock-error filter → T-10; `StreamableFile` pass-through through `ResponseInterceptor` → T-22 | T-06, T-09, T-10, T-22 |
+| JD-W4 | R8 and R9 answer `404` for a Draft KPI-year, as R2 does. Machine tokens may **read** R8, like every read (D-9 is "signed-in", and writes already refuse them). The client downloads through `ApiService` as a blob. The unit acronym in `folder_path` is sanitised to `[A-Za-z0-9_-]` | T-22 (server), T-23 (client), T-21 (folder path) |
+| JD-W5 | Resolve by fixed value id, as child 4 (§3.3) | T-03 |
+| JD-N1 | Gates read-only → upload → lock, re-check, attach, commit; orphans logged (§7.2) | T-22 |
+| JD-N2 | An upload is a change; `SAVE_DRAFT` or `ADMIN_EDIT` (§7.2) | T-22 |
+| JD-N3 | The client adopts `report.rowVersion` from every R7 response before the next R3/R4 | T-23 |
+| JD-N4 | R4's evidence check runs on the set left after `keepEvidenceIds` is applied | T-22 |
+| JD-N5 | Migration `1797000000001` and the `KpiChangeAction` / label change belong to T-01 | T-01 |
+| A-6 | `is_range` is not read: *Maintain within range* is higher-is-better (R-RPT-010); a calculator test pins it | T-04 |
+| A-7 | The sum of the entries is validated against the unit-of-measure rules too | T-17 |
+| A-9 | History time column is `recorded_at` (§3.2) | T-02 |
+| A-11 | No portfolio covering the reporting year → `409` *"No portfolio covers <Y>."*; more than one → `409` naming them. No guessing | T-09 |
+| A-12 | Office types: extension + ZIP signature; csv: extension + no NUL byte and valid UTF-8 in the first 8 KB; pdf/png/jpg: their signatures. No virus scan — accepted risk RB-4 in `tasks.md` | T-22 |
+| A-13 | §14 says the child 4 figure is a re-estimate | §14 |
+| A-16 | Child 4's *joint off* block first fires at I2, when entries exist | T-17 |
+| A-17 | Resolved before the gate: no new tokens (§8.2) | — |
+| A-18 | The STAR link resolver is cited in the I4 task | T-26 |
+| B-4 | `descendants(unitId, year)` walks versions **active in that year**, not `findActiveChildren`'s from-year semantics; tested with a sub-unit inactivated mid-year | T-18 |
+| B-5 | History stores the carnet (§3.2) | T-02 |
+| B-6 | R4 returns `warnings[]` too | T-18 |
+| B-7 | Entries on a non-joint KPI → `400`; every unit id must exist in the reporting year's structure → `400` | T-17 |
+| B-8 | A null value with a target: % is null and the KPI is not "reaching target" | T-04 |
+| B-9 | Q-20 is now in R-RPT-010 | requirements |
+| B-10 | KPI setup client: status column and filter, *Publish* / *Back to draft*, `409` messages | T-12 |
+| B-11 | Values added later get the default through child 4's back-fill; T-03 confirms it with a test | T-03 |
+| B-15 | The new controller uses child 4's `KpiExceptionFilter` (1213/1205 → retryable `409`) or an equivalent | T-10 |
+| B-19 | Kept: the guard is harmless and protects a second `onModuleInit` in tests | — |
+| B-20 | `DashboardKpi` is defined in the module's types file and in Swagger; R6 uses R0's portfolio | T-09 |
+| B-21, B-23 | Resolved in round 1 | — |
+| B-22 | The access tests name `SYSTEM_ADMIN` explicitly | T-05 |

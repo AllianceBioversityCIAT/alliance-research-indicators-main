@@ -263,7 +263,7 @@ Increment 4's open questions are written into the requirements, and they block o
 ### Risks
 | # | Risk | Mitigation |
 | --- | --- | --- |
-| R-1 | Child 4 is not `done` (T-18 pending) | Specify now. Start `/akili-execute` only after child 4 closes, or with the owner's explicit go |
+| R-1 | Child 4 is not `done` (T-18 pending) — **closed 2026-12-10: child 4 archived `done` on 2026-12-09** | Specify now. Start `/akili-execute` only after child 4 closes, or with the owner's explicit go |
 | R-2 | **Timing.** 2026 reporting runs until "end of February 2027 (to be confirmed)", and reporting cannot open before increment 3 is in production (D-14). Every week increments 1–3 slip shortens the window | Increments 1–3 go first, with the storage decision (Q-11) settled at `/akili-specify`. Increment 4 can follow during the window. The owner decides the opening date with the switch |
 | R-3 | KPI setup stays editable during reporting (child 4 Q-7), so units, targets or the unit of measure can change under existing reports | Q-5 covers units. Calculations always read the current KPI-year, and the history records what was reported |
 | R-11 | **Playwright is new to the repo** (D-12): install, config, test users and data, and CI wiring | One task in increment 1 sets it up and proves it with one red-then-green flow (K-004) before the US flows are written |
