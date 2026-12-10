@@ -59,6 +59,13 @@ export interface YearViewRow {
   scheduledFromYear: number | null;
 }
 
+/** A unit a carnet manages in a year: its permanent id, code and the covering version's acronym (kpi-reporting design 6). */
+export interface OrgManagedUnit {
+  id: number;
+  code: string;
+  acronym: string | null;
+}
+
 /** B2. */
 export interface YearRange {
   min: number;

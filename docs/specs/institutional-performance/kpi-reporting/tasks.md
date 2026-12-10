@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-04 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-05 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -150,7 +150,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-05 — Access: units a carnet manages, and the access service
-- **Status:** todo · **Size:** M · **Depends:** T-02
+- **Status:** done (2026-12-10, Reviewer PASS ×2 lenses — `execution.md`) · **Size:** M · **Depends:** T-02
 - **Requirements:** R-RPT-004 Details (write = unit member of a contributing unit, by carnet, against the org-structure version for the reporting year; no carnet → nothing; ODS editors write any report; owner/custodian no extra rights; server-side check), scenario *Not a member* (403) incl. BUT must NOT be refused when reading, R-RPT-004 AC.1 (the seven personas), AC.3 (removed delegate loses access on the next request); NFR-RPT-002 (server authorization); DC-2, DC-3
 - **Design:** §6 (`writableUnits`, exact membership, caller table), §7.1 (`unitsManagedBy`); D-RPT-6; P-9, P-10, P-11, **P-19**; §17 B-22
 - **Scope:**

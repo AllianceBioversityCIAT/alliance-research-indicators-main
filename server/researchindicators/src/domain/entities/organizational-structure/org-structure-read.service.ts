@@ -35,6 +35,7 @@ import {
   OrgChangeLogRow,
   OrgLevelCode,
   OrgLinkedData,
+  OrgManagedUnit,
   OrgResolveRow,
   OrgResolvedVersion,
   OrgStaffRef,
@@ -312,6 +313,29 @@ export class OrgStructureReadService {
       this.usageRegistry.getBreakdown(id),
     ]);
     return { childCount, consumers };
+  }
+
+  /**
+   * The units `carnet` manages in `year`: director of, or delegate on, the
+   * version covering `year`. Exact membership (no sub-units); one SQL query,
+   * uncached so a removed delegate loses it on the next call (kpi-reporting
+   * AC.3, K-016). A blank carnet manages nothing and runs no query.
+   *
+   * @akili-spec institutional-performance/kpi-reporting
+   */
+  async unitsManagedBy(
+    carnet: string | null | undefined,
+    year: number,
+  ): Promise<OrgManagedUnit[]> {
+    this.assertYearInRange(year);
+    const trimmed = carnet?.trim();
+    if (!trimmed) return [];
+    const rows = await this.unitRepository.findManagedByCarnet(trimmed, year);
+    return rows.map((row) => ({
+      id: Number(row.id),
+      code: row.code,
+      acronym: row.acronym ?? null,
+    }));
   }
 
   /** Ids must be 1 to 200 distinct positive integers (C1: more than 200 is a 400 naming `ids`). */

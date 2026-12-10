@@ -294,3 +294,95 @@
   - reviewer: not reported by host, ended complete.
 - **Running totals vs budget:** tasks 4/26 · LOC ≈ 3,150 / 24,000 · review rounds 4/39. Within budget.
 - **Approval gate:** auto-approved (owner standing rule).
+
+### T-05 — Access: units a carnet manages, and the access service — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1. A reliability-lens FAIL, caused by the Leader's brief, was adjudicated without consuming an attempt; see the Reviewer verdicts below.
+- **P-19 settling check (Dev `ARI_MYSQL_*`, read-only through `SET SESSION TRANSACTION READ ONLY` + `START TRANSACTION READ ONLY` + `ROLLBACK`):**
+  - Coverage predicate for the 2026 versions: `valid_from_year <= 2026 AND (valid_to_year IS NULL OR valid_to_year > 2026)`.
+  - Implementer run:
+    - 117 versions.
+    - Directors 51 matched of 67.
+    - Delegates 0 matched of 1.
+  - **Leader re-run, independent: identical.**
+    - `versions [{"n":117}]`
+    - `directors [{"total":67,"matched":51}]`
+    - `delegates [{"total":1,"matched":0}]`
+    - `trimFixable [{"n":0}]`: none of the 16 unmatched directors would match after `TRIM`.
+  - **matched ≠ 0, so no escalation.** Directors can write. The 2026 Dev data has effectively no delegates (1, unmatched). The 16 unmatched directors have no STAR user with that carnet, and they cannot write until they have one. → owner note.
+- **Files changed:**
+  - Modified, under `src/domain/entities/organizational-structure/`:
+    - `organizational-structure.types.ts` (`OrgManagedUnit`)
+    - `repositories/org-unit.repository.ts` (`findManagedByCarnet`)
+    - `org-structure-read.service.ts` (`unitsManagedBy`) and its `.spec.ts`
+  - New, under `src/domain/entities/kpi-reporting/`:
+    - `reporting-access.service.ts` and its `.spec.ts`
+  - Modified: `kpi-reporting.module.ts` (provides and exports the service).
+  - New: `test/kpi-reporting-access.integration-spec.ts`.
+- **Generated SQL (quoted from the test run):**
+  `SELECT DISTINCT u.id, u.code, v.acronym FROM org_unit_versions v JOIN org_units u ON u.id = v.org_unit_id WHERE (v.valid_from_year <= ? AND (v.valid_to_year IS NULL OR v.valid_to_year > ?)) AND (v.director_carnet = ? OR EXISTS (SELECT 1 FROM org_unit_delegates dl WHERE dl.org_unit_version_id = v.id AND dl.staff_carnet = ?)) ORDER BY u.id`
+- **Fixtures:**
+  - Each persona has its own carnet (`__KR5_D/X/G/P/S/Y/R/Z/Q`).
+  - Each has its own unit (1126–1131, auto-increment).
+  - Users are 9105000001..9.
+  - UA has two versions: [2024,2026) with delegate Z, and [2026,open) with director D.
+  - UP has director P. CHILD (parent UP) has delegate S.
+  - UY has the version [2024,2026).
+  - UR has delegate R, whose row is deleted mid-test.
+  - User 7 has carnet NULL.
+  - Cleanup removes only these ids, and the run leaves 0 behind.
+- **Red run (observed):**
+  - A first integration run failed with a SQL syntax error: the params were one short. That was a setup failure, not a behavioural red, and it was fixed.
+  - Falsifiers, each executed against the post-change code and then restored and checked with `diff`:
+    - **(a) Sub-units included.** `✕ exact membership: the director of a parent does not gain the sub-unit`: the child came back. The SQL-text lock `not.toMatch(/parent_id/i)` also went red.
+    - **(b) Year ignored.** `✕ a user in another year's version only` and `✕ a delegate of an old version only…`: expected `[]`, received the unit.
+    - **(c) Memoized.** `✕ a delegate removed between two calls loses access on the next call (AC.3)`: the second call still returned `[ur]`.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Integration `kpi-reporting-access org-structure-module-wiring org-structure-consumers`: 3 suites / 43 tests.
+  - Full server `npm test`: **551/551 suites, 7068 tests**.
+  - `npx eslint` on all 8 touched paths: exit 0.
+  - P-19 re-run as above.
+  - The Implementer saw a one-off failure in `bilateral-project-mapping.controller.spec.ts:548`. It did not reproduce in 2 clean full runs.
+- **Reviewer verdicts (parallel lens reviewers, opus — security-critical task):**
+  - **Risk/security lens: PASS.**
+    - `writableUnits` being membership-only matches §6. Editors are a separate row in the caller table, and R0 returns `myUnits` and `isEditor` separately.
+    - Roles come only from `JwtMiddleware`, never from the request body or query.
+    - The carnet is looked up on the server, per call, by `sec_user_id`.
+    - The SQL is fully parameterized.
+    - The delegate is tied to the covering version.
+    - The "unit contributes to the KPI" check belongs to the caller, per §5.1.
+  - **Reliability/resilience lens: FAIL → adjudicated → PASS (re-verdict by the same Reviewer after the P-19 record: `STATUS: PASS — The one issue is closed`).**
+    - The single issue was "P-19 settling check has no recorded result": the Leader's brief to this lens omitted the P-19 numbers, which were in the Implementer report.
+    - The Leader ruled it out of scope for the code (no rework owed). The Leader re-ran P-19 independently and recorded it above, which is the Reviewer's own remediation ("No code change is needed … quote matched/total in `execution.md`").
+    - No attempt was consumed. The lens confirmed the code is sound:
+      - The half-open `[from, to)` coverage is tested at both boundaries on the real DB.
+      - The AC.3 test discriminates.
+      - Every AC.1 persona is covered, at the right layer.
+      - The fixtures are isolated.
+- **ADVISORY (advisory, no rework):**
+  - **Forward pointers for T-06 and T-10:**
+    - **Contribution gate.** `capacityFor` returns `allowed:true` for a member whether or not the unit contributes. The §5.1 "does not contribute → 403" gate must run in T-06's write pipeline. T-10's AC.1 "member of a non-contributing unit → 403" must be an HTTP integration test, not a mocked one.
+    - **Machine credentials.** A machine credential that carries `SYSTEM_ADMIN` or `ODS_ADMIN` would get `Admin` capacity. T-10 must put `HumanCredentialGuard` on every write handler and test that a machine token gets 403.
+    - **Year validation.** `capacityFor` with an out-of-range or non-integer year throws a 400 (`assertYearInRange`) instead of returning not-allowed. T-06 and T-10 must validate and coerce the KPI-year before calling it.
+    - **Impersonation.** An impersonating admin writes with the target's carnet and capacity. T-06's history snapshot must record which identity actually wrote.
+  - *Risk (low):* the carnet match uses the `utf8mb4_0900_ai_ci` collation (NO PAD). Whitespace fails closed. Leader check: `TRIM` fixes 0 of the 16 unmatched.
+  - *Resilience:* the fixtures do no pre-clean in `beforeAll`. A killed run leaves rows behind, which makes the next run fail loudly (a false red, never a false green).
+  - *Reliability:* the "quotes the generated SQL" test depends on earlier tests having run.
+  - *Readability:* the integration spec uses `console.log` as its evidence channel.
+  - *Resilience:* no filter on `org_units.status`. Version coverage already excludes deleted units; no leaking row could be constructed.
+- **Decisions:**
+  - Capacity falls back to the unit `code` when the covering version has no acronym.
+  - A denied result is `{ allowed: false, capacity: null }`.
+  - Editors return `Admin` before any carnet lookup.
+- **Requirements covered:**
+  - R-RPT-004: Details and AC.1, at the service layer. The HTTP 403 and "reads stay open" are deferred to T-10.
+  - R-RPT-004 AC.3.
+  - NFR-RPT-002: service half.
+  - DC-2, DC-3.
+- **spawns:**
+  - implementer: 26 calls, 147,959 tokens, ended complete.
+  - reviewer (security): 12 calls, 80,990 tokens, ended complete.
+  - reviewer (reliability): 17 calls, 88,599 tokens, ended FAIL (adjudicated).
+- **Running totals vs budget:** tasks 5/26 · LOC ≈ 3,850 / 24,000 · review rounds 6/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).
