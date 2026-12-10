@@ -40,6 +40,9 @@ describe('KPI list attributes seed against real MySQL (T-04)', () => {
     'allows_unit_targets',
   ];
 
+  // T-03 (kpi-reporting) adds two more system attributes to lists 1-2; this
+  // spec counts child 4's own 9 only, by key.
+  const CHILD4_KEYS = `('value_type','min','max','decimals','allows_unit_targets','is_range','periods_per_year','allows_smt','hint')`;
   const rows = async (sql: string): Promise<any[]> => runner.query(sql);
   const count = async (table: string): Promise<number> =>
     Number((await rows(`SELECT COUNT(*) AS n FROM \`${table}\``))[0].n);
@@ -47,7 +50,7 @@ describe('KPI list attributes seed against real MySQL (T-04)', () => {
     attributes: Number(
       (
         await rows(
-          `SELECT COUNT(*) AS n FROM control_list_attributes WHERE is_system = 1 AND list_id IN (1, 2, 3, 4)`,
+          `SELECT COUNT(*) AS n FROM control_list_attributes WHERE is_system = 1 AND list_id IN (1, 2, 3, 4) AND attr_key IN ${CHILD4_KEYS}`,
         )
       )[0].n,
     ),
@@ -56,7 +59,7 @@ describe('KPI list attributes seed against real MySQL (T-04)', () => {
         await rows(
           `SELECT COUNT(*) AS n FROM control_list_value_attributes v
            JOIN control_list_attributes a ON a.id = v.attribute_id
-           WHERE a.is_system = 1 AND a.list_id IN (1, 2, 3, 4)`,
+           WHERE a.is_system = 1 AND a.list_id IN (1, 2, 3, 4) AND a.attr_key IN ${CHILD4_KEYS}`,
         )
       )[0].n,
     ),
@@ -160,7 +163,7 @@ describe('KPI list attributes seed against real MySQL (T-04)', () => {
     }
     const flags = await rows(
       `SELECT attr_key, is_required, is_system, data_type FROM control_list_attributes
-       WHERE list_id IN (1, 2, 3, 4) AND is_system = 1 ORDER BY id`,
+       WHERE list_id IN (1, 2, 3, 4) AND is_system = 1 AND attr_key IN ${CHILD4_KEYS} ORDER BY id`,
     );
     expect(
       flags.filter((f) => Number(f.is_required) === 1).map((f) => f.attr_key),

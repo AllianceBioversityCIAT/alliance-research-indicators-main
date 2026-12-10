@@ -174,3 +174,68 @@
   - reviewer: not reported by host, ended complete.
 - **Running totals vs budget:** tasks 2/26 · LOC ≈ 1,160 / 24,000 · review rounds 2/39. Within budget.
 - **Approval gate:** auto-approved (owner standing rule).
+
+### T-03 — Control-list attributes seed, reporting-switch seed and resolver — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:**
+  - New:
+    - `src/db/migrations/1797000000003-seedKpiReportingAttributes.ts`
+    - `src/db/migrations/1797000000004-seedKpiReportingOpen.ts`
+    - `src/db/migration-specs/1797000000003-seedKpiReportingAttributes.spec.ts`
+    - `src/db/migration-specs/1797000000004-seedKpiReportingOpen.spec.ts`
+    - `src/domain/entities/kpi-reporting/reporting-switch.resolver.ts` and its `.spec.ts`
+    - `test/kpi-reporting-attributes-switch.integration-spec.ts`
+  - Modified:
+    - `src/db/seeds/kpi-list-attributes.seed.ts` and its `.spec.ts`
+    - `src/domain/entities/app-config/enum/app-config-key.enum.ts`
+    - `src/domain/entities/kpi-reporting/kpi-reporting.module.ts`
+    - `test/kpi-list-attributes-seed.integration-spec.ts`
+  - All paths are under `server/researchindicators/`.
+- **Red run (observed):**
+  - Baseline: `grep -c REPORTING_OPEN` returned `0`; after the change it returns `1`.
+  - Falsifiers, each executed against the post-change code and then restored:
+    - **(a) Resolve by code.** The renamed-code fixture fails: `✕ still gives Days its aggregation when its code was renamed`, with `QueryFailedError: Column 'value_id' cannot be null`.
+    - **(b) 5-minute cache.** The unit test fails with `Expected: true / Received: false`. The integration flip test expects `[false, true, false, false]` and receives `[false, false, …]`.
+    - **(c) Unparseable value treated as true.** 8 unit cases fail with `Expected: false / Received: true`, and the flip test goes red.
+  - The Implementer wrote the code before the specs, so this was not strict TDD.
+- **Implementer verification:**
+  - Seed runs: `first run {"attributes":2,"valueRows":10}, second run {"attributes":0,"valueRows":0}`. These counts come from the seed function in a rolled-back transaction, because the migration classes do not log counts.
+  - `down` ×2: afterwards 9 system attributes and 48 rows remain, so child 4 is intact.
+  - Re-execute: 11 attributes and 58 rows, with the switch `false` and active.
+  - B-11 check: `[{"value_id":"676","attr_key":"aggregation","value":"SUM"},{"value_id":"677","attr_key":"lower_is_better","value":"false"}]`, run through `ControlListsService.createValue` and cleaned up afterwards.
+  - `tsc --noEmit`: clean.
+  - Full integration run: the 9 pre-existing drift suites fail. In one run `org-structure-consumers` also failed; it passed in isolation and on the next full run.
+- **Consumer K-018:** `test/kpi-list-attributes-seed.integration-spec.ts` failed 4/4 after the change, because it counted every system attribute (9/48 became 11/58). It is now scoped to child 4's 9 keys (`CHILD4_KEYS`), as the task's clause provides.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Full server `npm test`: **548/548 suites, 6906 tests**.
+  - Integration `kpi-reporting-attributes-switch kpi-list-attributes-seed kpi-reporting-schema tip-prms-push institutional-kpis`: 10 suites / 94 tests pass.
+  - `npx eslint` on all 12 changed paths: exit 0.
+  - Scratch: `KPI.REPORTING_OPEN` is `false` and active, and the top migrations are `SeedKpiReportingOpen1797000000004` and `SeedKpiReportingAttributes1797000000003`.
+  - My own query of the attribute rows used a wrong column name. The integration spec asserts those rows by id.
+- **Reviewer verdict:** **PASS** (opus, full review, lens checklist).
+  - The values match design §3.3 cell by cell. Only id 9 (Decrease) has `lower_is_better = true`.
+  - Values resolve by fixed id after the membership assertion, and inserts use `WHERE NOT EXISTS`.
+  - `down` removes only the two keys, and only where `is_system = 1`.
+  - The resolver matches §3.4.
+  - The child 4 refactor really leaves behaviour unchanged: same SQL, same assertions, and the revert scope is intact.
+  - The display orders do not collide with child 4's.
+- **ADVISORY (advisory, no rework):**
+  - *Readability:* the `1797000000004` migration spec asserts that a comment string exists in the source.
+  - *Reliability:* the B-11 and switch fixtures are written outside the transaction. They are cleaned up in `afterAll`/`finally` and carry a `__T03_` prefix.
+  - *Risk:* `AppConfigService` or the client may cache the switch under K-016. **Forward pointer for the T-06, T-08, T-09 and T-10 briefs:** every read of the switch must go through `ReportingSwitchResolver`, never `AppConfigService`.
+  - *Resilience:* if an admin hand-added an `aggregation` attribute before the migration, the seeded values would attach to that non-system attribute. This has the same shape as child 4.
+- **Decisions:**
+  - `lower_is_better` values follow design §3.3: only Decrease is `true`.
+  - Child 4's seed loops were extracted into shared helpers.
+- **Scratch DB state at close:** `1797000000003` and `1797000000004` applied; switch `'false'`.
+- **Requirements covered:**
+  - R-RPT-010 AC.4, data half.
+  - R-RPT-002 Details, AC.2 and AC.3.
+  - DC-8.
+- **spawns:**
+  - implementer: 35 calls, 166,358 tokens, ended complete.
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 3/26 · LOC ≈ 2,200 / 24,000 · review rounds 3/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).

@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01, T-02 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-03 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -116,7 +116,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`
 
 ### T-03 — Control-list attributes seed, reporting-switch seed and resolver
-- **Status:** todo · **Size:** M · **Depends:** T-02 (migration order)
+- **Status:** done (2026-12-10, Reviewer PASS — `execution.md`) · **Size:** M · **Depends:** T-02 (migration order)
 - **Requirements:** R-RPT-010 AC.4 (`aggregation` on `kpi.unit_of_measure` and `lower_is_better` on `kpi.direction` as system attributes with the seeded values; changing a value's `aggregation` changes the calculation with no code change — data half), R-RPT-002 Details (key seeded off; edited in *Configuration variables*; read without a cache; missing/unreadable → off with a warning), R-RPT-002 AC.2, AC.3; DC-8
 - **Design:** §3.3 (fixed value ids 1–10), §3.4 (`KPI.REPORTING_OPEN`, `ReportingSwitchResolver`), §3.5 (`1797000000003`, `1797000000004`); P-6, P-20; §17 JD-W5, B-11
 - **Scope:**

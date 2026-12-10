@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ControlListsModule } from '../control-lists/control-lists.module';
 import { InstitutionalKpisModule } from '../institutional-kpis/institutional-kpis.module';
 import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
+import { ReportingSwitchResolver } from './reporting-switch.resolver';
 
 /**
  * KPI reporting module shell (kpi-reporting design 2.1). Controller, services
@@ -16,5 +17,7 @@ import { OrganizationalStructureModule } from '../organizational-structure/organ
     OrganizationalStructureModule,
     ControlListsModule,
   ],
+  providers: [ReportingSwitchResolver],
+  exports: [ReportingSwitchResolver],
 })
 export class KpiReportingModule {}

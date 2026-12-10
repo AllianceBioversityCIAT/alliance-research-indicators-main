@@ -262,13 +262,13 @@ const assertKpiListsAndValues = async (runner: QueryRunner): Promise<void> => {
   }
 };
 
-export const seedKpiListAttributes = async (
+const insertAttributes = async (
   runner: QueryRunner,
+  definitions: ReadonlyArray<KpiAttributeSeed>,
 ): Promise<KpiListAttributesSeedResult> => {
-  await assertKpiListsAndValues(runner);
   let attributes = 0;
   let valueRows = 0;
-  for (const attr of KPI_ATTRIBUTES) {
+  for (const attr of definitions) {
     const listId = KPI_LISTS.find((list) => list.listKey === attr.listKey)!.id;
     attributes += affectedRows(
       await runner.query(`
@@ -308,17 +308,13 @@ export const seedKpiListAttributes = async (
   return { attributes, valueRows };
 };
 
-/**
- * Removes ONLY what `seedKpiListAttributes` inserts: the 9 system attributes
- * (matched by list + key + `is_system = 1`) and, through them, their value
- * rows. Lists, values and any Admin-declared attribute stay.
- */
-export const removeKpiListAttributesSeed = async (
+const deleteAttributes = async (
   runner: QueryRunner,
+  definitions: ReadonlyArray<KpiAttributeSeed>,
 ): Promise<KpiListAttributesSeedResult> => {
   let attributes = 0;
   let valueRows = 0;
-  for (const attr of KPI_ATTRIBUTES) {
+  for (const attr of definitions) {
     const listId = KPI_LISTS.find((list) => list.listKey === attr.listKey)!.id;
     const target = `SELECT a.\`id\` FROM \`control_list_attributes\` a
           WHERE a.\`list_id\` = ${listId} AND a.\`attr_key\` = ${sqlString(attr.attrKey)}
@@ -336,3 +332,77 @@ export const removeKpiListAttributesSeed = async (
   }
   return { attributes, valueRows };
 };
+
+export const seedKpiListAttributes = async (
+  runner: QueryRunner,
+): Promise<KpiListAttributesSeedResult> => {
+  await assertKpiListsAndValues(runner);
+  return insertAttributes(runner, KPI_ATTRIBUTES);
+};
+
+/**
+ * Removes ONLY what `seedKpiListAttributes` inserts: the 9 system attributes
+ * (matched by list + key + `is_system = 1`) and, through them, their value
+ * rows. Lists, values and any Admin-declared attribute stay.
+ */
+export const removeKpiListAttributesSeed = async (
+  runner: QueryRunner,
+): Promise<KpiListAttributesSeedResult> =>
+  deleteAttributes(runner, KPI_ATTRIBUTES);
+
+// @akili-spec institutional-performance/kpi-reporting (T-03, design 3.3, JD-W5)
+/**
+ * kpi-reporting adds two system attributes through the same insert path:
+ * `aggregation` on kpi.unit_of_measure (values 1-7) and `lower_is_better` on
+ * kpi.direction (values 8-10). Values resolve by FIXED VALUE ID after the
+ * list-membership assertion above, never by code or label (K-005).
+ */
+export const KPI_REPORTING_ATTRIBUTES: ReadonlyArray<KpiAttributeSeed> = [
+  {
+    listKey: UOM,
+    attrKey: 'aggregation',
+    name: 'Aggregation',
+    dataType: 'CHOICE',
+    choices: ['SUM', 'AVERAGE', 'ALL_YES'],
+    min: null,
+    max: null,
+    required: true,
+    defaultValue: 'SUM',
+    displayOrder: 6,
+    values: {
+      1: 'AVERAGE', // Percentage
+      2: 'SUM', // Count
+      3: 'AVERAGE', // Days
+      4: 'AVERAGE', // Score
+      5: 'SUM', // USD
+      6: 'AVERAGE', // Ratio
+      7: 'ALL_YES', // Yes/No
+    },
+  },
+  {
+    listKey: 'kpi.direction',
+    attrKey: 'lower_is_better',
+    name: 'Lower is better',
+    dataType: 'BOOLEAN',
+    choices: null,
+    min: null,
+    max: null,
+    required: true,
+    defaultValue: 'false',
+    displayOrder: 2,
+    values: { 8: 'false', 9: 'true', 10: 'false' },
+  },
+];
+
+export const seedKpiReportingAttributes = async (
+  runner: QueryRunner,
+): Promise<KpiListAttributesSeedResult> => {
+  await assertKpiListsAndValues(runner);
+  return insertAttributes(runner, KPI_REPORTING_ATTRIBUTES);
+};
+
+/** Removes only the two kpi-reporting attributes and their value rows. */
+export const removeKpiReportingAttributesSeed = async (
+  runner: QueryRunner,
+): Promise<KpiListAttributesSeedResult> =>
+  deleteAttributes(runner, KPI_REPORTING_ATTRIBUTES);
