@@ -415,24 +415,12 @@ export class BilateralProjectMappingService {
       if (notes === undefined && !projectDiffers && !writeJustification) {
         return row;
       }
-      if (notes !== undefined) {
-        row.notes = notes;
-      }
-      if (writeJustification) {
-        row.status_justification = trimmedJustification;
-      }
-      if (projectDiffers) {
-        await this.applyClarisaProjectChange(row, {
-          clarisa_project_id: clarisaProjectId,
-        });
-      }
-      row.updated_by = user.sec_user_id;
-      return this.repo.save(row);
+    } else {
+      row.is_active = true;
+      row.deleted_at = null;
+      row.status_changed_at = new Date();
+      row.status_changed_by = user.sec_user_id;
     }
-    row.is_active = true;
-    row.deleted_at = null;
-    row.status_changed_at = new Date();
-    row.status_changed_by = user.sec_user_id;
     row.updated_by = user.sec_user_id;
     if (notes !== undefined) {
       row.notes = notes;
@@ -473,7 +461,7 @@ export class BilateralProjectMappingService {
       dto.clarisa_project_id !== previousProjectId;
     if (projectChanged) {
       row.clarisa_external_code = await this.externalCodeFor(
-        dto.clarisa_project_id as number,
+        dto.clarisa_project_id,
       );
     }
     // Every human PATCH stores MANUAL. A submitted source is ignored

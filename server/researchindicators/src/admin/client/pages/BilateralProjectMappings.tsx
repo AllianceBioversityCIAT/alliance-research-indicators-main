@@ -492,7 +492,7 @@ const BilateralProjectMappings: React.FC<BilateralProjectMappingsProps> = ({
                               title="Deactivate"
                             >
                               <i className="fas fa-power-off me-1"></i>
-                              Deactivate
+                              <span>Deactivate</span>
                             </button>
                           ) : (
                             <button
@@ -501,7 +501,7 @@ const BilateralProjectMappings: React.FC<BilateralProjectMappingsProps> = ({
                               title="Activate"
                             >
                               <i className="fas fa-power-off me-1"></i>
-                              Activate
+                              <span>Activate</span>
                             </button>
                           )}
                         </td>

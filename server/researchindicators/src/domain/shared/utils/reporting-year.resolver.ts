@@ -74,5 +74,5 @@ function isUsableReportingYearRaw(raw: string | null): boolean {
     return false;
   }
   const normalized = raw.replace(/[\t\r\n]/g, ' ').replace(/^ +| +$/g, '');
-  return /^[0-9]{4}$/.test(normalized);
+  return /^\d{4}$/.test(normalized);
 }
