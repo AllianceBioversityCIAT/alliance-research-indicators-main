@@ -14,6 +14,11 @@ const entry = (over: Partial<KpiChangeEntry> = {}): KpiChangeEntry => ({
 });
 
 describe('toHistoryView (R-KPI-014)', () => {
+  it('titles the publish and unpublish actions (kpi-reporting T-01)', () => {
+    expect(toHistoryView(entry({ action: 'publish' })).title).toBe('Published');
+    expect(toHistoryView(entry({ action: 'unpublish' })).title).toBe('Back to draft');
+  });
+
   it('shows the server display text instead of the stored ids', () => {
     const view = toHistoryView(
       entry({

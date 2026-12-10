@@ -11,7 +11,9 @@ const ACTION_LABELS: Record<KpiChangeAction, string> = {
   move: 'Moved to another indicator',
   delete: 'Deleted',
   carry_forward: 'Carried forward',
-  deadline: 'Reporting deadline changed'
+  deadline: 'Reporting deadline changed',
+  publish: 'Published',
+  unpublish: 'Back to draft'
 };
 
 const FIELD_LABELS: Record<string, string> = {

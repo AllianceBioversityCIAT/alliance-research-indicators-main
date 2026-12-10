@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** not-started — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -79,7 +79,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 ### Increment 1 — Core reporting
 
 ### T-01 — KPI-year status column and change-log actions (child 4 schema)
-- **Status:** todo · **Size:** S · **Depends:** none
+- **Status:** done (2026-12-10, Reviewer PASS — `execution.md`) · **Size:** S · **Depends:** none
 - **Requirements:** R-RPT-001 Details (every KPI-year has Draft/Published; new KPI-years Draft; the 72 seeded become Draft through the migration), R-RPT-001 AC.1 third clause (seeded Draft after the migration), AC.4 first clause (carried-forward KPI-years Draft — column default); DC-7
 - **Design:** §3.1 (`status`), §3.5 (`1797000000000 addKpiYearStatus`, `1797000000001 extendKpiChangeLogActions`), §5.3 (carry forward takes the default); P-8, P-23; §17 JD-N5
 - **Scope:**

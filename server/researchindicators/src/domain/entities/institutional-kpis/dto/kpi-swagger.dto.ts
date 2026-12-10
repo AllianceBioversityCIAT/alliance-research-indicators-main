@@ -434,6 +434,8 @@ export class KpiChangeEntryDto {
       'delete',
       'carry_forward',
       'deadline',
+      'publish',
+      'unpublish',
     ],
   })
   action!:
@@ -443,7 +445,9 @@ export class KpiChangeEntryDto {
     | 'move'
     | 'delete'
     | 'carry_forward'
-    | 'deadline';
+    | 'deadline'
+    | 'publish'
+    | 'unpublish';
 
   @ApiProperty({ type: String, nullable: true })
   by!: string | null;

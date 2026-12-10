@@ -244,7 +244,7 @@ export interface KpiCarryForwardResult {
   withoutObjective: number;
 }
 
-export type KpiChangeAction = 'seed' | 'create' | 'update' | 'move' | 'delete' | 'carry_forward' | 'deadline';
+export type KpiChangeAction = 'seed' | 'create' | 'update' | 'move' | 'delete' | 'carry_forward' | 'deadline' | 'publish' | 'unpublish';
 
 /**
  * K8. One audit entry. `changes` is what the server stored, passed through untouched: field entries are `{ old, new }`,
