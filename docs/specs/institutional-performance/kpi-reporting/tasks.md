@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-05 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-06 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -167,7 +167,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-06 — Write pipeline: save draft, submit, reopen, admin edit, history
-- **Status:** todo · **Size:** L · **Depends:** T-02, T-03, T-04, T-05
+- **Status:** done (2026-12-10, Reviewer PASS ×2 lenses — `execution.md`) · **Size:** L · **Depends:** T-02, T-03, T-04, T-05
 - **Requirements:** R-RPT-002 Details (*off*: unit writes → `409 "Reporting is closed."`; ODS editors still edit, history records it), scenario *Closed reporting* incl. BUT must NOT refuse the ODS Admin, AC.1; R-RPT-003 Details (writes only for the reporting year, any user incl. ODS → `409`; Draft KPI-year writes `409`), AC.1 write half, AC.2 write half; R-RPT-004 AC.1 (through the pipeline); R-RPT-005 Details (save draft stores what was entered; version; last saved date/person/capacity), scenario *Save an empty draft* incl. AND IT MUST not count anywhere, AC.1 (incl. two concurrent first saves → one row), AC.2; R-RPT-006 AC.1 server (`400` on save and submit); R-RPT-007 scenario *Missing items* incl. BUT must NOT change the status, AC.1, AC.2 server half (Submitted, submitter recorded); R-RPT-008 Details (unit write on Submitted → `409`; Reopen → Draft; ODS admin edit keeps Submitted), scenario *Admin edits a submitted report* incl. AND IT MUST record the edit in history, AC.1, AC.2 server half, AC.3; R-RPT-009 Details + AC.1 (one entry per action, none when nothing changes, never updated or deleted); NFR-RPT-003 (all or nothing, version `409`)
 - **Design:** §5.1 (steps 0–8, gate order table), §5.2, §5.4, §4 R3/R4/R5 semantics table; D-RPT-3, D-RPT-4; P-5; §17 JD-W2, JD-W3
 - **Scope:**

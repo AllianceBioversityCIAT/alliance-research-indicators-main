@@ -386,3 +386,115 @@
   - reviewer (reliability): 17 calls, 88,599 tokens, ended FAIL (adjudicated).
 - **Running totals vs budget:** tasks 5/26 · LOC ≈ 3,850 / 24,000 · review rounds 6/39. Within budget.
 - **Approval gate:** auto-approved (owner standing rule).
+
+### T-06 — Write pipeline: save draft, submit, reopen, admin edit, history — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Effort:** xhigh, because the task covers authorization, concurrency and integrity.
+- **JD-W3 premise readings (quoted by the Implementer; consistent with §5.1 and §6, so no Pivot):**
+  - **Child 4's KPI-year lock order** is portfolio first, then KPI-year:
+    - In `kpi-write.service.ts`, K5 does `lockPortfolio` at :280 and then `SELECT * FROM institutional_kpi_years WHERE id = ? FOR UPDATE` at :285.
+    - K6 does the same at :399 and :404.
+    - `lockPortfolio` is at :1081.
+  - **The new pipeline** locks only the KPI-year, as the first statement (`report-write.service.ts:190-193`, `lockKpiYear` at :391). That is a subsequence of child 4's order, so the two cannot form a cycle.
+  - **The `request.user` shape** is `RequestUser { sec_user_id: number; roles: number[] }` (`request-with-user.dto.ts:21-25`). It is the *effective* identity: while an admin simulates, the real admin is in `req.actor` (`jwr.middleware.ts:260-261`).
+  - **Request scope:** child 4's write service is request-scoped through `CurrentUserUtil`. The new `ReportWriteService` is a singleton that takes `user: RequestUser`, the same way T-05's access service does. The design does not mandate request scope.
+  - **The reporting year** is read by `KpiReportingYearResolver.resolve()` with no cache (`kpi-reporting-year.resolver.ts:21-24`).
+- **Files changed:**
+  - New, under `src/domain/entities/kpi-reporting/`:
+    - `report-write.service.ts` and its `.spec.ts` (49 tests)
+    - `dto/save-report.dto.ts`
+    - `dto/reopen-report.dto.ts`
+    - `dto/report-write.dto.spec.ts` (30 tests)
+  - New: `test/kpi-reporting-write.integration-spec.ts` (17 tests).
+  - Modified:
+    - `kpi-reporting.module.ts`
+    - `kpi-reporting.errors.ts` (adds `forbidden` and `notFound`)
+    - `kpi-reporting.types.ts` (adds `KpiReportView`)
+- **Red run (observed):**
+  - Before the service existed, the run failed with `TS2307 Cannot find module './report-write.service'`. That is greenfield, not a behavioural red.
+  - The behavioural reds are the falsifiers. Each was executed against the post-change code and then restored, and the md5 of the restored file matched the good copy:
+    - **(a) Switch checked for ODS too.** `✕ R-RPT-002 scenario "Closed reporting"`: the ODS edit got a `ConflictException`. Integration: 1 failed, 16 passed.
+    - **(b) Lock taken after loading the report.** `✕ leave exactly one report row, one winner and one version 409`. It expected a `ConflictException` and received `QueryFailedError: Deadlock found when trying to get lock`. Timing: `save-2: started +0ms, failed at +7ms`.
+    - **(c) History always written.** `✕ R-RPT-009 AC.1: a save that changes nothing writes nothing`: an extra `SAVE_DRAFT` row appeared with `changes: {}`.
+    - **(d) Year gate skipped for ODS.** `✕ R-RPT-003 AC.2: a past year is closed … ODS Admin and a System Admin alike`: `expected the write to be refused, but it succeeded`.
+    - **Extra mutations, all red:** contribution gate removed, submitted lock removed, version gate removed.
+- **Concurrency (disqualifier met):**
+  - The test fires both first saves with `Promise.all` on two connections.
+  - A barrier makes the lock holder poll `performance_schema.data_lock_waits` until it sees a waiter. If none appears within 2.5 s the test fails, so it can produce a false red but never a false green.
+  - Run on the correct code: `save-1: started +0ms, ok at +10ms, rowVersion=1 | save-2: started +0ms, failed at +13ms, ConflictException | barrier: arrivals=1, maxWaiters=1`.
+  - The assertions are SELECT counts: 1 report, 1 history row.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - The Implementer had not seen the totals of the full integration run. The Leader read them from its output file: `Test Suites: 9 failed, 1 skipped, 36 passed`. The only failures are the 9 pre-existing drift suites.
+  - `npm run test:integration -- kpi-reporting institutional-kpis`: 10 suites / 112 tests.
+  - Full server `npm test`:
+    - The first run had 1 failure, in `institutional-kpis.controller.spec.ts` ("K0 as ODS Admin -> allowed: true"). Run alone it passed 129/129.
+    - The re-run was **553/553 suites, 7147 tests**.
+    - This is the **second transient failure of this suite** (T-01 was the first). It is a flaky test in child 4, not caused by this spec.
+  - `npm run build`: exit 0. The Implementer had not run it.
+  - `npx eslint src/domain/entities/kpi-reporting test/kpi-reporting-write.integration-spec.ts`: exit 0. The Implementer also proved this gate can go red with a probe file.
+- **Reviewer verdicts (parallel lens reviewers, opus):**
+  - **Spec conformance + risk/security lens: PASS.**
+    - Gate order and texts match the §5.1 table exactly, and the order is pinned pair by pair in the unit spec.
+    - R3/R4/R5 match §4 and §5.4.
+    - The contribution gate applies to everyone.
+    - The switch applies to units only, read through `ReportingSwitchResolver`.
+    - The year gate applies to everyone and runs before `capacityFor`.
+    - History is insert-only.
+    - Judgment calls 1–8 are consistent with the spec or fall in gaps the spec leaves.
+  - **Reliability/concurrency lens: PASS.**
+    - The KPI-year lock is the first statement, and every report read comes after it.
+    - The version check happens inside the lock.
+    - A no-op returns before any write.
+    - All of it is one transaction; a fault in the history insert rolls back.
+    - The concurrency test really races.
+    - No deadlock with child 4 K5 or K6.
+- **ADVISORY (advisory, no rework):**
+  1. **Reliability, high — constructed, NOT observed. Owner decision needed: design §5.1 step 2.**
+     - *Mechanism:* under REPEATABLE READ, `loadReport`'s `SELECT … FOR UPDATE` on a missing key takes a gap lock on `uq_kpi_report_year_unit`. Two first saves on *different* KPI-years whose keys fall in the same gap each take the gap lock, then each INSERT is blocked by the other's lock, which ends in 1213.
+     - *When:* the empty table on opening day is the worst case.
+     - *Evidence so far:* falsifier (b) showed the same gap-lock deadlock is live on this DB, but for a single key.
+     - *Remediation:* either run the pipeline at `READ COMMITTED`, or drop `FOR UPDATE` on the report read, since the KPI-year lock already serializes writers. Then add a two-KPI-year concurrent first-save test and observe it red first (KZ-014).
+  2. **Spec gap — owner decision needed.** An ODS editor's R3 on a Submitted report can set `value: null`. The report stays Submitted but incomplete, and the chip can read "Complete · N of N". The §4 R3 table only says "stays Submitted". One option is to run `missingForSubmit` on `ADMIN_EDIT` of a Submitted report.
+  3. *Resilience, constructed, not observed:* the transaction borrows extra pooled connections while it holds the lock: the resolvers, `capacityFor` and the metadata read. With mysql2's default pool of 10 and 10 or more concurrent writers on one KPI-year, the pool could starve until `innodb_lock_wait_timeout` (50 s). Fix: pass `manager` to those reads, or read the config before step 0.
+  4. *Readability:* a reopen with no stored row gives a malformed message, `"…changed by another user at . Reload…"`.
+  5. *Readability:* the REOPEN `changes` records `status` only, not the cleared `submitted_by` and `submitted_at`.
+  6. *Readability:* `cleanText` trims non-blank descriptions, following child 4's convention.
+  7. *Reliability:* field rules re-check the stored value on every save, so tightening the metadata later can make a description-only save return 400. A unit test pins this behaviour.
+  8. *KZ-017:* the DB isolation level is not pinned in config. Advisory 1 depends on it.
+- **Forward pointers:**
+  - **T-08:** the report-count and lookup providers must not take locking reads on `institutional_kpi_reports` without first holding the KPI-year lock, so the KPI-year → report order is kept.
+  - **T-10:**
+    - Map raw MySQL 1213 and 1205 to a 409, which falsifier (b) shows would otherwise surface as 500.
+    - Put `HumanCredentialGuard` on every write handler, and test that a machine token gets 403.
+    - Test AC.1's "non-contributing unit → 403" over HTTP.
+- **Decisions:**
+  - **Identity in history:** the snapshot records the *effective* identity, `request.user`, which is the target user while an admin simulates. This follows profile-simulation R-IMP-003/R-IMP-004: domain audit rows must not carry the admin's id, and the real admin is recorded in `impersonation_actions`. This closes the T-05 forward pointer.
+  - An omitted field means unchanged, and `null` clears it.
+  - R4 by an ODS editor on a Submitted report re-runs the submit rules.
+  - An unset reporting year is treated as closed (409).
+  - `REPORT_DESCRIPTION_MAX` is 16000.
+  - Only the KPI-year is locked, per §5.1 step 0.
+  - The singleton service takes `RequestUser`.
+- **Requirements covered (service layer; HTTP is proven in T-10):**
+  - R-RPT-002: Details, *Closed reporting* including the BUT clause, AC.1.
+  - R-RPT-003: Details, write half of AC.1, write half of AC.2.
+  - R-RPT-004 AC.1, through the pipeline.
+  - R-RPT-005: Details, *Save an empty draft*, AC.1 including the concurrent first saves, AC.2.
+  - R-RPT-006 AC.1, server side.
+  - R-RPT-007: *Missing items*, AC.1, server half of AC.2.
+  - R-RPT-008: Details, *Admin edits a submitted report*, AC.1, server half of AC.2, AC.3.
+  - R-RPT-009: Details and AC.1.
+  - NFR-RPT-003.
+- **spawns:**
+  - implementer: 86 calls, 372,264 tokens, ended partial. Its Not Done items (the full integration totals and the build) were resolved by the Leader's re-run.
+  - reviewer (spec/security): 24 calls, 114,324 tokens, ended complete.
+  - reviewer (concurrency): not reported by host, ended complete.
+- **Budget check (design §14, the planned check after T-06):**
+  - Measured with `git diff --stat 94aedd940 -- server client`: **6,130 insertions, 18 deletions, 50 files**. Test files account for 4,418 lines (72%).
+  - Proportional allowance for 6 of 26 tasks: ≈ 5,540 LOC, out of ≈ 24,000. The overrun is about +11%, which is inside normal variance. I1's server tasks carry the integration suites.
+  - Review rounds: 9 Reviewer verdicts (6 tasks + 2 parallel-lens pairs + 1 adjudicated lens) against ≈ 9.0 proportional (1.5 × 6) and 39 for the whole spec.
+  - Tasks: 6/26.
+  - **Within budget. No tripwire.** This was reported to the owner at this gate, together with the two design decisions recorded under ADVISORY 1 and 2 above.
+- **Approval gate:** **STOPPED for the owner.** The planned budget check is reported, and advisories 1 and 2 need design decisions before T-07 and T-09 build on the pipeline.

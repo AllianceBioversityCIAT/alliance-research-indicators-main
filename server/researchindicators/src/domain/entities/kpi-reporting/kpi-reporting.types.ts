@@ -19,3 +19,22 @@ export enum KpiReportCapacity {
   UNIT = 'UNIT',
   ADMIN = 'ADMIN',
 }
+
+/**
+ * A stored report as the write pipeline returns it (R3 / R4 / R5 `KpiReport`,
+ * design 4). Names, unit labels and warnings are added by the read side.
+ */
+export interface KpiReportView {
+  id: number;
+  kpiYearId: number;
+  orgUnitId: number;
+  status: KpiReportStatus;
+  value: number | null;
+  description: string | null;
+  rowVersion: number;
+  lastSavedBy: number;
+  lastSavedAt: Date;
+  lastSavedCapacity: KpiReportCapacity;
+  submittedBy: number | null;
+  submittedAt: Date | null;
+}

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ControlListsModule } from '../control-lists/control-lists.module';
 import { InstitutionalKpisModule } from '../institutional-kpis/institutional-kpis.module';
 import { OrganizationalStructureModule } from '../organizational-structure/organizational-structure.module';
+import { ReportWriteService } from './report-write.service';
 import { ReportingAccessService } from './reporting-access.service';
 import { ReportingSwitchResolver } from './reporting-switch.resolver';
 
@@ -18,7 +19,15 @@ import { ReportingSwitchResolver } from './reporting-switch.resolver';
     OrganizationalStructureModule,
     ControlListsModule,
   ],
-  providers: [ReportingSwitchResolver, ReportingAccessService],
-  exports: [ReportingSwitchResolver, ReportingAccessService],
+  providers: [
+    ReportingSwitchResolver,
+    ReportingAccessService,
+    ReportWriteService,
+  ],
+  exports: [
+    ReportingSwitchResolver,
+    ReportingAccessService,
+    ReportWriteService,
+  ],
 })
 export class KpiReportingModule {}
