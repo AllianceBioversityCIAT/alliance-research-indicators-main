@@ -42,7 +42,6 @@ const OICR_2026_FIELDS = [
   'audiences',
   'thematic_keywords'
 ] as const;
-const ORCID_PATTERN = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
 
 // OICR quantification number field bounds — mirrors Innovation Use's signed-decimal
 // extension (2026-09-24). Scale 4 matches the `DECIMAL(24,4)` column; max/min are
@@ -153,7 +152,8 @@ export default class OicrDetailsComponent {
       affiliation: item.user?.affiliation || item.user?.center || '-',
       email: item.user?.email || '-',
       role: item.informativeRole?.name || '-',
-      orcid: item.orcid || '-',
+      // Agresso's ORCID first (the person's own); a value saved on the result before that existed is the fallback.
+      orcid: item.user?.orcidId || item.orcid || '-',
       user_id: item.user_id,
       informative_role_id: item.informative_role_id
     }));
@@ -206,17 +206,11 @@ export default class OicrDetailsComponent {
       this.actions.showToast({ severity: 'error', summary: 'Error', detail: 'Please select both contact person and role' });
       return;
     }
-    
-    const orcid = (data.orcid ?? '').trim();
-    if (this.is2026() && orcid && !ORCID_PATTERN.test(orcid)) {
-      this.actions.showToast({ severity: 'error', summary: 'Error', detail: 'ORCID must look like 0000-0002-1825-0097' });
-      return;
-    }
 
+    // The ORCID is not typed here: it comes from the person's staff record (Agresso).
     const contactPersonData = {
       user_id: data.contact_person_id,
-      informative_role_id: data.role_id,
-      ...(this.is2026() && orcid ? { orcid } : {})
+      informative_role_id: data.role_id
     };
     
     try {
