@@ -43,6 +43,8 @@ const OICR_2026_FIELDS = [
   'thematic_keywords'
 ] as const;
 
+const ORCID_PATTERN = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
+
 // OICR quantification number field bounds — mirrors Innovation Use's signed-decimal
 // extension (2026-09-24). Scale 4 matches the `DECIMAL(24,4)` column; max/min are
 // derived from the scale so they cannot drift apart.
@@ -207,10 +209,17 @@ export default class OicrDetailsComponent {
       return;
     }
 
-    // The ORCID is not typed here: it comes from the person's staff record (Agresso).
+    // 2026: Agresso's ORCID, or the one typed for a person who has none there. Optional: empty is not sent.
+    const orcid = (data.orcid ?? '').trim();
+    if (this.is2026() && orcid && !ORCID_PATTERN.test(orcid)) {
+      this.actions.showToast({ severity: 'error', summary: 'Error', detail: 'ORCID must look like 0000-0002-1825-0097' });
+      return;
+    }
+
     const contactPersonData = {
       user_id: data.contact_person_id,
-      informative_role_id: data.role_id
+      informative_role_id: data.role_id,
+      ...(this.is2026() && orcid ? { orcid } : {})
     };
     
     try {
