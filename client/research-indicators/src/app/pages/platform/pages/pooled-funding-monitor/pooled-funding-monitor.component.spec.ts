@@ -333,7 +333,8 @@ describe('PooledFundingMonitorComponent', () => {
     fixture.detectChanges();
     await flush();
 
-    const buttons = Array.from(el.querySelectorAll('button')).map(b => b.textContent ?? '');
+    // Folder tabs only name a list ("Synced … rejected in CGIAR (PRMS) QA"); what may not exist is a button that syncs.
+    const buttons = Array.from(el.querySelectorAll('button:not([role="tab"])')).map(b => b.textContent ?? '');
     expect(buttons.some(t => /sync/i.test(t))).toBe(false);
     expect(el.textContent).not.toMatch(/Sync now/i);
     expect(el.textContent).not.toMatch(/PRMS sync:/i);
