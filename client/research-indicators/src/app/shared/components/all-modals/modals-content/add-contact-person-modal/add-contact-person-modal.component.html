@@ -26,6 +26,12 @@
             <i class="pi pi-arrow-right !text-[8px] px-2 !text-[#8D9299]"></i>
             <span class="text-[15px] uppercase leading-[18px] text-[#345b8f] !font-['Space_Grotesk']">{{
               (item?.affiliation | properCase) || (item?.center | properCase) || '-' }}</span>
+            @if (showOrcid()) {
+            <span class="text-[#B9C0C5] px-2">|</span>
+            <span class="font-normal text-[15px] text-[#777c83] !font-['Space_Grotesk'] leading-4">ORCID</span>
+            <i class="pi pi-arrow-right !text-[8px] px-2 !text-[#8D9299]"></i>
+            <span class="text-[15px] leading-[18px] text-[#345b8f] !font-['Space_Grotesk']" data-testid="contact-option-orcid">{{ item?.orcidId || '-' }}</span>
+            }
           </div>
         </div>
       </ng-template>
@@ -37,6 +43,9 @@
             </span>
             <span class="text-[#8D9299]"> - {{ selected?.email || '-' }}</span>
           </div>
+          @if (showOrcid()) {
+          <span class="text-[13px] text-[#777c83]" data-testid="contact-selected-orcid">ORCID: {{ selected?.orcidId || 'Not registered' }}</span>
+          }
         </div>
       </ng-template>
     </app-select>
@@ -45,9 +54,5 @@
       optionLabel="name" [scrollHeight]="'135px'" serviceName="informativeRoles" placeholder="Select a role">
     </app-select>
 
-    @if (showOrcid()) {
-    <app-input label="ORCID" [signal]="body" optionValue="orcid" placeholder="0000-0002-1825-0097"
-      helperText="Optional. Add the author's ORCID iD; it is shown in the table of people involved."></app-input>
-    }
   </div>
 </div>
