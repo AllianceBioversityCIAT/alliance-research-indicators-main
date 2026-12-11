@@ -498,3 +498,10 @@
   - Tasks: 6/26.
   - **Within budget. No tripwire.** This was reported to the owner at this gate, together with the two design decisions recorded under ADVISORY 1 and 2 above.
 - **Approval gate:** **STOPPED for the owner.** The planned budget check is reported, and advisories 1 and 2 need design decisions before T-07 and T-09 build on the pipeline.
+
+### Owner decisions on T-06 ADVISORY 1 and 2 (2026-12-11)
+
+- **ADVISORY 1 → drop `FOR UPDATE` on the report read** (option recommended by the Leader). Recorded as design D-RPT-13 and §5.1 step 2.
+- **ADVISORY 2 → validate on admin edit:** an ODS editor's R3 on a Submitted report re-runs `missingForSubmit`, and an incomplete result → `400 { missing }`. Recorded as design D-RPT-14, the §4 R3 table and requirements R-RPT-008 Details + AC.4.
+- Both are delivered by the new task **T-06a**, added to `tasks.md` by this decision. It must land before T-08 and T-09. The owner answered through the Leader's question at the start of the 2026-12-11 session.
+- **Approval mode for this run:** the owner's standing rule applies (memory `execute-autonomously-until-fatal-fail`).

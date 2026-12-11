@@ -255,7 +255,7 @@ Base `/api/kpi-reporting`, **unversioned** (no `@Version`, root `CLAUDE.md` §4.
 | --- | --- | --- | --- |
 | none / Draft | unit member or ODS editor | Draft | `SAVE_DRAFT` |
 | Submitted | unit member | `409` *"This report is submitted. Reopen it to make changes."* | — |
-| Submitted | ODS editor | stays Submitted | `ADMIN_EDIT` |
+| Submitted | ODS editor | stays Submitted; the submit rules re-run (`missingForSubmit`), and an edit that leaves the report incomplete → `400 { missing }` (D-RPT-14, owner 2026-12-11) | `ADMIN_EDIT` |
 
 `rowVersion: null` means "I expect no report yet". If a row exists, the response is a `409` version conflict.
 
@@ -284,7 +284,7 @@ All of it runs in one transaction. **R7 is the exception** (JD-N1): it runs the 
 1. Validate the DTO shape (`class-validator`). Values are JSON numbers with |x| < 1e14 and ≤ 4 decimals.
 2. Load the snapshot:
    - the KPI-year (`status`, `year`, `joint_reporting`, `target_mode`, units, unit-of-measure metadata through `ControlListMetadataService.forValueIds`, `star_source`);
-   - the report `FOR UPDATE`;
+   - the report, with a **plain read, no `FOR UPDATE`** (D-RPT-13, owner 2026-12-11). The KPI-year lock of step 0 already serialises every writer of this KPI-year, and step 0 is the transaction's first statement, so the read view opens after the previous writer committed;
    - the reporting year (`KpiReportingYearResolver.resolve`, no cache) and the switch (`ReportingSwitchResolver.isOpen`).
 3. Gates, in this order, each with its own error:
 
@@ -587,6 +587,8 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 | D-RPT-10 | 2026-12-07 | Evidence on SharePoint via Graph, streamed and read through the server, no sharing links, 10 MB (Q-11, owner) | The pattern is proven in the Reporting Tool; ODS can browse the files; reads stay behind STAR's authentication. Deviates from `docs/infrastructure.md:42` (S3), which is updated at archive |
 | D-RPT-11 | 2026-12-07 | Three new status token pairs | The source fixes the chip colours; no hex in components |
 | D-RPT-12 | 2026-12-07 | Playwright local-only in this spec | It is new; CI wiring is a separate decision |
+| D-RPT-13 | 2026-12-11 | The report is read without `FOR UPDATE` in §5.1 step 2 (owner, T-06 ADVISORY 1) | Under REPEATABLE READ a locking read of a missing key takes a gap lock on `uq_kpi_report_year_unit`; two first saves on different KPI-years in the same gap can then deadlock (1213) on their INSERTs. The KPI-year lock already serialises writers, so the report lock added nothing. Constructed, not observed — T-06a must observe it red first (KZ-014) |
+| D-RPT-14 | 2026-12-11 | An ODS editor's R3 on a Submitted report re-runs `missingForSubmit`; incomplete → `400 { missing }` (owner, T-06 ADVISORY 2) | A Submitted report must stay complete, or the chip reads "Complete · N of N" over a report with no value. Amends R-RPT-008 (AC.4) |
 
 **Reversion challenge (Step 2.3).** Three decisions change delivered behaviour of child 4:
 

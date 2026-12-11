@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-06 done) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-06 done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -36,7 +36,9 @@ graph TD
     T03[T-03 Attribute seed + switch seed + resolver] --> T04
     T04[T-04 Calculator + report rules, pure] --> T06
     T05[T-05 Access: unitsManagedBy + access service] --> T06
-    T06[T-06 Write pipeline R3/R4/R5 + history] --> T08
+    T06[T-06 Write pipeline R3/R4/R5 + history] --> T06a[T-06a Pipeline fixes: no report lock, admin-edit completeness]
+    T06a --> T08
+    T06a --> T09
     T01 --> T02
     T07[T-07 Child 4: publish, back to draft, K5 rules, unit-removal port, reads] --> T08
     T08[T-08 Report-count + lookup providers] --> T10
@@ -182,6 +184,23 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Review:** full — authorization, concurrency, money-like integrity.
 - **Done criteria:** specs green (`npm test`, `npm run test:integration`); each falsifier executed, red quoted; the JD-W3 premise readings quoted; **budget check:** actual LOC of T-01…T-06 vs design §14 reported to the owner.
 - **Skills:** `nestjs-expert`, `error-handling-patterns`, `tdd`
+
+### T-06a — Pipeline fixes: report read without `FOR UPDATE`, admin edit keeps a submitted report complete
+- **Status:** todo · **Size:** S · **Depends:** T-06
+- **Origin:** T-06 ADVISORY 1 and 2, decided by the owner on 2026-12-11 (`execution.md`, T-06 entry). Added to the approved plan by that decision.
+- **Requirements:** R-RPT-005 AC.1 (concurrent first saves still give one row + one version `409`); R-RPT-008 Details (admin edit keeps a submitted report complete) + AC.4; NFR-RPT-003
+- **Design:** §5.1 step 2 (D-RPT-13); §4 R3 semantics table, Submitted / ODS editor row (D-RPT-14)
+- **Scope:**
+  - `report-write.service.ts`: the report read in step 2 drops `FOR UPDATE` (plain read after the step-0 KPI-year lock). Confirm at `file:line` that the KPI-year lock is still the transaction's first statement and that no plain read precedes it.
+  - `ADMIN_EDIT` of a Submitted report (R3 by an ODS editor) runs `ReportRules.missingForSubmit` on the post-edit state; non-empty → `400 { missing }`, nothing written.
+- **Tests:** integration: two concurrent **first** saves on **two different KPI-years** whose keys fall in the same gap (empty table) → both succeed, one row each, no 1213; the existing same-KPI-year race keeps one row + one version `409`. Service spec + integration: ODS R3 clearing `value` on a Submitted report → `400 { missing: ['value'] }`, the row and history unchanged (by `SELECT`); ODS R3 changing the value on a Submitted report still → Submitted + `ADMIN_EDIT`.
+- **Falsifier:** (a) the new two-KPI-year test run **before** the fix (with `FOR UPDATE`) → `Deadlock found when trying to get lock` → red; if it cannot be made red, report that, do not count the test (KZ-014); (b) remove the admin-edit completeness check → the clear-value test saves → red; (c) put `FOR UPDATE` back after the fix → (a) reddens again.
+- **Red run:** predicted — (a) constructed from T-06 ADVISORY 1 and falsifier (b) of T-06; must be observed in this task.
+- **Disqualifier:** a two-KPI-year test that awaits the saves in sequence, or whose two keys do not share a gap, cannot show the deadlock — fire both with `Promise.all` on two connections, hold both after their report read with the T-06 barrier pattern, and quote the timing.
+- **Consumers:** `report-write.service.spec.ts`, `test/kpi-reporting-write.integration-spec.ts` — green after the change.
+- **Review:** full — concurrency and data integrity.
+- **Done criteria:** consumers green (`npm test`, `npm run test:integration -- kpi-reporting`); falsifiers executed, reds quoted.
+- **Skills:** `nestjs-expert`, `tdd`
 
 ### T-07 — Child 4: publish, back to draft, published-stays-complete, unit-removal port, status in reads
 - **Status:** todo · **Size:** L · **Depends:** T-01

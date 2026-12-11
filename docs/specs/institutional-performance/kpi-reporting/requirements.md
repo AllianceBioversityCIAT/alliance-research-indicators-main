@@ -254,6 +254,7 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
   - the section title becomes *"Department report · admin edit"*;
   - on a submitted report, a note says changes are saved with the admin's name, and the button reads **Save changes**;
   - the report stays *Submitted*, and its totals update at once;
+  - an admin edit of a submitted report must leave it complete: an edit that removes a required item → `400 { missing }`, as on submit (owner, 2026-12-11; design D-RPT-14);
   - ODS editors can also *Save draft*, *Submit* and *Reopen* for any unit.
 
 #### Scenario: Admin edits a submitted report
@@ -266,6 +267,7 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 - [ ] AC.1 — A unit edit of a submitted report → `409`; Reopen → *Draft*, and the value leaves the totals.
 - [ ] AC.2 — An admin edit keeps *Submitted*, updates the totals and records the admin.
 - [ ] AC.3 — Reopen by a unit member while the switch is off → `409` (R-RPT-002).
+- [ ] AC.4 — An admin edit that clears the value (or another required item) of a submitted report → `400 { missing }`; the report and its history are unchanged (added 2026-12-11, owner).
 
 ### R-RPT-009 — History (src BR-06)
 
