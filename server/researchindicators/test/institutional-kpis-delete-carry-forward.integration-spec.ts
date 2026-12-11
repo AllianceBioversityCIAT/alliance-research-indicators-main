@@ -712,6 +712,35 @@ describe('KPI delete, carry forward and reporting deadline on the scratch schema
 
   // ----------------------------------------------------------- carry forward
 
+  it('R-RPT-001 AC.4: carry forward creates Draft KPI years even when the source year is Published; the source row stays Published (by SELECT)', async () => {
+    const w = await world('CF-STATUS');
+    const full = await fullKpi(w);
+    const other = await create(w, { statement: 'Other' });
+    await service.publish(full.kpiYearId, 1);
+    // Draw the line the carried rows could cross: the source really is PUBLISHED.
+    const statusOf = async (id: number) =>
+      (
+        (await dataSource.query(
+          'SELECT status FROM institutional_kpi_years WHERE id = ?',
+          [id],
+        )) as Array<{ status: string }>
+      )[0].status;
+    expect(await statusOf(full.kpiYearId)).toBe('PUBLISHED');
+
+    await service.carryForward(w.portfolioId, 2026);
+
+    const carried = (await dataSource.query(
+      'SELECT kpi_id, status FROM institutional_kpi_years WHERE portfolio_id = ? AND year = 2027 ORDER BY kpi_id',
+      [w.portfolioId],
+    )) as Array<{ kpi_id: number; status: string }>;
+    expect(carried.map((r) => Number(r.kpi_id))).toEqual(
+      [full.kpiId, other.kpiId].sort((a, b) => a - b),
+    );
+    expect(carried.map((r) => r.status)).toEqual(['DRAFT', 'DRAFT']);
+    expect(await statusOf(full.kpiYearId)).toBe('PUBLISHED');
+    expect(await statusOf(other.kpiYearId)).toBe('DRAFT');
+  });
+
   it('R-KPI-016 scenario Next year objectives missing: 409 with the message and NOT ONE 2027 row is written', async () => {
     const w = await world('CF-NO-IOB', { 2026: ['IOB-A'], 2027: [] });
     const kpi = await fullKpi(w);

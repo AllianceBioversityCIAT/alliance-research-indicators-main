@@ -21,6 +21,7 @@ import {
   notFound,
   yearReadOnly,
 } from './kpi-errors';
+import { completenessLabel } from './kpi-completeness.labels';
 import { formatKpiCode } from './kpi-code.util';
 import {
   KpiCarryForwardResult,
@@ -32,11 +33,13 @@ import {
   KpiWriteResult,
 } from './kpi-fields.types';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiReportLookup } from './kpi-report-lookup';
 import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 import { yearPhase } from './kpi-year-phase.util';
 import {
   KpiCoercion,
   KpiRulesInput,
+  KpiCompletenessState,
   KpiRulesService,
   KpiRulesState,
   KpiValueRef,
@@ -51,6 +54,7 @@ import {
   KpiChangeAction,
   KpiPersonRole,
   KpiTargetMode,
+  KpiYearStatus,
 } from './institutional-kpis.types';
 import { LoggerUtil } from '../../shared/utils/logger.util';
 
@@ -82,6 +86,7 @@ interface RawYearRow {
   target_mode: KpiTargetMode;
   present_to_smt: number | boolean | null;
   joint_reporting: number | boolean;
+  status?: KpiYearStatus;
   data_source: string | null;
   evidence: string | null;
   comments: string | null;
@@ -177,6 +182,7 @@ export class KpiWriteService {
     private readonly orgStructure: OrgStructureReadService,
     private readonly reportCounts: KpiReportCountRegistry,
     private readonly reportingYear: KpiReportingYearResolver,
+    private readonly reportLookup: KpiReportLookup,
   ) {}
 
   /** K4. */
@@ -336,6 +342,8 @@ export class KpiWriteService {
           (stored.presentToSmt !== true || indicatorChanged),
       });
 
+      await this.assertNoReportOnRemovedUnits(kpiYearId, year, stored, next);
+
       if (Object.keys(diff.changes).length === 0) {
         return {
           kpiYearId,
@@ -344,6 +352,18 @@ export class KpiWriteService {
           rowVersion: num(row.row_version),
           changed: false,
         };
+      }
+
+      // A Published KPI year must stay reportable (R-RPT-001): the NEW state,
+      // not the stored one, has to be complete.
+      if (row.status === KpiYearStatus.PUBLISHED) {
+        const missing = await this.missingItems(next, year, manager);
+        if (missing.length > 0) {
+          throw conflict(
+            `${code} is published for ${year} and this change would leave it incomplete: ${missing.join(', ')}. Complete these items, or move it back to draft first.`,
+            { rule: 'published_incomplete', missing },
+          );
+        }
       }
 
       await this.persistUpdate(manager, {
@@ -705,6 +725,240 @@ export class KpiWriteService {
       });
       return { ...base, changed: true };
     });
+  }
+
+  /**
+   * K12 (design 5.3, R-RPT-001). Lock order as K5 and K6: the `portfolios` row
+   * first, then the KPI-year row, so it cannot deadlock with them or with the
+   * reporting pipeline (which locks only the KPI-year). Gates: year writable,
+   * version, not already published, then `completeness` of the stored state
+   * empty. The check is server-side: it never trusts what the client showed.
+   */
+  async publish(
+    kpiYearId: number,
+    rowVersion: number,
+  ): Promise<KpiWriteResult> {
+    return this.changeStatus(kpiYearId, rowVersion, 'publish');
+  }
+
+  /**
+   * K13 (design 5.3, R-RPT-001). Same lock order as K12. Gates: year writable,
+   * version, currently published, then the report-count seam `reports` is 0
+   * (a Draft or Submitted report in any unit blocks it). Nothing is written
+   * when a gate fails.
+   */
+  async unpublish(
+    kpiYearId: number,
+    rowVersion: number,
+  ): Promise<KpiWriteResult> {
+    return this.changeStatus(kpiYearId, rowVersion, 'unpublish');
+  }
+
+  private async changeStatus(
+    kpiYearId: number,
+    rowVersion: number,
+    action: 'publish' | 'unpublish',
+  ): Promise<KpiWriteResult> {
+    // Outside the transaction on purpose, as in `update`.
+    const heads = (await this.dataSource.query(
+      'SELECT portfolio_id FROM institutional_kpi_years WHERE id = ?',
+      [kpiYearId],
+    )) as Array<{ portfolio_id: number | string }>;
+    if (!heads[0]) throw notFound(`KPI year ${kpiYearId} not found`);
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const range = await this.lockPortfolio(
+        manager,
+        num(heads[0].portfolio_id),
+      );
+      const rows = (await manager.query(
+        'SELECT * FROM institutional_kpi_years WHERE id = ? FOR UPDATE',
+        [kpiYearId],
+      )) as RawYearRow[];
+      const row = rows[0];
+      if (!row) throw notFound(`KPI year ${kpiYearId} not found`);
+      const year = num(row.year);
+      await this.assertYearWritable(year);
+      if (num(row.row_version) !== rowVersion) {
+        throw await this.versionConflict(manager, row);
+      }
+      const kpiId = num(row.kpi_id);
+      const code = await this.codeOf(manager, kpiId);
+      const published = row.status === KpiYearStatus.PUBLISHED;
+
+      if (action === 'publish') {
+        if (published) {
+          throw conflict(`${code} is already published for ${year}.`, {
+            rule: 'already_published',
+          });
+        }
+        const stored = await this.loadStored(manager, row);
+        const missing = await this.missingItems(stored, year, manager);
+        if (missing.length > 0) {
+          throw conflict(
+            `${code} cannot be published for ${year}: it is missing ${missing.join(', ')}.`,
+            { rule: 'incomplete', missing },
+          );
+        }
+      } else {
+        if (!published) {
+          throw conflict(`${code} is not published for ${year}.`, {
+            rule: 'not_published',
+          });
+        }
+        const counts = await this.reportCounts.countByKpiYearIds([kpiYearId]);
+        const reports = counts[kpiYearId]?.reports ?? 0;
+        if (reports > 0) {
+          throw conflict(
+            `${reports} ${reports === 1 ? 'report exists' : 'reports exist'} for this KPI in ${year}. Back to draft is only possible when no unit has a Draft or Submitted report.`,
+            { rule: 'reports_exist', reports },
+          );
+        }
+      }
+
+      const from = published ? KpiYearStatus.PUBLISHED : KpiYearStatus.DRAFT;
+      const to =
+        action === 'publish' ? KpiYearStatus.PUBLISHED : KpiYearStatus.DRAFT;
+      const updated = await manager
+        .createQueryBuilder()
+        .update(InstitutionalKpiYear)
+        .set({
+          status: to,
+          row_version: () => 'row_version + 1',
+          updated_by: this.currentUser.user_id,
+        })
+        .where('id = :id AND row_version = :version', {
+          id: kpiYearId,
+          version: rowVersion,
+        })
+        .execute();
+      if (!updated.affected) {
+        // Unreachable under the portfolio and row locks; kept as the D-KPI-6 backstop.
+        throw conflict(
+          'This KPI was changed by another user. Reload to see their changes.',
+          { field: 'rowVersion' },
+        );
+      }
+      await this.writeLog(manager, {
+        kpiId,
+        portfolioId: range.id,
+        year,
+        action,
+        changes: { status: { old: from, new: to } },
+      });
+      return {
+        write: {
+          kpiYearId,
+          kpiId,
+          code,
+          rowVersion: rowVersion + 1,
+          changed: true,
+        },
+        year,
+      };
+    });
+    this.logger._log(
+      `institutional_kpis.${action} kpiYear=${kpiYearId} code=${result.write.code} year=${result.year} user=${this.currentUser.user_id}`,
+    );
+    return result.write;
+  }
+
+  /**
+   * The labels of every item `completeness` finds missing in a state (the same
+   * words the reads show). Membership in the year's structure comes from the
+   * year view, the definition the reads use for `inYearStructure`.
+   */
+  private async missingItems(
+    fields: KpiFields,
+    year: number,
+    manager: EntityManager,
+  ): Promise<string[]> {
+    const unitIds = fields.units.map((u) => u.orgUnitId);
+    const inYear = new Set<number>();
+    if (unitIds.length > 0) {
+      for (const row of await this.orgStructure.getYearView(year)) {
+        inYear.add(row.id);
+      }
+    }
+    const outside = unitIds.filter((id) => !inYear.has(id));
+    const state: KpiCompletenessState = {
+      ...this.rulesStateOf(fields),
+      objectiveId: fields.objectiveId,
+      baseline: fields.baseline,
+      ownerCount: fields.owners.length,
+      custodianCount: fields.custodians.length,
+      unitsOutsideStructure: outside,
+    };
+    const items = this.rules.completeness(state);
+    if (items.length === 0) return [];
+    const names = new Map<number, string>();
+    if (outside.length > 0) {
+      const found = (await manager.query(
+        `SELECT u.id, u.code, v.name
+           FROM org_units u
+           LEFT JOIN org_unit_versions v
+                  ON v.org_unit_id = u.id
+                 AND v.valid_from_year = (
+                       SELECT MAX(x.valid_from_year) FROM org_unit_versions x
+                        WHERE x.org_unit_id = u.id)
+          WHERE u.id IN (${outside.map(() => '?').join(', ')})`,
+        outside,
+      )) as Array<{ id: number | string; code: string; name: string | null }>;
+      for (const unit of found) names.set(num(unit.id), unit.name ?? unit.code);
+    }
+    return items.map((item) =>
+      completenessLabel(
+        item,
+        year,
+        (id) => (id === undefined ? undefined : names.get(id)) ?? `unit ${id}`,
+      ),
+    );
+  }
+
+  /**
+   * R-RPT-016: a unit removed from the KPI year may not have a Draft or
+   * Submitted report. The lookup is the port child 4 owns (D-RPT-7); with no
+   * provider registered it is empty and nothing is refused. Like the count
+   * seam it reads on the provider's own connection, under the locks.
+   */
+  private async assertNoReportOnRemovedUnits(
+    kpiYearId: number,
+    year: number,
+    stored: KpiFields,
+    next: KpiFields,
+  ): Promise<void> {
+    const kept = new Set(next.units.map((u) => u.orgUnitId));
+    const removed = stored.units
+      .map((u) => u.orgUnitId)
+      .filter((id) => !kept.has(id));
+    if (removed.length === 0) return;
+    const blocking = await this.reportLookup.findByKpiYearUnits(
+      kpiYearId,
+      removed,
+    );
+    if (blocking.length === 0) return;
+    const resolved = await this.orgStructure.resolve(
+      blocking.map((b) => b.orgUnitId),
+      year,
+    );
+    const nameOf = (id: number): string => {
+      const row = resolved.find((r) => r.id === id);
+      if (!row || 'missing' in row) return `Unit ${id}`;
+      return row.version?.name ?? row.code;
+    };
+    const units = blocking.map((b) => ({
+      orgUnitId: b.orgUnitId,
+      name: nameOf(b.orgUnitId),
+      status: b.status,
+    }));
+    const sentences = units.map(
+      (u) =>
+        `${u.name} has a ${u.status === 'SUBMITTED' ? 'Submitted' : 'Draft'} report for this KPI in ${year}.`,
+    );
+    throw conflict(
+      `${sentences.join(' ')} A unit with a report cannot be removed from the KPI.`,
+      { field: 'units', rule: 'unit_has_report', units },
+    );
   }
 
   // ---------------------------------------------------------------- pipeline

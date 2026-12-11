@@ -548,3 +548,89 @@
   - Review rounds: 10.
   - Within the proportional allowance.
 - **Approval gate:** auto-approved (owner's standing rule, memory `execute-autonomously-until-fatal-fail`).
+
+### T-07 — Child 4: publish, back to draft, published-stays-complete, unit-removal port, status in reads — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** high (L, reverts delivered child-4 behaviour)
+- **Files changed:**
+  - Server, under `src/domain/entities/institutional-kpis/`:
+    - Source: `institutional-kpis.controller.ts`, `institutional-kpis.module.ts`, `kpi-write.service.ts`, `kpi-read.service.ts`, `kpi-read.types.ts`, `dto/kpi-query.dto.ts`, `dto/kpi-swagger.dto.ts`.
+    - New: `kpi-report-lookup.ts`, `kpi-completeness.labels.ts`.
+    - Specs: `institutional-kpis.controller.spec.ts`, `.module.spec.ts`, `.swagger.spec.ts`, `kpi-read.service.spec.ts`, `kpi-write.service.spec.ts`, and new `kpi-report-lookup.spec.ts`.
+  - Server tests: `test/institutional-kpis-write|read|delete-carry-forward.integration-spec.ts`, `test/institutional-kpis.app-boot.e2e-spec.ts`.
+  - Client: `shared/interfaces/institutional-kpis.interface.ts`, `testing/kpi-list.fixtures.ts`, `testing/kpi-editor.fixtures.ts`.
+  - Size: 22 files, about +1,330 / −63.
+- **Change:**
+  - **K12/K13** `POST /api/institutional-kpis/:kpiYearId/publish|unpublish` take `{ rowVersion }`. They carry `@Roles(ODS_ADMIN, SYSTEM_ADMIN)`, `HumanCredentialGuard` and Swagger, and are unversioned.
+  - **Shared `changeStatus`.** Checks run in this order:
+    1. the year is writable;
+    2. the version matches;
+    3. the KPI-year is not already in the target status (409 `already_published` / `not_published`);
+    4. publish requires completeness on the stored state (409 `{ missing }`), and unpublish requires 0 reports through `KpiReportCountRegistry` (409 with the count).
+  - Each status change bumps `row_version` and writes a change-log row `publish` / `unpublish` `{ status: { old, new } }`. Both actions are logged with `LoggerUtil`.
+  - **K5:**
+    - `assertNoReportOnRemovedUnits` returns 409 `unit_has_report`, naming the unit and Draft/Submitted, for KPI-years in any status. It runs before the no-change return.
+    - On a Published KPI-year, any real change must leave the *new* state complete, else 409 `published_incomplete`.
+  - **`KpiReportLookup` port:** empty with no provider. T-08 provides it.
+  - **Reads:**
+    - `status` on K1/K2/K4/K5/K11.
+    - K1 `?status=` narrows `rows` only, because the cards are the whole year (R-KPI-018).
+    - K11 still refuses a `status` query.
+  - **Lock order:** portfolio first, then KPI-year — `kpi-write.service.ts:770` / `:775`, the same as K5 (:286/:291) and K6 (:419/:424).
+- **Baseline reds (observed):** `grep -c status kpi-read.types.ts` → 0; `KpiReportLookup` files → 0.
+- **Falsifiers (observed red, unit + integration):**
+  - (a) Skipping completeness: `Expected constructor: ConflictException  Received value: null`.
+  - (b) Counting `> 1`: unpublish with one report → `Received: null`.
+  - (c) Completeness checked on the old state: the Published edit clearing `baseline` saves. `statement` is required, not a completeness item, so `baseline` stood in for the task's example.
+  - (d) Disqualifier, wrong id counted: 4 unit tests red. The stub is keyed on the KPI-year id.
+  - (e) Reversed lock order: the publish-vs-PATCH race deadlocked 5/5. The correct order passes 5/5.
+  - (f) Carry forward copies the status: `- "DRAFT" + "PUBLISHED"`.
+- **Swagger (dumped):**
+  - K12 "Publish a KPI year (R-RPT-001)" and K13 "Move a published KPI year back to draft (R-RPT-001)": tag `Institutional KPIs`, bearer, body `KpiStatusChangeDto {rowVersion}`, responses 200/400/403/404/409.
+  - K1 query `portfolioId*, year*, status?`.
+  - `KpiYearStatus` enum `[DRAFT, PUBLISHED]` on `KpiYearDetailDto` and `KpiListRowDto`.
+- **Client gate:** `tsc -p tsconfig.spec.json` has no errors in the KPI files; 1,331 pre-existing errors elsewhere. Proven to fail: removing `status` from a fixture gives TS2322.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Server unit (institutional-kpis + kpi-reporting + entities.module): 25 suites / 956 tests.
+  - Integration `institutional-kpis|kpi-reporting`: 10 / 122.
+  - e2e app-boot: 9/9.
+  - eslint clean, build ok.
+  - Client kpi-setup: 14 suites / 549 tests.
+  - Full server `npm test` (Leader). The first run failed only in `institutional-kpis.controller.spec.ts` (the "roles over HTTP, per handler" K0/K3 cases). Run alone, that suite passed 153/153. A clean re-run gave **554/554 suites, 7213 tests**. This is the **third transient failure** of this child-4 suite under the full run (after T-01 and T-06). It is a pre-existing flake, not caused by this spec. Note that I first read that run through `head -10`, which hid the totals (K-014); the re-run saved the whole log.
+- **Reviewer (opus, lens checklist): PASS.**
+  - R-RPT-001 server half, R-RPT-016 AC.1 and R-RPT-003 status-in-reads are met.
+  - Publish cannot be forced by the client: `UpdateKpiDto` has no `status`, with `forbidNonWhitelisted`.
+  - A refused unpublish persists nothing.
+  - The Disqualifier is met.
+  - Reversion items 1–3 hold.
+  - Scope is clean: no T-08 provider, client changes limited to interface and fixtures, pipeline untouched.
+  - Judgment calls (409 for the same-status case, K1 filtering rows only, the Published check only on a real change, the unit-removal check for Draft KPI-years, `getYearView`) are each consistent with the spec or fill a gap it leaves.
+- **ADVISORY (advisory, no rework):**
+  1. **RISK — owner decision.** Reached by reasoning; nobody has run it. A Published KPI-year can get stuck, with no edit, unit removal or Back to draft possible:
+     - A unit has a Draft report on the KPI-year.
+     - Org-structure admin then ends that unit, so it is no longer in `getYearView(year)`.
+     - Every K5 edit then gets 409 `published_incomplete` ("X (not in the <Y> structure)").
+     - Removing the unit gets 409 `unit_has_report`.
+     - Unpublish gets 409 because reports exist.
+
+     This follows design §5.3 as written. Options: judge only the items the edit touched, or allow removing a unit that has left the structure. Raised to the owner at this gate.
+  2. `RawYearRow.status?` is optional, but the column is NOT NULL.
+  3. `@ApiConflictResponse` on K12/K13 describes only the version conflict.
+  4. The count seam and the lookup read on the provider's own connection, outside the transaction. This is safe only while every report writer takes the KPI-year lock → forward pointer to **T-08**.
+- **Forward pointers:** **T-08**, from ADVISORY 4 and the T-06 forward pointer. The providers must not take locking reads on `institutional_kpi_reports` without the KPI-year lock, and every report writer must keep the KPI-year lock as its first statement.
+- **Judgment calls recorded:**
+  - 409 `already_published` / `not_published` (the spec has no such case).
+  - Message texts for R-RPT-016 and unpublish (the spec elides them).
+  - Falsifier (c) used `baseline`.
+- **Requirements covered:** R-RPT-001 Details + both scenarios + AC.1–AC.3 + AC.4 server half; R-RPT-016 Details + AC.1; R-RPT-003 Details (status in reads).
+- **spawns:**
+  - implementer: 86 calls, 323,576 tokens, ended complete.
+  - reviewer: 21 calls, 132,781 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 8 of 27.
+  - LOC: ≈ 7,680.
+  - Review rounds: 11.
+  - Proportional allowance at 8/27 ≈ 7,100 LOC — about +8%, within variance; the next planned check is after T-16.
+- **Approval gate:** auto-approved (owner's standing rule). ADVISORY 1 was raised to the owner as information and does not stop the run.

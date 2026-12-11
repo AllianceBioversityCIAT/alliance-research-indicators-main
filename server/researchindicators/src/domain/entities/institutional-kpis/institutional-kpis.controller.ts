@@ -41,8 +41,10 @@ import {
   DeleteKpiQueryDto,
   KpiHistoryQueryDto,
   KpiPortfolioQueryDto,
+  KpiStatusChangeDto,
   KpiUnitsQueryDto,
   KpiYearIdParamDto,
+  KpiYearListQueryDto,
   KpiYearQueryDto,
   ReportingDeadlineDto,
 } from './dto/kpi-query.dto';
@@ -58,6 +60,7 @@ import {
   KpiYearListDto,
 } from './dto/kpi-swagger.dto';
 import { UpdateKpiDto } from './dto/update-kpi.dto';
+import { KpiYearStatus } from './institutional-kpis.types';
 import { KpiExceptionFilter } from './kpi-exception.filter';
 import { KpiReadService } from './kpi-read.service';
 import { KpiWriteService } from './kpi-write.service';
@@ -249,6 +252,13 @@ export class InstitutionalKpisController {
   })
   @ApiQuery({ name: 'portfolioId', type: Number, required: true, example: 2 })
   @ApiQuery({ name: 'year', type: Number, required: true, example: 2026 })
+  @ApiQuery({
+    name: 'status',
+    enum: KpiYearStatus,
+    required: false,
+    description:
+      'Only the rows with this status (R-RPT-001). The cards and the SMT count stay those of the whole year',
+  })
   @ApiOkResponse({ type: KpiYearListDto })
   @ApiBadRequestResponse({
     description: 'A query field is invalid or the year is out of range',
@@ -257,14 +267,16 @@ export class InstitutionalKpisController {
   @ApiForbiddenResponse({ description: ADMIN_FORBIDDEN })
   @Roles(SecRolesEnum.ODS_ADMIN, SecRolesEnum.SYSTEM_ADMIN)
   @UsePipes(kpiPipe)
-  getYearList(@Query() query: KpiYearQueryDto) {
-    return this.read.getYearList(query.portfolioId, query.year).then((data) =>
-      ResponseUtils.format({
-        description: 'KPI list found',
-        data,
-        status: HttpStatus.OK,
-      }),
-    );
+  getYearList(@Query() query: KpiYearListQueryDto) {
+    return this.read
+      .getYearList(query.portfolioId, query.year, query.status)
+      .then((data) =>
+        ResponseUtils.format({
+          description: 'KPI list found',
+          data,
+          status: HttpStatus.OK,
+        }),
+      );
   }
 
   // K4
@@ -390,7 +402,7 @@ export class InstitutionalKpisController {
   @ApiOperation({
     summary: 'Update a KPI year',
     description:
-      'rowVersion is required. An omitted field is unchanged; owners, custodians and units replace the set when present; an explicit null on a non-nullable field is 400. A request that changes nothing returns the KPI year unchanged, same version.',
+      'rowVersion is required. An omitted field is unchanged; owners, custodians and units replace the set when present; an explicit null on a non-nullable field is 400. A request that changes nothing returns the KPI year unchanged, same version. A Published KPI year stays Published: an edit that would leave it incomplete is 409 with `missing`. Removing a contributing unit that has a Draft or Submitted report is 409 naming the unit and the status.',
   })
   @ApiParam({ name: 'kpiYearId', type: Number, example: 14 })
   @ApiBody({ type: UpdateKpiDto })
@@ -409,6 +421,71 @@ export class InstitutionalKpisController {
       .then((data) =>
         ResponseUtils.format({
           description: 'KPI updated',
+          data,
+          status: HttpStatus.OK,
+        }),
+      );
+  }
+
+  // K12
+  @Post(':kpiYearId/publish')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Publish a KPI year (R-RPT-001)',
+    description:
+      'Only a complete KPI year can be published: 409 with `missing` (the labels of every missing item) otherwise, whatever the client sent. 409 when the row version is stale or the KPI year is already published. Writes a `publish` entry to the change log and returns the full KPI year.',
+  })
+  @ApiParam({ name: 'kpiYearId', type: Number, example: 14 })
+  @ApiBody({ type: KpiStatusChangeDto })
+  @ApiOkResponse({ type: KpiYearDetailDto })
+  @ApiBadRequestResponse({ description: 'kpiYearId or rowVersion is invalid' })
+  @ApiNotFoundResponse({ description: 'The KPI year does not exist' })
+  @ApiConflictResponse({ description: VERSION_CONFLICT })
+  @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
+  @Roles(SecRolesEnum.ODS_ADMIN, SecRolesEnum.SYSTEM_ADMIN)
+  @UseGuards(HumanCredentialGuard)
+  @UsePipes(kpiPipe)
+  publish(@Param() params: KpiYearIdParamDto, @Body() dto: KpiStatusChangeDto) {
+    return this.write
+      .publish(params.kpiYearId, dto.rowVersion)
+      .then((result) => this.read.getDetail(result.kpiYearId))
+      .then((data) =>
+        ResponseUtils.format({
+          description: 'KPI published',
+          data,
+          status: HttpStatus.OK,
+        }),
+      );
+  }
+
+  // K13
+  @Post(':kpiYearId/unpublish')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Move a published KPI year back to draft (R-RPT-001)',
+    description:
+      'Only when no unit has a Draft or Submitted report for it: 409 naming the count otherwise, and nothing changes. 409 when the row version is stale or the KPI year is not published. Writes an `unpublish` entry to the change log and returns the full KPI year.',
+  })
+  @ApiParam({ name: 'kpiYearId', type: Number, example: 14 })
+  @ApiBody({ type: KpiStatusChangeDto })
+  @ApiOkResponse({ type: KpiYearDetailDto })
+  @ApiBadRequestResponse({ description: 'kpiYearId or rowVersion is invalid' })
+  @ApiNotFoundResponse({ description: 'The KPI year does not exist' })
+  @ApiConflictResponse({ description: VERSION_CONFLICT })
+  @ApiForbiddenResponse({ description: WRITE_FORBIDDEN })
+  @Roles(SecRolesEnum.ODS_ADMIN, SecRolesEnum.SYSTEM_ADMIN)
+  @UseGuards(HumanCredentialGuard)
+  @UsePipes(kpiPipe)
+  unpublish(
+    @Param() params: KpiYearIdParamDto,
+    @Body() dto: KpiStatusChangeDto,
+  ) {
+    return this.write
+      .unpublish(params.kpiYearId, dto.rowVersion)
+      .then((result) => this.read.getDetail(result.kpiYearId))
+      .then((data) =>
+        ResponseUtils.format({
+          description: 'KPI moved back to draft',
           data,
           status: HttpStatus.OK,
         }),

@@ -1,5 +1,9 @@
 // @akili-spec institutional-performance/institutional-indicators
-import { KpiChangeAction, KpiTargetMode } from './institutional-kpis.types';
+import {
+  KpiChangeAction,
+  KpiTargetMode,
+  KpiYearStatus,
+} from './institutional-kpis.types';
 import { KpiYearPhase } from './kpi-year-phase.util';
 
 /** K0 (design 4): the year selector of the setup page. */
@@ -100,6 +104,8 @@ export interface KpiYearDetail {
   units: KpiUnitView[];
   /** Ordered labels of every missing item (R-KPI-006, design 5.2). */
   completeness: string[];
+  /** Publication status (R-RPT-001); a Draft never reaches Report KPIs (R-RPT-003). */
+  status: KpiYearStatus;
   rowVersion: number;
   lastUpdated: { by: string | null; at: string | null };
   /** From the report-count seam (R-KPI-021); 0 with no provider. */
@@ -126,6 +132,7 @@ export interface KpiListRow {
   custodians: KpiPersonView[];
   units: KpiUnitView[];
   completeness: string[];
+  status: KpiYearStatus;
 }
 
 /** The three summary cards of the selected YEAR, never of a page (R-KPI-018). */

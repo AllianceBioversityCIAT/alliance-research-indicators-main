@@ -14,6 +14,8 @@ import { DataSource } from 'typeorm';
 import { ControlListMetadataService } from '../src/domain/entities/control-lists/control-list-metadata.service';
 import { InstitutionalKpisModule } from '../src/domain/entities/institutional-kpis/institutional-kpis.module';
 import { KpiReadService } from '../src/domain/entities/institutional-kpis/kpi-read.service';
+import { KpiReportCountRegistry } from '../src/domain/entities/institutional-kpis/kpi-report-count.registry';
+import { KpiReportLookup } from '../src/domain/entities/institutional-kpis/kpi-report-lookup';
 import { KpiWriteService } from '../src/domain/entities/institutional-kpis/kpi-write.service';
 import { CreateKpiDto } from '../src/domain/entities/institutional-kpis/dto/create-kpi.dto';
 import { UpdateKpiDto } from '../src/domain/entities/institutional-kpis/dto/update-kpi.dto';
@@ -55,6 +57,8 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
   let service: KpiWriteService;
   let reader: KpiReadService;
   let metadata: ControlListMetadataService;
+  let registry: KpiReportCountRegistry;
+  let lookup: KpiReportLookup;
 
   // changes/kpi-reporting-year (T-03): the scratch KPI.REPORTING_YEAR row as
   // found, restored after every test and in afterAll (value AND is_active).
@@ -117,6 +121,8 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
     service = moduleRef.get(KpiWriteService, { strict: false });
     reader = moduleRef.get(KpiReadService, { strict: false });
     metadata = moduleRef.get(ControlListMetadataService, { strict: false });
+    registry = moduleRef.get(KpiReportCountRegistry, { strict: false });
+    lookup = moduleRef.get(KpiReportLookup, { strict: false });
     const rows = (await dataSource.query(
       'SELECT carnet FROM alliance_user_staff WHERE is_active = 1 ORDER BY carnet LIMIT 3',
     )) as Array<{ carnet: string }>;
@@ -798,5 +804,234 @@ describe('KpiWriteService on the scratch schema (T-07)', () => {
     ).resolves.toBeDefined();
     await expect(reader.getHistory(w.portfolioId, 2026)).resolves.toBeDefined();
     await expect(reader.readYear(w.portfolioId, 2026)).resolves.toBeDefined();
+  });
+
+  // ------------------------------------------- kpi-reporting T-07 (R-RPT-001, R-RPT-016)
+  // KZ-017, what this block cannot reach: the HTTP edge (guards, pipes, the 409
+  // envelope) is the controller spec and the app-boot e2e; the reporting module's
+  // own provider is T-08, so the count seam and the report lookup are stubbed
+  // with `jest.spyOn` (restored in afterEach). Stored state is asserted by SELECT.
+  const DIRECTION_INCREASE = 8;
+  const FREQUENCY_ANNUAL = 14;
+
+  /** A KPI year with every completeness item present and ONE unit in the 2026 structure (org unit 5). */
+  const completeKpi = (w: World, over: Record<string, unknown> = {}) =>
+    create(w, {
+      objectiveId: w.objective2026,
+      unitValueId: UOM_COUNT,
+      directionValueId: DIRECTION_INCREASE,
+      frequencyValueId: FREQUENCY_ANNUAL,
+      levelValueId: LEVEL_STRATEGIC,
+      baseline: '10',
+      targetValue: 20,
+      presentToSmt: false,
+      owners: [staff[0]],
+      custodians: [staff[1]],
+      units: [{ orgUnitId: 5 }],
+      ...over,
+    });
+  const statusOf = async (id: number) => {
+    const row = await yearRow(id);
+    return { status: row.status, version: Number(row.row_version) };
+  };
+  const logActions = async (portfolioId: number) =>
+    (await logs(portfolioId)).map((l) => l.action);
+
+  it('R-RPT-001: a new KPI year is DRAFT; a complete one publishes (status, version +1 and one publish log row by SELECT)', async () => {
+    const w = await world('RPT-PUBLISH');
+    const kpi = await completeKpi(w);
+    expect(await statusOf(kpi.kpiYearId)).toEqual({
+      status: 'DRAFT',
+      version: 1,
+    });
+
+    const result = await service.publish(kpi.kpiYearId, 1);
+
+    expect(result).toMatchObject({ rowVersion: 2, changed: true });
+    expect(await statusOf(kpi.kpiYearId)).toEqual({
+      status: 'PUBLISHED',
+      version: 2,
+    });
+    const log = (await logs(w.portfolioId)).filter(
+      (l) => l.action === 'publish',
+    );
+    expect(log).toHaveLength(1);
+    expect(log[0].changes).toEqual({
+      status: { old: 'DRAFT', new: 'PUBLISHED' },
+    });
+    expect(Number(log[0].kpi_id)).toBe(kpi.kpiId);
+    expect(Number(log[0].year)).toBe(2026);
+  });
+
+  it('R-RPT-001 scenario Publish: an incomplete KPI year is 409 listing the items; the row stays DRAFT at the same version and no publish row is written', async () => {
+    const w = await world('RPT-INCOMPLETE');
+    const kpi = await create(w);
+    const error = await service.publish(kpi.kpiYearId, 1).then(
+      () => null,
+      (e: unknown) => e as ConflictException,
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    const message = (error.getResponse() as { message: { missing: string[] } })
+      .message;
+    expect(message.missing).toEqual([
+      'objective',
+      'unit of measure',
+      'baseline',
+      '2026 target',
+      'direction',
+      'frequency',
+      'KPI owner',
+      'KPI custodian',
+      'KPI level',
+      'To present to SMT',
+      'contributing unit',
+    ]);
+    expect(await statusOf(kpi.kpiYearId)).toEqual({
+      status: 'DRAFT',
+      version: 1,
+    });
+    expect(await logActions(w.portfolioId)).toEqual(['create']);
+  });
+
+  it('R-RPT-001 AC.3: an edit that would leave a PUBLISHED KPI year incomplete is 409 and nothing is saved; a complete edit saves and the year stays PUBLISHED', async () => {
+    const w = await world('RPT-EDIT');
+    const kpi = await completeKpi(w);
+    await service.publish(kpi.kpiYearId, 1);
+
+    const error = await update(kpi.kpiYearId, 2, { baseline: null }).then(
+      () => null,
+      (e: unknown) => e as ConflictException,
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(
+      (error.getResponse() as { message: { missing: string[] } }).message
+        .missing,
+    ).toEqual(['baseline']);
+    const stored = await yearRow(kpi.kpiYearId);
+    expect(stored.baseline).toBe('10');
+    expect(stored.status).toBe('PUBLISHED');
+    expect(Number(stored.row_version)).toBe(2);
+    expect(await logActions(w.portfolioId)).toEqual(['create', 'publish']);
+
+    await expect(
+      update(kpi.kpiYearId, 2, { baseline: '30' }),
+    ).resolves.toMatchObject({ changed: true });
+    const after = await yearRow(kpi.kpiYearId);
+    expect(after.baseline).toBe('30');
+    expect(after.status).toBe('PUBLISHED');
+  });
+
+  it('R-RPT-001: Back to draft with no report is 200 (DRAFT, one unpublish log row); with one report it is 409 naming the count and the row, the version and the log are unchanged', async () => {
+    const w = await world('RPT-UNPUBLISH');
+    const blocked = await completeKpi(w);
+    const free = await completeKpi(w);
+    await service.publish(blocked.kpiYearId, 1);
+    await service.publish(free.kpiYearId, 1);
+    // The stub keys on the KPI-year id: one report for `blocked` only.
+    jest.spyOn(registry, 'countByKpiYearIds').mockImplementation(async (ids) =>
+      Object.fromEntries(
+        ids.map((id) => [
+          id,
+          {
+            reports: id === blocked.kpiYearId ? 1 : 0,
+            sharedContributions: 0,
+          },
+        ]),
+      ),
+    );
+
+    const error = await service.unpublish(blocked.kpiYearId, 2).then(
+      () => null,
+      (e: unknown) => e as ConflictException,
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(
+      (error.getResponse() as { message: { description: string } }).message
+        .description,
+    ).toMatch(/^1 report exists for this KPI in 2026\./);
+    expect(await statusOf(blocked.kpiYearId)).toEqual({
+      status: 'PUBLISHED',
+      version: 2,
+    });
+
+    await expect(service.unpublish(free.kpiYearId, 2)).resolves.toMatchObject({
+      rowVersion: 3,
+    });
+    expect(await statusOf(free.kpiYearId)).toEqual({
+      status: 'DRAFT',
+      version: 3,
+    });
+    const unpublished = (await logs(w.portfolioId)).filter(
+      (l) => l.action === 'unpublish',
+    );
+    expect(unpublished).toHaveLength(1);
+    expect(Number(unpublished[0].kpi_id)).toBe(free.kpiId);
+    expect(unpublished[0].changes).toEqual({
+      status: { old: 'PUBLISHED', new: 'DRAFT' },
+    });
+  });
+
+  it('R-RPT-016 AC.1: removing a unit with a Draft or Submitted report is 409 naming unit and status and the stored units are unchanged; a Not started unit is removable', async () => {
+    const w = await world('RPT-UNIT');
+    const kpi = await completeKpi(w, {
+      units: [{ orgUnitId: 5 }, { orgUnitId: 6 }],
+    });
+    const spy = jest
+      .spyOn(lookup, 'findByKpiYearUnits')
+      .mockImplementation(async (kpiYearId, orgUnitIds) =>
+        kpiYearId === kpi.kpiYearId && orgUnitIds.includes(6)
+          ? [{ orgUnitId: 6, status: 'SUBMITTED' }]
+          : [],
+      );
+    const storedUnits = async () =>
+      (
+        (await dataSource.query(
+          'SELECT org_unit_id FROM institutional_kpi_year_units WHERE kpi_year_id = ? ORDER BY position',
+          [kpi.kpiYearId],
+        )) as Array<{ org_unit_id: number }>
+      ).map((u) => Number(u.org_unit_id));
+
+    const error = await update(kpi.kpiYearId, 1, {
+      units: [{ orgUnitId: 5 }],
+    }).then(
+      () => null,
+      (e: unknown) => e as ConflictException,
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    const message = (
+      error.getResponse() as {
+        message: { description: string; units: Array<{ status: string }> };
+      }
+    ).message;
+    expect(message.description).toMatch(
+      /has a Submitted report for this KPI in 2026\./,
+    );
+    expect(message.units.map((u) => u.status)).toEqual(['SUBMITTED']);
+    expect(spy).toHaveBeenCalledWith(kpi.kpiYearId, [6]);
+    expect(await storedUnits()).toEqual([5, 6]);
+    expect((await statusOf(kpi.kpiYearId)).version).toBe(1);
+
+    // Unit 5 has no report: removable.
+    await expect(
+      update(kpi.kpiYearId, 1, { units: [{ orgUnitId: 6 }] }),
+    ).resolves.toMatchObject({ changed: true });
+    expect(await storedUnits()).toEqual([6]);
+  });
+
+  it('R-RPT-001 / lock order: a publish and an edit of the same KPI year racing each other both finish, exactly one wins, and the loser is a version 409, never a deadlock', async () => {
+    const w = await world('RPT-RACE');
+    const kpi = await completeKpi(w);
+    const results = await Promise.allSettled([
+      service.publish(kpi.kpiYearId, 1),
+      update(kpi.kpiYearId, 1, { comments: 'race' }),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find(
+      (r) => r.status === 'rejected',
+    ) as PromiseRejectedResult;
+    expect(rejected.reason).toBeInstanceOf(ConflictException);
+    expect((rejected.reason as ConflictException).getResponse()).toMatchObject({
+      message: { field: 'rowVersion' },
+    });
   });
 });

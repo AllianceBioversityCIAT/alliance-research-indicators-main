@@ -109,6 +109,7 @@ const yearRow = (i: number, over: Record<string, unknown> = {}) => ({
   target_mode: 'ORGANIZATION',
   present_to_smt: i <= 2 ? 1 : i <= 20 ? 0 : null,
   joint_reporting: 0,
+  status: 'DRAFT',
   data_source: null,
   evidence: null,
   comments: null,
@@ -413,6 +414,65 @@ describe('KpiReadService K1 (list, cards, completeness)', () => {
     await expect(range.service.getYearList(2, 2025)).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+});
+
+describe('KpiReadService status (kpi-reporting T-07, R-RPT-001 / R-RPT-003)', () => {
+  /** Rows 1-10 are Published, the rest Draft: the shape of the seeded year after a first publication. */
+  const withStatus = (): Fx => {
+    const fx = year30();
+    return {
+      ...fx,
+      yearRows: fx.yearRows.map((row, k) =>
+        k < 10 ? { ...row, status: 'PUBLISHED' } : row,
+      ),
+    };
+  };
+
+  it('K1 rows carry the status as stored', async () => {
+    const { service } = build(withStatus());
+    const { rows } = await service.getYearList(2, YEAR);
+    expect(rows.filter((r) => r.status === 'PUBLISHED')).toHaveLength(10);
+    expect(rows.filter((r) => r.status === 'DRAFT')).toHaveLength(20);
+    expect(rows.find((r) => r.code === 'KPI-001').status).toBe('PUBLISHED');
+    expect(rows.find((r) => r.code === 'KPI-011').status).toBe('DRAFT');
+  });
+
+  it('K1 status filter keeps only the rows of that status', async () => {
+    const { service } = build(withStatus());
+    const published = await service.getYearList(2, YEAR, 'PUBLISHED' as never);
+    const draft = await service.getYearList(2, YEAR, 'DRAFT' as never);
+    expect(published.rows).toHaveLength(10);
+    expect(published.rows.every((r) => r.status === 'PUBLISHED')).toBe(true);
+    expect(draft.rows).toHaveLength(20);
+    expect(draft.rows.every((r) => r.status === 'DRAFT')).toBe(true);
+  });
+
+  it('K1 status filter never changes the cards or the SMT count: they stay those of the whole year (R-KPI-018)', async () => {
+    const all = await build(withStatus()).service.getYearList(2, YEAR);
+    const filtered = await build(withStatus()).service.getYearList(
+      2,
+      YEAR,
+      'PUBLISHED' as never,
+    );
+    expect(filtered.rows).toHaveLength(10);
+    expect(filtered.cards).toEqual(all.cards);
+    expect(filtered.cards.kpisDefined.count).toBe(30);
+    expect(filtered.indicatorSmt).toEqual(all.indicatorSmt);
+  });
+
+  it('K2 and K11 carry the status; K11 does not filter Drafts (child 6 decides)', async () => {
+    const fx = withStatus();
+    const one = await build({
+      ...fx,
+      yearRows: [fx.yearRows[0]],
+      people: [],
+      units: [],
+    }).service.getDetail(101);
+    expect(one.status).toBe('PUBLISHED');
+    const all = await build(withStatus()).service.readYear(2, YEAR);
+    expect(all).toHaveLength(30);
+    expect(all.filter((d) => d.status === 'DRAFT')).toHaveLength(20);
   });
 });
 

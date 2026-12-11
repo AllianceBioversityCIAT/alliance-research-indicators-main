@@ -9,6 +9,7 @@ import { KPI_VALUES } from './kpi-rules.cases';
 import { CreateKpiDto } from './dto/create-kpi.dto';
 import { UpdateKpiDto } from './dto/update-kpi.dto';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiReportLookup } from './kpi-report-lookup';
 import { KpiRulesService } from './kpi-rules.service';
 import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
 import { KpiWriteService } from './kpi-write.service';
@@ -49,6 +50,10 @@ interface Fixture {
   resolverError?: Error;
   /** Roles of the caller (the guard must not read them). */
   roles?: number[];
+  /** Org units in the KPI year's structure (the year view); default 1..10. */
+  yearView?: number[];
+  /** Last-known names of units outside the structure (`FROM org_units u`). */
+  unitNames?: Array<{ id: number; code: string; name: string | null }>;
 }
 
 const yearRow = (over: Record<string, unknown> = {}) => ({
@@ -69,6 +74,7 @@ const yearRow = (over: Record<string, unknown> = {}) => ({
   target_mode: 'ORGANIZATION',
   present_to_smt: 0,
   joint_reporting: 0,
+  status: 'DRAFT',
   data_source: null,
   evidence: null,
   comments: null,
@@ -102,6 +108,7 @@ const build = (fx: Fixture = {}) => {
     fx.objective === undefined ? { portfolio_id: 2, year: 2026 } : fx.objective;
   const rows = (sql: string, params: unknown[]): unknown[] => {
     if (/FROM portfolios/.test(sql)) return portfolio ? [portfolio] : [];
+    if (/FROM org_units u/.test(sql)) return fx.unitNames ?? [];
     if (/COUNT\(\*\) AS n FROM institutional_kpi_years\s+WHERE/.test(sql)) {
       return [{ n: fx.yearsByYear?.[Number(params[1])] ?? 0 }];
     }
@@ -187,6 +194,9 @@ const build = (fx: Fixture = {}) => {
     }),
   };
   const orgStructure = {
+    getYearView: jest.fn(async () =>
+      (fx.yearView ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((id) => ({ id })),
+    ),
     resolve: jest.fn(async (ids: number[]) =>
       ids.map((id) =>
         id >= 900
@@ -198,6 +208,7 @@ const build = (fx: Fixture = {}) => {
     ),
   };
   const registry = new KpiReportCountRegistry();
+  const lookup = new KpiReportLookup();
   const resolver = {
     resolve: jest.fn(async () => {
       if (fx.resolverError) throw fx.resolverError;
@@ -212,6 +223,7 @@ const build = (fx: Fixture = {}) => {
     orgStructure as never,
     registry,
     resolver as never,
+    lookup,
   );
   return {
     service,
@@ -222,6 +234,7 @@ const build = (fx: Fixture = {}) => {
     settingUpdates,
     orgStructure,
     registry,
+    lookup,
     resolver,
     dataSource,
     manager,
@@ -1023,6 +1036,382 @@ describe('KpiWriteService.setReportingDeadline (R-KPI-017)', () => {
 });
 
 // @akili-spec changes/kpi-reporting-year
+// ---------------------------------------------------------------------------
+// kpi-reporting T-07: publish (K12), back to draft (K13), a Published KPI year
+// stays complete (K5) and unit removal consults the report-lookup port.
+// ---------------------------------------------------------------------------
+
+/** A KPI year with every completeness item present (objective, owner, custodian, one unit in structure). */
+const completeFixture = (
+  over: Fixture = {},
+  row: Record<string, unknown> = {},
+) => ({
+  yearRow: yearRow({ objective_id: 4, ...row }),
+  people: [
+    { role: 'OWNER', staff_carnet: 'C-1' },
+    { role: 'CUSTODIAN', staff_carnet: 'C-2' },
+  ],
+  units: [{ org_unit_id: 3, unit_target: null }],
+  ...over,
+});
+
+/** Count seam keyed on the KPI-year id: `reports` only for the ids in `byId`, zero for any other. */
+const countsKeyedOnId =
+  (byId: Record<number, number>) => async (ids: number[]) =>
+    Object.fromEntries(
+      ids.map((id) => [id, { reports: byId[id] ?? 0, sharedContributions: 0 }]),
+    );
+
+const nothingPersisted = (h: ReturnType<typeof build>) => {
+  expect(h.updates).toEqual([]);
+  expect(h.inserts).toEqual([]);
+  expect(h.deletes).toEqual([]);
+};
+
+describe('KpiWriteService.publish (K12, R-RPT-001)', () => {
+  it('scenario Publish a complete KPI: status becomes PUBLISHED, version +1 in the same UPDATE, one publish log entry', async () => {
+    const h = build(completeFixture());
+    const result = await h.service.publish(70, 3);
+    expect(result).toEqual({
+      kpiYearId: 70,
+      kpiId: 9,
+      code: 'KPI-009',
+      rowVersion: 4,
+      changed: true,
+    });
+    expect(h.updates).toHaveLength(1);
+    expect(h.updates[0].set).toMatchObject({
+      status: 'PUBLISHED',
+      updated_by: 77,
+    });
+    expect(typeof h.updates[0].set.row_version).toBe('function');
+    expect(h.logs()).toHaveLength(1);
+    expect(h.logOf()).toEqual(
+      expect.objectContaining({
+        action: 'publish',
+        changes: { status: { old: 'DRAFT', new: 'PUBLISHED' } },
+      }),
+    );
+  });
+
+  it('lock order is portfolio first, then the KPI-year row (never the reverse)', async () => {
+    const h = build(completeFixture());
+    await h.service.publish(70, 3);
+    const locks = h.calls.filter((c) => /FOR UPDATE/.test(c.sql));
+    expect(locks[0].sql).toMatch(/FROM portfolios/);
+    expect(locks[1].sql).toMatch(/FROM institutional_kpi_years WHERE id = \?/);
+  });
+
+  it('scenario Publish: refused with 409 listing the items when any is missing, even though the request carries nothing else', async () => {
+    const h = build({
+      yearRow: yearRow({ objective_id: null, baseline: null }),
+      people: [],
+      units: [],
+    });
+    const { error, message } = await errorsOf(h.service.publish(70, 3));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.missing).toEqual([
+      'objective',
+      'baseline',
+      'KPI owner',
+      'KPI custodian',
+      'contributing unit',
+    ]);
+    expect(message.description).toBe(
+      'KPI-009 cannot be published for 2026: it is missing objective, baseline, KPI owner, KPI custodian, contributing unit.',
+    );
+    nothingPersisted(h);
+  });
+
+  it('a contributing unit outside the year structure is listed by its last known name and blocks publication', async () => {
+    const h = build(
+      completeFixture({
+        units: [{ org_unit_id: 4, unit_target: null }],
+        yearView: [1, 2, 3],
+        unitNames: [{ id: 4, code: 'U4', name: 'Old unit' }],
+      }),
+    );
+    const { message } = await errorsOf(h.service.publish(70, 3));
+    expect(message.missing).toEqual(['Old unit (not in the 2026 structure)']);
+    nothingPersisted(h);
+  });
+
+  it('a stale version is 409 naming the other user, before any completeness check', async () => {
+    const h = build({ yearRow: yearRow({ objective_id: null }) });
+    const { message } = await errorsOf(h.service.publish(70, 2));
+    expect(message.field).toBe('rowVersion');
+    nothingPersisted(h);
+  });
+
+  it('an already published KPI year is 409; an unknown one is 404', async () => {
+    const h = build(completeFixture({}, { status: 'PUBLISHED' }));
+    const { error, message } = await errorsOf(h.service.publish(70, 3));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.rule).toBe('already_published');
+    nothingPersisted(h);
+    await expect(
+      build({ yearRow: null }).service.publish(70, 3),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('a year before the reporting year cannot be published (R-KRY-004)', async () => {
+    const h = build(completeFixture({ reportingYear: 2027 }));
+    const { message } = await errorsOf(h.service.publish(70, 3));
+    expect(message.rule).toBe('year_read_only');
+    nothingPersisted(h);
+  });
+});
+
+describe('KpiWriteService.unpublish (K13, R-RPT-001)', () => {
+  const published = (row: Record<string, unknown> = {}) =>
+    completeFixture({}, { status: 'PUBLISHED', ...row });
+
+  it('with no report: status becomes DRAFT, version +1, one unpublish log entry', async () => {
+    const h = build(published());
+    h.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: countsKeyedOnId({ 70: 0 }),
+    });
+    const result = await h.service.unpublish(70, 3);
+    expect(result).toMatchObject({ rowVersion: 4, changed: true });
+    expect(h.updates[0].set).toMatchObject({ status: 'DRAFT', updated_by: 77 });
+    expect(h.logOf()).toEqual(
+      expect.objectContaining({
+        action: 'unpublish',
+        changes: { status: { old: 'PUBLISHED', new: 'DRAFT' } },
+      }),
+    );
+  });
+
+  it('scenario Unpublish with reports: one report is 409 "1 report exists…", and the status and every row stay', async () => {
+    const h = build(published());
+    h.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: countsKeyedOnId({ 70: 1 }),
+    });
+    const { error, message } = await errorsOf(h.service.unpublish(70, 3));
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.description).toBe(
+      '1 report exists for this KPI in 2026. Back to draft is only possible when no unit has a Draft or Submitted report.',
+    );
+    expect(message.reports).toBe(1);
+    nothingPersisted(h);
+  });
+
+  it('several reports are named by count', async () => {
+    const h = build(published());
+    h.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: countsKeyedOnId({ 70: 3 }),
+    });
+    const { message } = await errorsOf(h.service.unpublish(70, 3));
+    expect(message.description).toMatch(
+      /^3 reports exist for this KPI in 2026\./,
+    );
+  });
+
+  it('the stub counts the target id only: another KPI year with a report does not block this one, and this one still does', async () => {
+    const counts = countsKeyedOnId({ 70: 1 });
+    const other = build(published({ id: 71 }));
+    other.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: counts,
+    });
+    await expect(other.service.unpublish(71, 3)).resolves.toMatchObject({
+      kpiYearId: 71,
+      changed: true,
+    });
+    const target = build(published());
+    target.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: counts,
+    });
+    await expect(target.service.unpublish(70, 3)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  it('asks the seam for exactly this KPI year', async () => {
+    const h = build(published());
+    const seen: number[][] = [];
+    h.registry.register({
+      consumerName: 'test',
+      countByKpiYearIds: async (ids) => {
+        seen.push(ids);
+        return countsKeyedOnId({})(ids);
+      },
+    });
+    await h.service.unpublish(70, 3);
+    expect(seen).toEqual([[70]]);
+  });
+
+  it('with no provider registered the seam reads zeros and it succeeds', async () => {
+    const h = build(published());
+    await expect(h.service.unpublish(70, 3)).resolves.toMatchObject({
+      changed: true,
+    });
+  });
+
+  it('a draft KPI year is 409 "not published"; a stale version is 409; an unknown one is 404', async () => {
+    const draft = build(completeFixture());
+    const { message } = await errorsOf(draft.service.unpublish(70, 3));
+    expect(message.rule).toBe('not_published');
+    nothingPersisted(draft);
+    const stale = build(published());
+    const { message: stale409 } = await errorsOf(
+      stale.service.unpublish(70, 2),
+    );
+    expect(stale409.field).toBe('rowVersion');
+    await expect(
+      build({ yearRow: null }).service.unpublish(70, 3),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('lock order is portfolio first, then the KPI-year row', async () => {
+    const h = build(published());
+    await h.service.unpublish(70, 3);
+    const locks = h.calls.filter((c) => /FOR UPDATE/.test(c.sql));
+    expect(locks[0].sql).toMatch(/FROM portfolios/);
+    expect(locks[1].sql).toMatch(/FROM institutional_kpi_years WHERE id = \?/);
+  });
+});
+
+describe('KpiWriteService.update (K5) on a Published KPI year (R-RPT-001 AC.3)', () => {
+  it('an edit that leaves it incomplete is 409 listing the items, and nothing is saved', async () => {
+    const h = build(completeFixture({}, { status: 'PUBLISHED' }));
+    const { error, message } = await errorsOf(
+      h.service.update(70, update({ baseline: null })),
+    );
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(message.missing).toEqual(['baseline']);
+    expect(message.rule).toBe('published_incomplete');
+    nothingPersisted(h);
+  });
+
+  it('an edit that keeps it complete saves and the KPI year stays Published (the status is never written)', async () => {
+    const h = build(completeFixture({}, { status: 'PUBLISHED' }));
+    await expect(
+      h.service.update(70, update({ baseline: '20' })),
+    ).resolves.toMatchObject({ changed: true });
+    expect(h.updates[0].set).not.toHaveProperty('status');
+  });
+
+  it('the same edit on a Draft KPI year saves: only Published ones must stay complete', async () => {
+    const h = build(completeFixture());
+    await expect(
+      h.service.update(70, update({ baseline: null })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+
+  it('a request that changes nothing is not refused', async () => {
+    const h = build(completeFixture({}, { status: 'PUBLISHED' }));
+    await expect(h.service.update(70, update())).resolves.toMatchObject({
+      changed: false,
+    });
+  });
+
+  it('judges the NEW state: an edit that completes an incomplete Published KPI year passes', async () => {
+    const h = build(
+      completeFixture({}, { status: 'PUBLISHED', objective_id: null }),
+    );
+    await expect(
+      h.service.update(70, update({ objectiveId: 4 })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+});
+
+describe('KpiWriteService.update (K5) unit removal and the report lookup (R-RPT-016)', () => {
+  const twoUnits = (over: Fixture = {}, row: Record<string, unknown> = {}) =>
+    completeFixture(
+      {
+        units: [
+          { org_unit_id: 3, unit_target: null },
+          { org_unit_id: 4, unit_target: null },
+        ],
+        ...over,
+      },
+      row,
+    );
+  /** Keyed on the KPI-year id AND the unit: a report exists only for unit 4 of KPI year 70. */
+  const reportOf = (status: 'DRAFT' | 'SUBMITTED') => ({
+    consumerName: 'test',
+    findByKpiYearUnits: async (kpiYearId: number, orgUnitIds: number[]) =>
+      kpiYearId === 70 && orgUnitIds.includes(4)
+        ? [{ orgUnitId: 4, status }]
+        : [],
+  });
+
+  it.each([
+    ['DRAFT', 'Draft'],
+    ['SUBMITTED', 'Submitted'],
+  ] as const)(
+    'removing a unit with a %s report is 409 naming the unit and the status; nothing is saved',
+    async (status, label) => {
+      const h = build(twoUnits());
+      h.lookup.register(reportOf(status));
+      const { error, message } = await errorsOf(
+        h.service.update(70, update({ units: [{ orgUnitId: 3 }] })),
+      );
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(message.description).toBe(
+        `Unit 4 has a ${label} report for this KPI in 2026. A unit with a report cannot be removed from the KPI.`,
+      );
+      expect(message.units).toEqual([{ orgUnitId: 4, name: 'Unit 4', status }]);
+      nothingPersisted(h);
+    },
+  );
+
+  it('asks the lookup about exactly the removed units of this KPI year', async () => {
+    const h = build(twoUnits());
+    const seen: Array<[number, number[]]> = [];
+    h.lookup.register({
+      consumerName: 'test',
+      findByKpiYearUnits: async (id, units) => {
+        seen.push([id, units]);
+        return [];
+      },
+    });
+    await h.service.update(70, update({ units: [{ orgUnitId: 3 }] }));
+    expect(seen).toEqual([[70, [4]]]);
+  });
+
+  it('a removed unit with no report (Not started) is removable', async () => {
+    const h = build(twoUnits());
+    h.lookup.register(reportOf('DRAFT'));
+    // unit 3 is removed: the stub holds a report only for unit 4
+    await expect(
+      h.service.update(70, update({ units: [{ orgUnitId: 4 }] })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+
+  it('with no provider registered the lookup is empty and the removal saves', async () => {
+    const h = build(twoUnits());
+    await expect(
+      h.service.update(70, update({ units: [{ orgUnitId: 3 }] })),
+    ).resolves.toMatchObject({ changed: true });
+  });
+
+  it('adding a unit or leaving the units alone never consults the lookup', async () => {
+    const h = build(twoUnits());
+    const spy = jest.fn(async () => []);
+    h.lookup.register({ consumerName: 'test', findByKpiYearUnits: spy });
+    await h.service.update(
+      70,
+      update({ units: [{ orgUnitId: 3 }, { orgUnitId: 4 }, { orgUnitId: 5 }] }),
+    );
+    await h.service.update(70, update({ comments: 'note' }));
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('applies whatever the status: a Draft KPI year with a report on a removed unit is refused too', async () => {
+    const h = build(twoUnits({}, { status: 'DRAFT' }));
+    h.lookup.register(reportOf('DRAFT'));
+    await expect(
+      h.service.update(70, update({ units: [{ orgUnitId: 3 }] })),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
 describe('KpiWriteService year lock (R-KRY-004)', () => {
   const RY = 2027;
   const readOnly = async (

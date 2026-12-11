@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-06, T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-07 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -203,7 +203,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-07 — Child 4: publish, back to draft, published-stays-complete, unit-removal port, status in reads
-- **Status:** todo · **Size:** L · **Depends:** T-01
+- **Status:** done (2026-12-11, Reviewer PASS — `execution.md`) · **Size:** L · **Depends:** T-01
 - **Requirements:** R-RPT-001 Details (Publish only when complete, server `409` listing items; Back to draft only with no reports, `409` naming the count; editing a published KPI-year keeps it Published, an edit that leaves it incomplete → `409`; change log records both), scenario *Publish a complete KPI* incl. AND IT MUST be refused when any item is missing even if the client sent it, scenario *Unpublish with reports* incl. BUT must NOT change the status or any report, AC.1, AC.2, AC.3, AC.4 server half (change log; carried-forward Draft asserted); R-RPT-016 Details + AC.1 (removal of a unit with a Draft or Submitted report → `409` naming unit and status; Not started removable); R-RPT-003 Details (Draft never appears — server reads carry `status`); R-RPT-025 none (I4)
 - **Design:** §4 K12, K13, K5, K1/K2; §5.3 (gates table, `KpiReportLookup` port); D-RPT-7; reversion challenge items 1–3 (§12); P-1, P-3, P-4
 - **Scope:**

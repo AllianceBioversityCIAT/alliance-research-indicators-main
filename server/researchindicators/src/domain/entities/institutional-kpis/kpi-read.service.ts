@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ControlListMetadataService } from '../control-lists/control-list-metadata.service';
 import { OrgStructureReadService } from '../organizational-structure/org-structure-read.service';
+import { completenessLabel } from './kpi-completeness.labels';
 import { invalidFields, notFound } from './kpi-errors';
 import { formatKpiCode } from './kpi-code.util';
 import {
@@ -22,15 +23,12 @@ import {
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
 import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 import { yearPhase } from './kpi-year-phase.util';
-import {
-  KpiCompletenessItem,
-  KpiCompletenessState,
-  KpiRulesService,
-} from './kpi-rules.service';
+import { KpiCompletenessState, KpiRulesService } from './kpi-rules.service';
 import {
   KpiChangeAction,
   KpiPersonRole,
   KpiTargetMode,
+  KpiYearStatus,
 } from './institutional-kpis.types';
 
 interface PortfolioRange {
@@ -58,6 +56,7 @@ interface YearRawRow {
   target_mode: KpiTargetMode;
   present_to_smt: number | boolean | null;
   joint_reporting: number | boolean;
+  status: KpiYearStatus;
   data_source: string | null;
   evidence: string | null;
   comments: string | null;
@@ -239,17 +238,29 @@ export class KpiReadService {
     };
   }
 
-  /** K1: rows with completeness, the year's cards, the SMT count per indicator. */
-  async getYearList(portfolioId: number, year: number): Promise<KpiYearList> {
+  /**
+   * K1: rows with completeness, the year's cards, the SMT count per indicator.
+   * `status` filters the rows only: the cards and the SMT count stay those of
+   * the whole year, as a page never changes them (R-KPI-018).
+   */
+  async getYearList(
+    portfolioId: number,
+    year: number,
+    status?: KpiYearStatus,
+  ): Promise<KpiYearList> {
     const portfolio = await this.requirePortfolio(portfolioId);
     this.assertYearInRange(year, portfolio);
     const [loaded, deadline] = await Promise.all([
       this.loadYear({ portfolioId: portfolio.id, year }),
       this.getReportingDeadline(portfolio.id, year),
     ]);
-    const rows = loaded.details.map((detail) => this.toRow(detail));
+    const allRows = loaded.details.map((detail) => this.toRow(detail));
+    const rows =
+      status === undefined
+        ? allRows
+        : allRows.filter((row) => row.status === status);
     const smt = new Map<number, number>();
-    for (const row of rows) {
+    for (const row of allRows) {
       smt.set(
         row.indicator.id,
         (smt.get(row.indicator.id) ?? 0) + (row.presentToSmt === true ? 1 : 0),
@@ -259,7 +270,7 @@ export class KpiReadService {
       year,
       deadline,
       rows,
-      cards: buildCards(rows, loaded.indicatorCount),
+      cards: buildCards(allRows, loaded.indicatorCount),
       indicatorSmt: [...smt.entries()].map(([indicatorId, smtCount]) => ({
         indicatorId,
         smtCount,
@@ -617,7 +628,7 @@ export class KpiReadService {
               y.level_value_id, y.baseline, y.target_value, y.previous_target,
               y.target_mode, y.present_to_smt, y.joint_reporting,
               y.data_source, y.evidence, y.comments, y.readiness,
-              y.legacy_owner_text, y.row_version, y.created_at, y.updated_at,
+              y.legacy_owner_text, y.status, y.row_version, y.created_at, y.updated_at,
               k.code AS code, k.number AS number,
               o.code AS objective_code, o.statement AS objective_statement,
               CONCAT_WS(' ', u.first_name, u.last_name) AS updated_by_name
@@ -905,7 +916,7 @@ export class KpiReadService {
       units.find((u) => u.orgUnitId === orgUnitId)?.name ?? `unit ${orgUnitId}`;
     const completeness = this.rules
       .completeness(state)
-      .map((item) => this.labelOf(item, ctx.year, nameOf));
+      .map((item) => completenessLabel(item, ctx.year, nameOf));
 
     return {
       id: num(row.id),
@@ -937,6 +948,7 @@ export class KpiReadService {
       custodians,
       units,
       completeness,
+      status: row.status,
       rowVersion: num(row.row_version),
       lastUpdated: {
         by:
@@ -973,6 +985,7 @@ export class KpiReadService {
       custodians: detail.custodians,
       units: detail.units,
       completeness: detail.completeness,
+      status: detail.status,
     };
   }
 
@@ -1012,41 +1025,5 @@ export class KpiReadService {
           code: row.objective_code ?? '',
           statement: row.objective_statement ?? '',
         };
-  }
-
-  /** The labels of design 5.2 / R-KPI-006 (the target label uses the row's year). */
-  private labelOf(
-    item: KpiCompletenessItem,
-    year: number,
-    unitName: (orgUnitId: number | undefined) => string,
-  ): string {
-    switch (item.key) {
-      case 'objective':
-        return 'objective';
-      case 'unit_of_measure':
-        return 'unit of measure';
-      case 'baseline':
-        return 'baseline';
-      case 'target':
-        return `${year} target`;
-      case 'unit_target':
-        return `Target missing for ${item.count} unit(s)`;
-      case 'direction':
-        return 'direction';
-      case 'frequency':
-        return 'frequency';
-      case 'owner':
-        return 'KPI owner';
-      case 'custodian':
-        return 'KPI custodian';
-      case 'level':
-        return 'KPI level';
-      case 'smt':
-        return 'To present to SMT';
-      case 'contributing_unit':
-        return 'contributing unit';
-      case 'unit_not_in_structure':
-        return `${unitName(item.orgUnitId)} (not in the ${year} structure)`;
-    }
   }
 }

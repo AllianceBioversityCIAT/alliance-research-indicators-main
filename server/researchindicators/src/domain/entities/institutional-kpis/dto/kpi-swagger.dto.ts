@@ -1,6 +1,6 @@
 // @akili-spec institutional-performance/institutional-indicators
 import { ApiProperty } from '@nestjs/swagger';
-import { KpiTargetMode } from '../institutional-kpis.types';
+import { KpiTargetMode, KpiYearStatus } from '../institutional-kpis.types';
 
 /**
  * Response shapes of K0-K11 for Swagger (NFR-KPI-005). They mirror
@@ -259,6 +259,14 @@ export class KpiYearDetailDto {
   })
   completeness!: string[];
 
+  @ApiProperty({
+    enum: KpiYearStatus,
+    enumName: 'KpiYearStatus',
+    description:
+      'DRAFT or PUBLISHED (R-RPT-001). Only PUBLISHED KPI years are reportable',
+  })
+  status!: KpiYearStatus;
+
   @ApiProperty({ type: Number })
   rowVersion!: number;
 
@@ -323,6 +331,9 @@ export class KpiListRowDto {
 
   @ApiProperty({ type: [String] })
   completeness!: string[];
+
+  @ApiProperty({ enum: KpiYearStatus, enumName: 'KpiYearStatus' })
+  status!: KpiYearStatus;
 }
 
 export class KpiCardDefinedDto {

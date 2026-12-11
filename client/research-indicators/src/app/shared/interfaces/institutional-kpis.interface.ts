@@ -24,6 +24,9 @@ export interface KpiContext {
 
 export type KpiTargetMode = 'ORGANIZATION' | 'BY_UNIT';
 
+/** Publication status of a KPI year (R-RPT-001). Only PUBLISHED ones are reportable; the client never derives it. */
+export type KpiYearStatus = 'DRAFT' | 'PUBLISHED';
+
 /** A control-list value with its typed metadata (`unit.metadata.value_type`, `level.metadata.allows_smt`). */
 export interface KpiValueView {
   id: number;
@@ -77,6 +80,7 @@ export interface KpiListRow {
   units: KpiUnitView[];
   /** Ordered labels of every missing item. */
   completeness: string[];
+  status: KpiYearStatus;
 }
 
 export interface KpiIndicatorView {
@@ -122,6 +126,7 @@ export interface KpiYearDetail {
   units: KpiUnitView[];
   /** Ordered labels of every missing item. */
   completeness: string[];
+  status: KpiYearStatus;
   rowVersion: number;
   lastUpdated: { by: string | null; at: string | null };
   reports: number;
