@@ -6,19 +6,30 @@ import { AllModalsService } from '@shared/services/cache/all-modals.service';
 import { CacheService } from '@shared/services/cache/cache.service';
 import { GetUserStaffService } from '@shared/services/control-list/get-user-staff.service';
 
-// The ORCID comes from the person's staff record (Agresso, alliance_user_staff.orcidId): the modal shows it, nobody types it.
-describe('AddContactPersonModalComponent — ORCID from the staff record (OICR Details 2026)', () => {
+// 2026: a person with an ORCID in Agresso (alliance_user_staff.orcidId) shows it in a disabled field;
+// a person without one gets the field enabled to type it, optional.
+describe('AddContactPersonModalComponent — ORCID (OICR Details 2026)', () => {
   let fixture: ComponentFixture<AddContactPersonModalComponent>;
   let component: AddContactPersonModalComponent;
   let cache: CacheService;
   const isOpen = signal(false);
   const staff = [
     { carnet: 'C1', user_id: 'C1', first_name: 'ana', last_name: 'diaz', email: 'a@cgiar.org', orcidId: '0000-0002-1825-0097' },
-    { carnet: 'C2', user_id: 'C2', first_name: 'luis', last_name: 'paz', email: 'l@cgiar.org', orcidId: null }
+    { carnet: 'C2', user_id: 'C2', first_name: 'luis', last_name: 'paz', email: 'l@cgiar.org', orcidId: null },
+    { carnet: 'C3', user_id: 'C3', first_name: 'eva', last_name: 'ruiz', email: 'e@cgiar.org', orcidId: '  ' }
   ];
 
+  const orcidInput = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-testid="contact-orcid"] input');
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
-  const selectedOrcid = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="contact-selected-orcid"]')?.textContent?.trim();
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const pick = async (id: string | null) => {
+    component.body.update(b => ({ ...b, contact_person_id: id as unknown as number }));
+    await settle();
+  };
 
   beforeEach(async () => {
     isOpen.set(false);
@@ -43,49 +54,62 @@ describe('AddContactPersonModalComponent — ORCID from the staff record (OICR D
     component = fixture.componentInstance;
   });
 
-  it('has no ORCID text input in any year: the form data carries only the person and the role', () => {
-    for (const year of [2025, 2026]) {
-      cache.currentMetadata.set({ report_year: year });
-      fixture.detectChanges();
-      expect((fixture.nativeElement as HTMLElement).querySelector('app-input')).toBeNull();
-      expect(Object.keys(component.getBodyData()).sort()).toEqual(['contact_person_id', 'role_id']);
-    }
-  });
-
-  // p-select writes its ngModel asynchronously: settle before reading the selected template.
-  const settle = async () => {
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-  };
-
-  it('transition 2025 → 2026: the selected person shows the ORCID of their staff record only once the year is 2026', async () => {
+  it('2025: no ORCID field, even for a person who has one in Agresso', async () => {
     cache.currentMetadata.set({ report_year: 2025 });
-    component.body.set({ contact_person_id: 'C1' as unknown as number, role_id: null });
-    await settle();
+    await pick('C1');
     expect(component.showOrcid()).toBe(false);
-    expect(selectedOrcid()).toBeUndefined();
-    expect(text()).not.toContain('ORCID');
+    expect(orcidInput()).toBeNull();
+    expect(text()).not.toContain('Taken from Agresso.');
+  });
+
+  it('transition 2025 → 2026: the field appears, disabled with the Agresso ORCID of the selected person', async () => {
+    cache.currentMetadata.set({ report_year: 2025 });
+    await pick('C1');
+    expect(orcidInput()).toBeNull();
 
     cache.currentMetadata.set({ report_year: 2026 });
     await settle();
-    expect(component.showOrcid()).toBe(true);
-    expect(selectedOrcid()).toBe('ORCID: 0000-0002-1825-0097');
+    expect(orcidInput()?.disabled).toBe(true);
+    expect(orcidInput()?.value).toBe('0000-0002-1825-0097');
+    expect(component.getBodyData().orcid).toBe('0000-0002-1825-0097');
+    expect(text()).toContain('Taken from Agresso.');
   });
 
-  it('2026: a person without an ORCID in Agresso reads Not registered', async () => {
+  it.each(['C2', 'C3'])('2026: %s has no ORCID in Agresso, so the field is enabled, empty and optional', async id => {
     cache.currentMetadata.set({ report_year: 2026 });
-    component.body.set({ contact_person_id: 'C2' as unknown as number, role_id: null });
-    await settle();
-    expect(selectedOrcid()).toBe('ORCID: Not registered');
+    await pick(id);
+    expect(orcidInput()?.disabled).toBe(false);
+    expect(orcidInput()?.value).toBe('');
+    expect(component.getBodyData().orcid).toBe('');
+    expect(text()).toContain('Optional. This person has no ORCID in Agresso; you can add it here.');
   });
 
-  it('clears the selection when the modal closes', () => {
+  it('2026: a typed ORCID is carried to confirm, and changing person never keeps it', async () => {
+    cache.currentMetadata.set({ report_year: 2026 });
+    await pick('C2');
+    component.body.update(b => ({ ...b, orcid: '0000-0001-5109-3700' }));
+    await settle();
+    expect(component.getBodyData().orcid).toBe('0000-0001-5109-3700');
+
+    await pick('C3');
+    expect(component.getBodyData().orcid).toBe('');
+
+    await pick('C1');
+    expect(component.getBodyData().orcid).toBe('0000-0002-1825-0097');
+    expect(orcidInput()?.disabled).toBe(true);
+
+    await pick('C2');
+    expect(component.getBodyData().orcid).toBe('');
+    expect(orcidInput()?.disabled).toBe(false);
+  });
+
+  it('clears the selection and the ORCID when the modal closes', async () => {
+    cache.currentMetadata.set({ report_year: 2026 });
     isOpen.set(true);
-    fixture.detectChanges();
-    component.body.set({ contact_person_id: 'C1' as unknown as number, role_id: 2 });
+    await settle();
+    component.body.set({ contact_person_id: 'C2' as unknown as number, role_id: 2, orcid: '0000-0001-5109-3700' });
     isOpen.set(false);
-    fixture.detectChanges();
-    expect(component.getBodyData()).toEqual({ contact_person_id: null, role_id: null });
+    await settle();
+    expect(component.getBodyData()).toEqual({ contact_person_id: null, role_id: null, orcid: '' });
   });
 });
