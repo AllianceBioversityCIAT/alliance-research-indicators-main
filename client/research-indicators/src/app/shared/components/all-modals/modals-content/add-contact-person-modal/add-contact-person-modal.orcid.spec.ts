@@ -81,7 +81,7 @@ describe('AddContactPersonModalComponent — ORCID (OICR Details 2026)', () => {
     expect(orcidInput()?.disabled).toBe(false);
     expect(orcidInput()?.value).toBe('');
     expect(component.getBodyData().orcid).toBe('');
-    expect(text()).toContain('Optional. This person has no ORCID in Agresso; you can add it here. It is saved for this result only, not in Agresso.');
+    expect(text()).toContain('Optional. This person has no ORCID in Agresso; you can add it here. It is saved in STAR only, not in Agresso.');
   });
 
   it('2026: a typed ORCID is carried to confirm, and changing person never keeps it', async () => {

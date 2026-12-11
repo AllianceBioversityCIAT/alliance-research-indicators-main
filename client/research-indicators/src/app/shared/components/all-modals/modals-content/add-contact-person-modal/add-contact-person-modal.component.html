@@ -54,7 +54,7 @@
     @if (showOrcid()) {
     <app-input label="ORCID" [signal]="body" optionValue="orcid" placeholder="0000-0002-1825-0097" data-testid="contact-orcid"
       [disabled]="!!agressoOrcid()"
-      [helperText]="agressoOrcid() ? 'Taken from Agresso.' : 'Optional. This person has no ORCID in Agresso; you can add it here. It is saved for this result only, not in Agresso.'"></app-input>
+      [helperText]="agressoOrcid() ? 'Taken from Agresso.' : 'Optional. This person has no ORCID in Agresso; you can add it here. It is saved in STAR only, not in Agresso.'"></app-input>
     }
 
   </div>
