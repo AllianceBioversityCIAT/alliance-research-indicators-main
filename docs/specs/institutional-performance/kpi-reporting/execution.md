@@ -695,3 +695,99 @@
   - Review rounds: 12.
   - Proportional allowance at 9/27 is about 8,000 LOC, so about +2%. Within budget.
 - **Approval gate:** auto-approved (owner's standing rule).
+
+### T-09 — Read service: context, home, KPI page, dashboard read — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 2. Attempt 1 failed review; attempt 2 passed.
+- **Effort:** high on attempt 1, raised to xhigh for the rework.
+- **Files changed** (`server/researchindicators`), about +2,510:
+  - New:
+    - `src/domain/entities/kpi-reporting/report-read.service.ts` and `report-read.service.spec.ts`
+    - `dto/dashboard-kpi.dto.ts` and `dto/dashboard-kpi.dto.spec.ts`
+    - `test/kpi-reporting-read.integration-spec.ts` (27 tests)
+  - Modified: `kpi-reporting.types.ts` (read types, `DashboardKpi`) and `kpi-reporting.module.ts` (provider and export).
+- **JD-W3 readings (quoted):**
+  - **Deadline:** `institutional-kpi-year-setting.entity.ts:14` reads "Reporting deadline per portfolio and year (R-KPI-017), free text.", and `:31-38` declares `reporting_deadline` as nullable `varchar(200)`. It is read through child 4's `kpi-read.service.ts:561-571` `getReportingDeadline(portfolioId, year)`, which T-09 reuses. This matches the design.
+  - **Portfolio:** child 4 has **no** by-year selection. `requirePortfolio` (`kpi-read.service.ts:575`) takes an id. The design's rule ("the portfolio whose range contains the reporting year") is therefore new in this task. It matches the repo's three existing by-year selections:
+    - `portfolio.util.ts:33,39` (`is_active` and the range)
+    - `framework-read.service.ts:204-213`
+    - `get_portfolio_id_by_result`
+
+    A-11 replaces their tie-break with a `409`. This is not a Pivot: the design states the rule, and only the code source differs.
+- **Home query (KZ-017).** Captured from `DataSource.query`:
+  ```
+  SELECT r.kpi_year_id, r.org_unit_id, r.status, r.value, r.description, r.row_version, r.last_saved_at, r.last_saved_capacity, r.submitted_at, CONCAT_WS(' ', u.first_name, u.last_name) AS saved_by_name FROM institutional_kpi_reports r LEFT JOIN sec_users u ON u.sec_user_id = r.last_saved_by WHERE r.kpi_year_id IN (?, ?, ?, ?, ?, ?) ORDER BY r.kpi_year_id, r.org_unit_id
+  ```
+  It runs once, with 6 ids; the Draft KPI-year is absent from them.
+- **Attempt 1.**
+  - Falsifiers, each observed red:
+    - **(a)** Calculator counts drafts: 5 tests red. Tiles expected 3/1, got 5/3. KPI-001 expected 4 / 40% / "Partial · 1 of 3", got 13 / 100% / "2 of 3".
+    - **(b)** No Published filter: 9 tests red. KPI-003 appears, the dashboard returns 7 rows instead of 6, and the SQL `IN` clause has 7 params instead of 6.
+    - **(c)** Dashboard computes its own sum: the AVERAGE KPI-002 is 120 instead of 60.
+    - The DTO mutual-assignability check is proven able to fail (TS2322).
+  - Greenfield: all 27 integration tests passed on the first run, so there was no behavioural red before the falsifiers.
+  - **Evidence re-run (Leader inline): VERIFIED.**
+    - Unit: 9 suites, 270 tests.
+    - Integration (kpi-reporting): 6 suites, 80 tests.
+    - eslint and build: OK.
+  - **Reviewer (opus): FAIL** (verbatim):
+    > 1. **Discovered Issue:** `dashboardRead` returns each unit's stored value regardless of status: `value: stored.get(unit.orgUnitId)?.value ?? null` (report-read.service.ts, `dashboardRead` → `units:` mapping). The integration test pins this for K5 unit C: `status: 'DRAFT', value: 2` — a Draft value reaches the dashboard read child 6 consumes.
+    >    * **Violated Rule:** requirements.md R-RPT-010, scenario "Drafts never count": "BUT it must NOT include POD's 5 anywhere: not in the value, a tile or the dashboard read"; and R-RPT-010 Details: "Only submitted values count — in every value, tile, flag and dashboard read".
+    >    * **Remediation Suggestion:** in R6 `units[]`, return `value` only for SUBMITTED reports (null otherwise), or source it from the calculator's submitted set; update the `DashboardKpiDto`/`DashboardKpiUnit` description and flip the K5 test to expect `value: null` for the Draft unit. Leave R2 page cards (R-RPT-015) showing stored Draft values — reads are open (D-9) and the scenario's list does not name the page.
+  - Leader adjudication: the issue is in scope and the spec text is explicit. The rework went to the **same** worker (it held the context), with the report copied verbatim and effort raised to xhigh.
+- **Attempt 2.**
+  - Change: `dashboardRead` now uses `submittedValue()` (`report-read.service.ts:401`, helper at `:666`), which returns the value only for SUBMITTED reports and `null` otherwise. The DTO and type descriptions were updated to match.
+  - Tests: K5 unit C now expects `null`. A loop asserts `null` for every unit that is not SUBMITTED. K1 is pinned to `[4, null, null]`.
+  - Falsifier: with the old mapping restored, the test reports `- "value": null  + "value": 2` at `:1172` (1 failed, 26 passed). The fix was then restored.
+  - **Evidence re-run (Leader inline): VERIFIED.**
+    - Unit: 9 suites, 270 tests.
+    - Integration: 6 suites, 80 tests.
+    - eslint and build: OK.
+    - Full server `npm test`: **556/556 suites, 7220 tests**, with no flake this run.
+  - **Reviewer (opus, same context): PASS.** The fix holds, nothing else changed, and checks A–F from attempt 1 still stand:
+    - Every number comes from the calculator.
+    - Drafts stay hidden, and R2 returns 404 for them.
+    - The year strip follows R-RPT-003.
+    - The Disqualifier is met: K1 has Submitted, Draft and Not started units.
+    - Scope is clean: no endpoints.
+- **Judgment calls (Reviewer: all consistent with the spec; none needs the owner):**
+  1. The portfolio must be `is_active = 1`.
+  2. `canEdit` is true when the year is the reporting year and the caller is an editor or a member. It leaves out the switch and the report status, which the client combines (§8.1).
+  3. Units are marked and the default is chosen by reporting-year membership. Editors default to `null`. Selector order: my units first, then the org year-view order.
+  4. R1 with no unit returns all departments and includes `defaultUnitId`, plus a per-row `unitStatus`.
+  5. R2 with no unit picks the caller's first contributing unit. A non-contributing unit returns `contributes:false`; an unknown unit returns 404.
+  6. A year outside the portfolio returns child 4's 400 `out_of_range`. R1 and R6 resolve the portfolio from the reporting year (B-20).
+  7. In I1, `isStar` is always false.
+  8. The service reuses child 4's `readYear` and `getDetail`.
+- **What the tests cannot reach (declared in the spec header):**
+  - HTTP, guards and the envelope (covered in T-10).
+  - The real reporting year: it is stubbed, with fixture year 2034 in a fixture portfolio spanning 2031–2035.
+  - The JWT and profile simulation.
+  - Org-structure repository queries, which the SQL capture does not see.
+- **ADVISORY (no rework):**
+  1. **RISK:** R2 opens any published KPI-year by id without checking that it belongs to the resolved portfolio. Not reachable today: A-11 and `is_active` rule out a second active portfolio.
+  2. R6 `units[].unitTarget` is returned in every mode, while R2 returns `null` outside BY_UNIT. Whether child 4 stores unit targets in ORGANIZATION mode was not checked. **Forward pointer to child 6** (the dashboard consumer) and to T-10's Swagger description.
+  3. The `lastUpdate` tile compares ISO strings, which works only while `iso()` stays the only formatter.
+  4. Each read runs one redundant grouped count query, through `readYear`.
+- **Requirements covered (data/service layer; HTTP in T-10):**
+  - R-RPT-003: Details, AC.1 read half, AC.2 read half.
+  - R-RPT-004 AC.2.
+  - R-RPT-010 AC.3 and the scenario *Drafts never count* (dashboard read).
+  - R-RPT-012 data, AC.1 data, AC.2 data.
+  - R-RPT-013 data and AC.1.
+  - R-RPT-014 data.
+  - R-RPT-015 data.
+  - R-RPT-018: Details and AC.1.
+  - R-RPT-019 badge data.
+- **spawns:**
+  - Implementer, attempt 1: 53 calls, 304,318 tokens, ended complete.
+  - Reviewer, attempt 1: 25 calls, 127,250 tokens, ended FAIL.
+  - Implementer, attempt 2 (same worker, resumed): 3 calls; the host reported 310,047 tokens cumulative. Ended complete.
+  - Reviewer, attempt 2 (same reviewer, resumed): 8 calls; the host reported 135,198 tokens cumulative. Ended complete.
+- **Budget running totals:**
+  - Tasks: 10 of 27.
+  - LOC: about 10,700.
+  - Review rounds: 14.
+  - The proportional allowance at 10/27 is about 8,900 LOC and 15.6 rounds. LOC is about +20% over. That is above the earlier variance but under the tripwire, so the next planned check stays after T-16. Cause: this task's integration suite alone is about 1,900 lines. Test code is about 72% of the spec's LOC.
+- **Approval gate:** auto-approved under the owner's standing rule. A rework that ends in PASS is routine progress.

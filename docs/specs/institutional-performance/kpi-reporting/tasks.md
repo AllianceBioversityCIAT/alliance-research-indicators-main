@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-08 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-09 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -237,7 +237,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`
 
 ### T-09 — Read service: context, home, KPI page, dashboard read
-- **Status:** todo · **Size:** L · **Depends:** T-04, T-06
+- **Status:** done (2026-12-11, Reviewer PASS on attempt 2 — `execution.md`) · **Size:** L · **Depends:** T-04, T-06
 - **Requirements:** R-RPT-003 Details (portfolio = the one containing the reporting year; no selector; only Published KPI-years of that portfolio and year; year strip: reporting year Open/Closed, earlier years with published KPI-years Closed, next year Not open yet), AC.1 read half, AC.2 read half; R-RPT-004 AC.2 (reads for any signed-in user); R-RPT-010 AC.3 (pages and dashboard read return the same numbers); R-RPT-012 data (selector list and ordering, default unit, `– my department` marking data, tiles per mode, status-filter data per unit), AC.1 data, AC.2 data; R-RPT-013 data (fallbacks, cards, *By unit* breakdown), AC.1 data; R-RPT-014 data (`canEdit`, unit-target line in *By unit*); R-RPT-015 data (other units' cards); R-RPT-018 Details + AC.1 (same numbers; empty year → `[]`); R-RPT-019 badge data (`myUnits`, `isEditor`)
 - **Design:** §4 R0, R1, R2, R6; §5.5 (calculator use); §6 (reads open); D-RPT-5; §17 JD-W3 (portfolio, deadline), A-11, B-20
 - **Scope:**
