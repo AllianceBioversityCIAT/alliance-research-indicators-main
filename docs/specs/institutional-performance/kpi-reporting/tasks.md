@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-09 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-10 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -255,7 +255,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `api-design-principles`, `tdd`
 
 ### T-10 — Controller, Swagger, guards, route order, e2e role matrix
-- **Status:** todo · **Size:** M · **Depends:** T-06, T-08, T-09
+- **Status:** done (2026-12-11, Reviewer PASS ×2 lenses — `execution.md`) · **Size:** M · **Depends:** T-06, T-08, T-09
 - **Requirements:** R-RPT-004 AC.1 (seven personas end-to-end) and AC.2 (unauthenticated read fails); R-RPT-002 AC.1 end-to-end; NFR-RPT-002 (machine tokens cannot write; API test per role and state); requirements §9 (Swagger on every endpoint)
 - **Design:** §4 (R0–R6, roles legend, route order), §9 (machine tokens); §2.1 (RouterModule); §17 JD-W3 (lock-error filter), B-15
 - **Scope:**

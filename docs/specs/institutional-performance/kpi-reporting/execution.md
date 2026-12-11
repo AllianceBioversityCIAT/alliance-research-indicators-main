@@ -791,3 +791,82 @@
   - Review rounds: 14.
   - The proportional allowance at 10/27 is about 8,900 LOC and 15.6 rounds. LOC is about +20% over. That is above the earlier variance but under the tripwire, so the next planned check stays after T-16. Cause: this task's integration suite alone is about 1,900 lines. Test code is about 72% of the spec's LOC.
 - **Approval gate:** auto-approved under the owner's standing rule. A rework that ends in PASS is routine progress.
+
+### T-10 — Controller, Swagger, guards, route order, e2e role matrix — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** high
+- **Review mode:** two lens reviewers in parallel, because this task sits on the authorization edge.
+- **Files changed** (`server/researchindicators`), about +2,380 lines:
+  - New, under `src/domain/entities/kpi-reporting/`:
+    - `kpi-reporting.controller.ts` and its `.spec.ts` (54 tests)
+    - `kpi-reporting.swagger.spec.ts`
+    - `dto/report-query.dto.ts`, `dto/report-swagger.dto.ts` and `dto/report-swagger.dto.spec.ts`
+  - Modified: `kpi-reporting.module.ts`.
+  - New: `test/kpi-reporting-http.e2e-spec.ts` (40 tests).
+- **Change:**
+  - **Routing.** `/api/kpi-reporting` is mounted unversioned. Routes are declared in this order: `GET context`, `GET read`, `GET /`, `GET :kpiYearId`, `PUT :kpiYearId/units/:orgUnitId`, `POST …/submit`, `POST …/reopen`.
+  - **Guards.** `HumanCredentialGuard` is on R3, R4 and R5. Reads have no `@Roles`, per the design §4 legend and D-9; access is decided by `ReportingAccessService`.
+  - **Validation.** A strict `ValidationPipe` runs on every handler, and ids are checked with `@IsInt @Min(1)` before the service is called.
+  - **Swagger.** `@ApiTags('KPI reporting')`, `@ApiBearerAuth`, `@ApiOperation` and per-param docs on every route. The R6 description states that `unitTarget` is returned in every mode.
+- **JD-W3 (quoted).** `institutional-kpis/kpi-exception.filter.ts:18-19` holds the errno constants and `:59` the class `KpiExceptionFilter`. `isLockConflict` matches 1213/1205 or `ER_LOCK_DEADLOCK`/`ER_LOCK_WAIT_TIMEOUT`, and maps them to `conflict(KPI_CHANGE_IN_PROGRESS, {retryable:true})`. Child 4 applies the filter at `institutional-kpis.controller.ts:108`; T-10 reuses it at `kpi-reporting.controller.ts:98` (B-15).
+- **e2e.**
+  - Boots the real AppModule on the scratch DB with `ARI_LOCAL_AUTH_BYPASS=false`.
+  - Real components: the access service, org structure, carnet, `RolesGuard`, `HumanCredentialGuard`, the pipe and the filter.
+  - The machine token is real: an `app_secrets` bcrypt entry whose responsible user holds ODS_ADMIN.
+  - User personas come from a stubbed `RoarManagementService.validateToken`. The Reviewer confirmed this replaces only the signature and expiry checks.
+  - **Not reached (KZ-017):** a real ROAR/Cognito JWT, profile simulation, and I2–I4.
+- **Role matrix (HTTP):**
+  - **Reads:** 200 for all 8 signed-in personas, including no-carnet and machine. 401 with no token or an unknown token.
+  - **R3, 18 cases:**
+    - Editors get 200 with capacity `ADMIN`; director and delegate get 200 with capacity `UNIT`.
+    - Non-member, non-contributing unit C (also for ODS), no-carnet and machine token each get 403, with no row written.
+    - With the switch off, the unit gets 409 and ODS gets 200.
+  - **R4 and R5:** full matrix covered.
+  - **Other cases:**
+    - A removed delegate gets 403 on the next request (AC.3).
+    - A stale version gets 409.
+    - Bad ids get 400.
+- **Falsifiers (observed red):**
+  - Route order reversed: 6 unit tests and 10 e2e tests red.
+  - `HumanCredentialGuard` dropped: 6 unit tests and 5 e2e tests red (`Expected: 403 / Received: 200`, a real machine token writing).
+  - Greenfield red: R6 was missing `@UsePipes`, so `?year=abc` returned 200. Fixed in the same attempt.
+  - Build observed red: `TS2322` at `kpi-reporting.controller.ts:350`. Then green (K-004).
+- **Lock mapping (real, 1205):** `[T-10 lock] waited 50258 ms -> 409 {"description":"Another change is in progress, try again","retryable":true}`. The retry returns 200, which also proves the timed-out request left no row.
+- **Swagger (booted app, tag `KPI reporting`):** `GET /api/kpi-reporting | GET …/context | GET …/read | GET …/{kpiYearId} | POST …/{kpiYearId}/units/{orgUnitId}/reopen | POST …/submit | PUT …/{kpiYearId}/units/{orgUnitId}`. Params are asserted per route.
+- **Consumer `test/app.e2e-spec.ts`.**
+  - The Implementer did not run it: it boots AppModule against `ARI_MYSQL_*`, the shared remote DB, and it hung.
+  - **Leader decision:** run it retargeted to the scratch DB through env override (`ARI_MYSQL_HOST/NAME/USER_NAME/USER_PASS` ← `ARI_TEST_MYSQL_*`, `DB_PORT` ← 3307) → `✓ / (GET)`, 1/1 passed. This never touched the shared DB.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - Unit (kpi-reporting + institutional-kpis): 29 suites, 1017 tests.
+  - e2e `kpi-reporting-http` + `institutional-kpis.app-boot`: 2 suites, 49 tests. The lock line was reproduced: 50332 ms → 409.
+  - Integration `kpi-reporting`: 6 suites, 80 tests.
+  - eslint clean, build ok.
+  - **Full server `npm test`: 559/559 suites, 7281 tests.**
+  - Residue on scratch after the run: 0 `sec_users` in the 9_110_000_xxx band, 0 `__K10_` portfolios, 0 reports. `KPI.REPORTING_OPEN` is `false`.
+- **Reviewers (opus, parallel lenses):**
+  - **Conformance + security: PASS.** No write path is reachable by a machine token or a non-member. Reads require sign-in. No `@Roles` on reads, which matches the design. The R1/R2 nested bodies are documented as `object`, which is acceptable under requirements §9. The stubbed `validateToken` does not weaken the authorization proof. Scope is clean.
+  - **Reliability + resilience: PASS.** The envelope is kept on every error path. Domain errors pass through. A raw error becomes a fixed 500 with no leak. 1213/1205 map to 409 on R3, R4 and R5. No path reads through a TTL cache (K-016). The validation pipe is strict.
+- **ADVISORY (no rework):**
+  1. A non-member can tell which `kpiYearId`s exist from the 404 on writes. No new disclosure, since R1 already lists them.
+  2. If the e2e is killed before `afterAll`, the switch value stays as the last test left it. Scratch only.
+  3. R1/R2 are typed as `object` in OpenAPI → **forward pointer T-13**: the client interfaces are written by hand from the service types.
+  4. Killed runs are not self-healing: there is no pre-clean by prefix, so a killed run makes later runs fail loudly until cleaned by hand.
+  5. The real-lock test depends on `innodb_lock_wait_timeout` (50 s). It has about 70 s of headroom against jest's 120 s, and costs about 50 s per `test:e2e` run.
+  6. The e2e and the integration suites both write `KPI.REPORTING_OPEN` on the same scratch schema. Never run `test:e2e` and `test:integration` concurrently (§4.3).
+  7. The ids have no `@Max`, so `1e20` passes `IsInt` and reaches the service. Not executed; expected to end in 404/403.
+  8. The mocked 409 cases reject all three services at once, so wrong wiring of a handler would not show there. The wiring tests cover it elsewhere.
+  9. The fixture KPI-years sit in portfolio 2090–2090 with the reporting year. Writes accept them, so the pipeline does not check that the portfolio covers the year. Normal setup cannot create that state.
+- **Requirements covered:** R-RPT-004 AC.1 (seven personas plus machine), AC.2 and AC.3; R-RPT-002 AC.1 end to end; NFR-RPT-002; requirements §9 (Swagger on R0–R6).
+- **spawns:**
+  - Implementer: 63 calls, 274,793 tokens, ended complete. `app.e2e-spec` was not run and was resolved by the Leader's scratch run.
+  - Reviewer (security): 19 calls, 119,011 tokens, ended complete.
+  - Reviewer (reliability): 14 calls, 114,393 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 11 of 27.
+  - LOC: about 13,100.
+  - Review rounds: 16.
+  - The proportional allowance at 11/27 is about 9,800 LOC and 15.9 rounds. LOC is about +34%, rounds about +1%.
+  - **Rising trend:** +11% at T-06, +20% at T-09, +34% now. The cause is the same: the integration and e2e suites, with the T-10 e2e alone at about 1,300 lines. Not yet the tripwire, which is the planned check after T-16, but it is **reported to the owner at this gate**.
+- **Approval gate:** auto-approved under the owner's standing rule, with the budget trend reported to the owner.
