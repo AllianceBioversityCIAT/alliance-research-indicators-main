@@ -873,56 +873,27 @@ describe('OicrDetailsComponent', () => {
       expect(component.quantifications()[0]).toEqual({ number: 10, unit: 'Farmers', comments: 'd' });
     });
 
-    it('2026 maps the ORCID of each contact person row (dash when absent)', async () => {
+    it('2026 shows the ORCID of the staff record (Agresso), falls back to one saved on the result, dash when neither', async () => {
       apiService.GET_AutorContact.mockResolvedValue({
         data: [
-          { result_user_id: 1, user_id: 1, informative_role_id: 1, orcid: '0000-0002-1825-0097', user: { first_name: 'A', last_name: 'B' }, informativeRole: { name: 'Author' } },
-          { result_user_id: 2, user_id: 2, informative_role_id: 1, user: { first_name: 'C', last_name: 'D' }, informativeRole: { name: 'Author' } }
+          { result_user_id: 1, user_id: 1, informative_role_id: 1, user: { first_name: 'A', last_name: 'B', orcidId: '0000-0002-1825-0097' }, informativeRole: { name: 'Author' } },
+          { result_user_id: 2, user_id: 2, informative_role_id: 1, orcid: '0000-0001-5109-3700', user: { first_name: 'C', last_name: 'D', orcidId: null }, informativeRole: { name: 'Author' } },
+          { result_user_id: 3, user_id: 3, informative_role_id: 1, orcid: '0000-0001-5109-3700', user: { first_name: 'E', last_name: 'F', orcidId: '0000-0003-1415-9269' }, informativeRole: { name: 'Author' } },
+          { result_user_id: 4, user_id: 4, informative_role_id: 1, user: { first_name: 'G', last_name: 'H' }, informativeRole: { name: 'Author' } }
         ]
       } as any);
 
       await component.loadContactPersons();
 
-      expect(component.contactPersons().map(r => r.orcid)).toEqual(['0000-0002-1825-0097', '-']);
+      expect(component.contactPersons().map(r => r.orcid)).toEqual(['0000-0002-1825-0097', '0000-0001-5109-3700', '0000-0003-1415-9269', '-']);
     });
 
-    it('2026: confirming the modal posts the trimmed ORCID', async () => {
-      setYear(2026);
+    it.each([2025, 2026])('%s: confirming the modal posts only the person and the role, never a typed ORCID', async year => {
+      setYear(year);
       apiService.POST_AutorContact.mockResolvedValue({} as any);
       jest.spyOn(component, 'loadContactPersons').mockResolvedValue();
 
-      await component.onConfirmAddContactPerson({ contact_person_id: 9, role_id: 2, orcid: ' 0000-0002-1825-009X ' });
-
-      expect(apiService.POST_AutorContact).toHaveBeenCalledWith(
-        { user_id: 9, informative_role_id: 2, orcid: '0000-0002-1825-009X' },
-        cacheService.getCurrentNumericResultId()
-      );
-    });
-
-    it('2026: an empty ORCID is not sent', async () => {
-      setYear(2026);
-      apiService.POST_AutorContact.mockResolvedValue({} as any);
-      jest.spyOn(component, 'loadContactPersons').mockResolvedValue();
-
-      await component.onConfirmAddContactPerson({ contact_person_id: 9, role_id: 2, orcid: '  ' });
-
-      expect(apiService.POST_AutorContact).toHaveBeenCalledWith({ user_id: 9, informative_role_id: 2 }, cacheService.getCurrentNumericResultId());
-    });
-
-    it('2026: a malformed ORCID is refused with a toast and nothing is posted', async () => {
-      setYear(2026);
-
-      await component.onConfirmAddContactPerson({ contact_person_id: 9, role_id: 2, orcid: '1234' });
-
-      expect(apiService.POST_AutorContact).not.toHaveBeenCalled();
-      expect(actionsService.showToast).toHaveBeenCalledWith({ severity: 'error', summary: 'Error', detail: 'ORCID must look like 0000-0002-1825-0097' });
-    });
-
-    it('2025: the ORCID is never posted, even if the modal data carried one', async () => {
-      apiService.POST_AutorContact.mockResolvedValue({} as any);
-      jest.spyOn(component, 'loadContactPersons').mockResolvedValue();
-
-      await component.onConfirmAddContactPerson({ contact_person_id: 9, role_id: 2, orcid: '0000-0002-1825-0097' });
+      await component.onConfirmAddContactPerson({ contact_person_id: 9, role_id: 2 });
 
       expect(apiService.POST_AutorContact).toHaveBeenCalledWith({ user_id: 9, informative_role_id: 2 }, cacheService.getCurrentNumericResultId());
     });
