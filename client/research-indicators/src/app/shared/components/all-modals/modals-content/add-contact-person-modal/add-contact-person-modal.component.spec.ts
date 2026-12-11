@@ -119,7 +119,8 @@ describe('AddContactPersonModalComponent', () => {
       flush();
       fixture.detectChanges();
 
-      expect(allModalsServiceMock.setContactPersonModalData).toHaveBeenCalledWith(newData);
+      // Picking a person also sets the ORCID field: empty here, as this person is not in the staff list.
+      expect(allModalsServiceMock.setContactPersonModalData).toHaveBeenCalledWith({ ...newData, orcid: '' });
     }));
 
     it('should clear data when modal closes', fakeAsync(() => {
