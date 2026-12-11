@@ -78,13 +78,13 @@
       class="inline-flex cursor-help text-[var(--ac-pfm-neutral-fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ac-pfm-info-fg)]"
       tabindex="0"
       aria-describedby="pfm-attention-help"
-      pTooltip="The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. Results not yet submitted to CGIAR (PRMS): finish, map and approve them so they sync to PRMS. Results rejected in CGIAR (PRMS) QA: read the QA comments, fix the result and resync it."
+      pTooltip="The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. W3/BLTR projects mapped results not yet finalized: finish, map and approve them so they sync to PRMS. Synced W3/BLTR mapped projects results rejected in CGIAR (PRMS) QA: open each result, check its sync history for the QA comments, fix it and resync it."
       tooltipEvent="both"
       tooltipPosition="top"
       data-testid="pfm-attention-help">
       <i class="pi pi-info-circle !text-[15px]" aria-hidden="true"></i>
       <span class="sr-only" id="pfm-attention-help">
-        The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. Results not yet submitted to CGIAR (PRMS): finish, map and approve them so they sync to PRMS. Results rejected in CGIAR (PRMS) QA: read the QA comments, fix the result and resync it.
+        The three things the PI or a delegate has to act on. W3/BLTR mapped projects with no results reported yet: create a result. W3/BLTR projects mapped results not yet finalized: finish, map and approve them so they sync to PRMS. Synced W3/BLTR mapped projects results rejected in CGIAR (PRMS) QA: open each result, check its sync history for the QA comments, fix it and resync it.
       </span>
     </span>
   </div>
@@ -372,7 +372,7 @@
                           </td>
                           <td class="min-w-[8rem]">{{ r.row.type || '—' }}</td>
                           <td class="w-[1%] whitespace-nowrap">
-                            <a class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 bg-[var(--ac-pfm-ov-btn)] px-3.5 py-2 text-[13.5px] font-medium text-[var(--ac-pfm-ov-btn-fg)] no-underline hover:bg-[var(--ac-pfm-ov-btn-hover)] hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-ov-btn)]" [routerLink]="r.link.commands" [queryParams]="r.link.queryParams" data-testid="pfm-rej-fix">Fix it</a>
+                            <a class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border-0 bg-[var(--ac-pfm-ov-btn)] px-3.5 py-2 text-[13.5px] font-medium text-[var(--ac-pfm-ov-btn-fg)] no-underline hover:bg-[var(--ac-pfm-ov-btn-hover)] hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-pfm-ov-btn)]" [routerLink]="r.link.commands" [queryParams]="r.link.queryParams" data-testid="pfm-rej-fix">Open result and check sync history</a>
                           </td>
                         </tr>
                       </ng-template>
