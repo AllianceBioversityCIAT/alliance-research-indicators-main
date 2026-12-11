@@ -179,9 +179,7 @@ export const SYNC_GATE_ENTRIES: readonly SyncGateEntry[] = [
     id: 'prms_resubmittable',
     httpStatus: HttpStatus.CONFLICT,
     description: prmsResubmittableDescription,
-    fails: (snapshot) =>
-      snapshot.prms_push_status != null &&
-      snapshot.prms_push_status.resubmittable === false,
+    fails: (snapshot) => snapshot.prms_push_status?.resubmittable === false,
     persistsRow: false,
   },
   {

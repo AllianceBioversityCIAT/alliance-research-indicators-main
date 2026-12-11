@@ -82,10 +82,10 @@ export class PrmsPushStatusReader {
   constructor(private readonly dataSource: DataSource) {}
 
   async read(key: PrmsPushStatusKey): Promise<PrmsPushStatus> {
-    const rows = (await this.dataSource.query(PUSH_EVENTS_SQL, [
+    const rows = await this.dataSource.query<PushEventRow[]>(PUSH_EVENTS_SQL, [
       key.platformCode,
       String(key.resultOfficialCode),
-    ])) as PushEventRow[];
+    ]);
     const events: PrmsPushEvent[] = [];
     for (const row of rows) {
       const event = toPushEvent(row);

@@ -873,20 +873,22 @@ describe('OicrDetailsComponent', () => {
       expect(component.quantifications()[0]).toEqual({ number: 10, unit: 'Farmers', comments: 'd' });
     });
 
-    it('2026 maps the ORCID of each contact person row (dash when absent)', async () => {
+    it('2026 shows the ORCID of the staff record (Agresso), falls back to one saved on the result, dash when neither', async () => {
       apiService.GET_AutorContact.mockResolvedValue({
         data: [
-          { result_user_id: 1, user_id: 1, informative_role_id: 1, orcid: '0000-0002-1825-0097', user: { first_name: 'A', last_name: 'B' }, informativeRole: { name: 'Author' } },
-          { result_user_id: 2, user_id: 2, informative_role_id: 1, user: { first_name: 'C', last_name: 'D' }, informativeRole: { name: 'Author' } }
+          { result_user_id: 1, user_id: 1, informative_role_id: 1, user: { first_name: 'A', last_name: 'B', orcidId: '0000-0002-1825-0097' }, informativeRole: { name: 'Author' } },
+          { result_user_id: 2, user_id: 2, informative_role_id: 1, orcid: '0000-0001-5109-3700', user: { first_name: 'C', last_name: 'D', orcidId: null }, informativeRole: { name: 'Author' } },
+          { result_user_id: 3, user_id: 3, informative_role_id: 1, orcid: '0000-0001-5109-3700', user: { first_name: 'E', last_name: 'F', orcidId: '0000-0003-1415-9269' }, informativeRole: { name: 'Author' } },
+          { result_user_id: 4, user_id: 4, informative_role_id: 1, user: { first_name: 'G', last_name: 'H' }, informativeRole: { name: 'Author' } }
         ]
       } as any);
 
       await component.loadContactPersons();
 
-      expect(component.contactPersons().map(r => r.orcid)).toEqual(['0000-0002-1825-0097', '-']);
+      expect(component.contactPersons().map(r => r.orcid)).toEqual(['0000-0002-1825-0097', '0000-0001-5109-3700', '0000-0003-1415-9269', '-']);
     });
 
-    it('2026: confirming the modal posts the trimmed ORCID', async () => {
+    it('2026: confirming the modal posts the trimmed ORCID (Agresso\'s or typed)', async () => {
       setYear(2026);
       apiService.POST_AutorContact.mockResolvedValue({} as any);
       jest.spyOn(component, 'loadContactPersons').mockResolvedValue();
@@ -899,7 +901,7 @@ describe('OicrDetailsComponent', () => {
       );
     });
 
-    it('2026: an empty ORCID is not sent', async () => {
+    it('2026: an empty ORCID is optional and not sent', async () => {
       setYear(2026);
       apiService.POST_AutorContact.mockResolvedValue({} as any);
       jest.spyOn(component, 'loadContactPersons').mockResolvedValue();
@@ -909,7 +911,7 @@ describe('OicrDetailsComponent', () => {
       expect(apiService.POST_AutorContact).toHaveBeenCalledWith({ user_id: 9, informative_role_id: 2 }, cacheService.getCurrentNumericResultId());
     });
 
-    it('2026: a malformed ORCID is refused with a toast and nothing is posted', async () => {
+    it('2026: a malformed typed ORCID is refused with a toast and nothing is posted', async () => {
       setYear(2026);
 
       await component.onConfirmAddContactPerson({ contact_person_id: 9, role_id: 2, orcid: '1234' });

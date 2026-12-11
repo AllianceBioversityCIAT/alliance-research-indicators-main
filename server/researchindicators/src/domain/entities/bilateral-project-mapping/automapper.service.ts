@@ -234,35 +234,9 @@ export class AutomapperService {
       derivedContractId: normalizeExternalCode(p.external_code).normalized,
     }));
 
-    // Step 4: group derived ids. A project with no derivable id (missing/
-    // blank external_code) can never collide with another and is reported
-    // unresolved directly rather than joining the grouping pass.
-    const groups = new Map<string, AutomapperCandidate[]>();
-    const unresolvedNoCode: AutomapperCandidate[] = [];
-
-    for (const candidate of candidates) {
-      if (!candidate.derivedContractId) {
-        unresolvedNoCode.push(candidate);
-        continue;
-      }
-      const group = groups.get(candidate.derivedContractId);
-      if (group) {
-        group.push(candidate);
-      } else {
-        groups.set(candidate.derivedContractId, [candidate]);
-      }
-    }
-
-    const ambiguous: AutomapperCandidate[] = [];
-    const uniqueCandidates: AutomapperCandidate[] = [];
-    for (const group of groups.values()) {
-      if (group.length > 1) {
-        // Any id claimed by 2+ projects -> ambiguous; none is auto-applied.
-        ambiguous.push(...group);
-      } else {
-        uniqueCandidates.push(group[0]);
-      }
-    }
+    // Step 4: group derived ids.
+    const { unresolvedNoCode, ambiguous, uniqueCandidates } =
+      this.groupByDerivedContractId(candidates);
 
     // Step 5: confirm existence in AGRESSO, keyed on agreement_id, in a
     // single IN-list query — DataSource only, never AgressoContractRepository.
@@ -306,6 +280,45 @@ export class AutomapperService {
     );
 
     return { reportingYear, resolved, ambiguous, unresolved };
+  }
+
+  /**
+   * Step 4 of resolveCohort. A project with no derivable id (missing/blank
+   * external_code) can never collide with another and is reported unresolved
+   * directly rather than joining the grouping pass. Any id claimed by 2+
+   * projects is ambiguous, and none of them is auto-applied.
+   */
+  private groupByDerivedContractId(candidates: AutomapperCandidate[]): {
+    unresolvedNoCode: AutomapperCandidate[];
+    ambiguous: AutomapperCandidate[];
+    uniqueCandidates: AutomapperCandidate[];
+  } {
+    const groups = new Map<string, AutomapperCandidate[]>();
+    const unresolvedNoCode: AutomapperCandidate[] = [];
+
+    for (const candidate of candidates) {
+      if (!candidate.derivedContractId) {
+        unresolvedNoCode.push(candidate);
+        continue;
+      }
+      const group = groups.get(candidate.derivedContractId);
+      if (group) {
+        group.push(candidate);
+      } else {
+        groups.set(candidate.derivedContractId, [candidate]);
+      }
+    }
+
+    const ambiguous: AutomapperCandidate[] = [];
+    const uniqueCandidates: AutomapperCandidate[] = [];
+    for (const group of groups.values()) {
+      if (group.length > 1) {
+        ambiguous.push(...group);
+      } else {
+        uniqueCandidates.push(group[0]);
+      }
+    }
+    return { unresolvedNoCode, ambiguous, uniqueCandidates };
   }
 
   /**
@@ -471,6 +484,37 @@ export class AutomapperService {
   }
 
   /**
+   * Current-year rows in ANY state, keyed by normalized agreement id. An
+   * is_active filter here is what made an inactive A1697 look absent and get
+   * a second row inserted (P-9).
+   *
+   * Same case/whitespace symmetry fix as T-02's AGRESSO-side lookup
+   * (utf8mb4_unicode_520_ci on this table too). A MANUAL row is hand-typed
+   * and may not already be trim()+toUpperCase()d; comparing it against a
+   * normalized derivedContractId without matching normalization here would
+   * reproduce the exact K-005/KZ-013 mirror bug T-02 fixed, just on this
+   * table instead of AGRESSO's.
+   */
+  private async loadExistingByAgreement(
+    repo: Repository<BilateralProjectMapping>,
+    ids: string[],
+    reportingYear: number,
+  ): Promise<Map<string, BilateralProjectMapping>> {
+    const existingRows = await repo
+      .createQueryBuilder('bpm')
+      .where('bpm.agresso_agreement_id IN (:...ids)', { ids })
+      .andWhere('bpm.reporting_year = :reportingYear', { reportingYear })
+      .getMany();
+
+    const existingByAgreement = new Map<string, BilateralProjectMapping>();
+    for (const row of existingRows) {
+      const key = row.agresso_agreement_id?.trim().toUpperCase();
+      if (key) existingByAgreement.set(key, row);
+    }
+    return existingByAgreement;
+  }
+
+  /**
    * Shared by classify() (preview, non-transactional repo) and apply()
    * (transactional manager's repo) so step 6 has exactly one implementation.
    */
@@ -489,26 +533,11 @@ export class AutomapperService {
       return { toCreate, alreadyMapped, toUpdate, divergent, inactive };
     }
 
-    const ids = resolved.map((c) => c.derivedContractId);
-    // Current-year rows in ANY state. An is_active filter here is what made
-    // an inactive A1697 look absent and get a second row inserted (P-9).
-    const existingRows = await repo
-      .createQueryBuilder('bpm')
-      .where('bpm.agresso_agreement_id IN (:...ids)', { ids })
-      .andWhere('bpm.reporting_year = :reportingYear', { reportingYear })
-      .getMany();
-
-    // Same case/whitespace symmetry fix as T-02's AGRESSO-side lookup
-    // (utf8mb4_unicode_520_ci on this table too — orm.config.ts:60). A
-    // MANUAL row is hand-typed and may not already be trim()+toUpperCase()d;
-    // comparing it against a normalized derivedContractId without matching
-    // normalization here would reproduce the exact K-005/KZ-013 mirror bug
-    // T-02 fixed, just on this table instead of AGRESSO's.
-    const existingByAgreement = new Map<string, BilateralProjectMapping>();
-    for (const row of existingRows) {
-      const key = row.agresso_agreement_id?.trim().toUpperCase();
-      if (key) existingByAgreement.set(key, row);
-    }
+    const existingByAgreement = await this.loadExistingByAgreement(
+      repo,
+      resolved.map((c) => c.derivedContractId),
+      reportingYear,
+    );
 
     for (const candidate of resolved) {
       const existing = existingByAgreement.get(candidate.derivedContractId);

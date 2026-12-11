@@ -6,14 +6,22 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 // The run report keeps the existing envelope (feedFetchedAt, counts,
 // ambiguous, unresolved) and replaces the supersede bucket with toUpdate
 // and inactive. Apply derives its candidate set by calling
-// AutomapperService.resolve() itself. This request class stays empty so
-// forbidNonWhitelisted rejects any caller-supplied field, including a year
-// or a candidate list. Accepting a candidate list would bypass the
-// AGRESSO-existence confirmation.
+// AutomapperService.resolve() itself. These request classes declare no
+// validated field, so forbidNonWhitelisted rejects any caller-supplied
+// field, including a year or a candidate list. Accepting a candidate list
+// would bypass the AGRESSO-existence confirmation.
+//
+// The `never` marker below carries no class-validator decorator, so it is
+// not whitelisted either: a body or query that sends it is rejected like
+// any other field. It exists only so the class is not empty.
 
-export class AutomapperRunRequestDto {}
+export class AutomapperRunRequestDto {
+  readonly acceptsNoFields?: never;
+}
 
-export class AutomapperCoverageQueryDto {}
+export class AutomapperCoverageQueryDto {
+  readonly acceptsNoFields?: never;
+}
 
 // Output-only shapes — mirror the service interfaces field-for-field.
 // Declared as classes so @nestjs/swagger can generate a schema. Nothing

@@ -125,7 +125,7 @@ export class ResultOicrAnnexesService extends BaseServiceSimple<
         .set({
           is_active: false,
           ...this.currentUser.audit(SetAuditEnum.UPDATE),
-        } as never)
+        })
         .whereInIds(toDeactivate)
         .execute();
     }

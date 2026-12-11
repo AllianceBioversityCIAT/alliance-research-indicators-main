@@ -186,7 +186,7 @@ export class ResultPrmsSyncStatusReader {
           is_synced_to_prms?: unknown;
           prms_result_code?: unknown;
           platform_code?: unknown;
-          result_official_code?: unknown;
+          result_official_code?: string | number | null;
           report_year_id?: unknown;
         }
       | undefined;
