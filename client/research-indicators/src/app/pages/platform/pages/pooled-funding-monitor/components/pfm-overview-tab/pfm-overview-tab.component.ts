@@ -183,8 +183,8 @@ export class PfmOverviewTabComponent implements OnDestroy {
     const s = this.summary();
     return [
       { key: 'nores' as const, label: 'W3/BLTR mapped projects with no results reported yet', help: PFM_HELP.folderNoResults, count: this.projectsWithout().length, color: PFM_OV_COLOR.noResults },
-      { key: 'notsent' as const, label: 'W3/BLTR Results not yet submitted to CGIAR (PRMS)', help: PFM_HELP.folderNotSent, count: s.pipeline.not_synced, color: PFM_OV_COLOR.notSent },
-      { key: 'rej' as const, label: 'Results rejected in CGIAR (PRMS) QA', help: PFM_HELP.folderRejected, count: this.stage('rejected'), color: PFM_OV_COLOR.rejectedTab }
+      { key: 'notsent' as const, label: 'W3/BLTR projects mapped results not yet finalized', help: PFM_HELP.folderNotSent, count: s.pipeline.not_synced, color: PFM_OV_COLOR.notSent },
+      { key: 'rej' as const, label: 'Synced W3/BLTR mapped projects results rejected in CGIAR (PRMS) QA', help: PFM_HELP.folderRejected, count: this.stage('rejected'), color: PFM_OV_COLOR.rejectedTab }
     ];
   });
 

@@ -305,8 +305,8 @@ describe('PfmOverviewTabComponent', () => {
       const tabs = Array.from(el.querySelectorAll('[aria-label="Pending actions"] [role="tab"]'));
       expect(tabs.map(t => t.querySelector('span')?.textContent?.trim())).toEqual([
         'W3/BLTR mapped projects with no results reported yet',
-        'W3/BLTR Results not yet submitted to CGIAR (PRMS)',
-        'Results rejected in CGIAR (PRMS) QA'
+        'W3/BLTR projects mapped results not yet finalized',
+        'Synced W3/BLTR mapped projects results rejected in CGIAR (PRMS) QA'
       ]);
       expect(all('pfm-folder-count').map(c => c.textContent?.trim())).toEqual(['2', '8', '2']);
       expect(tabs.map(t => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
@@ -723,7 +723,7 @@ describe('PfmOverviewTabComponent', () => {
       expect(q('pfm-rej-group-P-900')?.textContent).toContain('Principal Investigator: Queue PI');
     });
 
-    it('opening a project shows its results with title, SP, indicator and a Fix it link that carries from=pfm-monitor', async () => {
+    it('opening a project shows its results with title, SP, indicator and an Open result and check sync history link that carries from=pfm-monitor', async () => {
       build();
       await openRej();
       await toggle('P-100');
@@ -737,7 +737,7 @@ describe('PfmOverviewTabComponent', () => {
       expect(first.querySelector('[data-testid="pfm-rej-title"]')?.textContent?.trim()).toBe('Rejected 31');
       expect(first.textContent).toContain('SP06 — Climate Action');
       expect(first.textContent).toContain('Policy Change');
-      expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.textContent?.trim()).toBe('Fix it');
+      expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.textContent?.trim()).toBe('Open result and check sync history');
       expect(first.querySelector('[data-testid="pfm-rej-fix"]')?.getAttribute('href')).toBe('/result/STAR-31?from=pfm-monitor');
       expect(first.querySelector('[data-testid="pfm-rej-title"]')?.getAttribute('href')).toBe('/result/STAR-31?from=pfm-monitor');
 
