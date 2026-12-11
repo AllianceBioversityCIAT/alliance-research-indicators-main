@@ -505,3 +505,46 @@
 - **ADVISORY 2 → validate on admin edit:** an ODS editor's R3 on a Submitted report re-runs `missingForSubmit`, and an incomplete result → `400 { missing }`. Recorded as design D-RPT-14, the §4 R3 table and requirements R-RPT-008 Details + AC.4.
 - Both are delivered by the new task **T-06a**, added to `tasks.md` by this decision. It must land before T-08 and T-09. The owner answered through the Leader's question at the start of the 2026-12-11 session.
 - **Approval mode for this run:** the owner's standing rule applies (memory `execute-autonomously-until-fatal-fail`).
+
+### T-06a — Pipeline fixes: report read without `FOR UPDATE`, admin edit keeps a submitted report complete — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** high (concurrency + integrity, size S)
+- **Files changed** (`server/researchindicators`): `src/domain/entities/kpi-reporting/report-write.service.ts`, `report-write.service.spec.ts`, `test/kpi-reporting-write.integration-spec.ts` (+211 / −7).
+- **Change:**
+  - `loadReport` (§5.1 step 2) is a plain read.
+  - The KPI-year `FOR UPDATE` is still the transaction's first statement: the transaction opens at :191, `lockKpiYear` runs at :194 with its SQL at :396-397, and the first plain read is at :198.
+  - `missingForSubmit` now runs when `kind === 'SUBMIT' || stored?.status === SUBMITTED`, inside `kind !== 'REOPEN'`. It checks the post-edit state, before the diff and before any write.
+- **Isolation (KZ-017):** the scratch DB (MySQL 8.0.46) runs at `REPEATABLE-READ`, and the test asserts it. Dev and Prod isolation are not reachable from these tests.
+- **Falsifiers (observed red by the Implementer):**
+  - **(a)** Before the fix: `save-A: failed at +35ms, QueryFailedError: Deadlock found when trying to get lock … | save-B ok | barrier: arrivals=2, bothArrived=true`, which fails `toEqual(['ok','ok'])` at integration-spec :1182.
+  - **(b)** With the admin-edit check removed: the clear-value integration test is red at :974 ("expected the write to be refused, but it succeeded"), and 3 service-spec cases are red.
+  - **(c)** With `FOR UPDATE` put back: the deadlock comes back, and the SQL service test is red (`Expected pattern: not /FOR UPDATE/`).
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Unit: 7 suites, 263 tests.
+  - `npm run test:integration -- kpi-reporting`: 4 suites, 44 tests. Timing line: `save-B ok +8ms, save-A ok +35ms, arrivals=2, bothArrived=true`.
+  - `npx eslint`: clean. `npm run build`: ok.
+  - Full server `npm test`: **553/553 suites, 7152 tests**.
+- **Reviewer (opus, lens checklist): PASS.** It confirmed:
+  - The check fires only for SUBMIT, or for an ODS R3 on a stored Submitted report.
+  - REOPEN and Draft saves are exempt.
+  - Same-KPI-year serialisation holds, because the read view opens after the lock.
+  - The two-KPI-year test meets the Disqualifier: one gap, `Promise.all`, a barrier after the report read, `bothArrived` asserted.
+  - Scope stayed within the three files.
+- **ADVISORY (advisory, no rework):**
+  1. The refusal text "A submitted report must keep <items>." was chosen by the Implementer; the spec fixes only `{ missing }`. If UX copy should own this string, add it there.
+  2. The check also blocks an ODS edit of a Submitted report that is *already* incomplete in the DB. No path to that state exists today. **Re-check when I3 lands** (`evidenceRequired: true` makes old Submitted reports lack evidence) → forward pointer to **T-22**.
+  3. A barrier timeout makes the test go red, never falsely green. This is correct.
+  4. `console.log` timing line in the test, same as the T-06 race test.
+- **Forward pointers:** **T-22**, from ADVISORY 2. When `evidenceRequired` becomes `true`, decide whether ODS admin edits of Submitted reports created before I3 (no evidence) are refused.
+- **Requirements covered:** R-RPT-005 AC.1 (still green), R-RPT-008 Details bullet + AC.4 (server), NFR-RPT-003, design D-RPT-13 and D-RPT-14.
+- **spawns:**
+  - implementer: 27 calls, 160,033 tokens, ended complete.
+  - reviewer: 8 calls, 75,310 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 7 of 27 (T-06a added by the owner).
+  - LOC: ≈ 6,350 (+211).
+  - Review rounds: 10.
+  - Within the proportional allowance.
+- **Approval gate:** auto-approved (owner's standing rule, memory `execute-autonomously-until-fatal-fail`).

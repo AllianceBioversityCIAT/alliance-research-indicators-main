@@ -232,7 +232,7 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
     controlLists as never,
     orgStructure as never,
   );
-  return { service, store, access, switchResolver };
+  return { service, store, access, switchResolver, manager };
 };
 
 const unitUser: RequestUser = {
@@ -699,6 +699,63 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
         capacity: 'Admin',
         changes: { value: { old: 5, new: 9 } },
       });
+    });
+
+    it.each([
+      ['clears the value', { value: null }, ['value']],
+      ['blanks the description', { description: '  ' }, ['description']],
+      [
+        'clears both',
+        { value: null, description: null },
+        ['value', 'description'],
+      ],
+    ])(
+      'an ODS editor edit that %s of a Submitted report is a 400 { missing } and nothing is written (R-RPT-008 AC.4, D-RPT-14)',
+      async (_name, change, missing) => {
+        const stored = reportRow({
+          status: 'SUBMITTED',
+          value: '5.0000',
+          description: 'd',
+          submitted_by: 7,
+        });
+        const { service, store } = harness({
+          ...base(),
+          report: stored,
+          editor: true,
+          capacity: { allowed: true, capacity: 'Admin' },
+        });
+        const refused = await refusal(
+          call(service, 'save', adminUser, { rowVersion: 1, ...change }),
+        );
+        expect(refused.status).toBe(400);
+        expect(refused.message).toMatchObject({ missing });
+        expect(store.report).toEqual(stored);
+        expect(store.history).toEqual([]);
+      },
+    );
+
+    it('an ODS editor clearing the value of a DRAFT is still a plain save: the completeness check is for Submitted reports only', async () => {
+      const { service, store } = harness({
+        ...base(),
+        report: reportRow({ value: '5.0000', description: 'd' }),
+        editor: true,
+        capacity: { allowed: true, capacity: 'Admin' },
+      });
+      await call(service, 'save', adminUser, { rowVersion: 1, value: null });
+      expect(store.report).toMatchObject({ status: 'DRAFT', value: null });
+      expect(store.history[0].action).toBe('SAVE_DRAFT');
+    });
+
+    it('step 0 / D-RPT-13: the KPI-year lock is the first query and the report read is plain (no FOR UPDATE)', async () => {
+      const { service, manager } = harness({ ...base(), report: reportRow() });
+      await call(service, 'save', unitUser, { rowVersion: 1, value: 3 });
+      const sqls = manager.query.mock.calls.map(([sql]) => String(sql));
+      expect(sqls[0]).toMatch(/FROM institutional_kpi_years[\s\S]*FOR UPDATE/);
+      const reportReads = sqls.filter((sql) =>
+        /FROM institutional_kpi_reports\b/.test(sql),
+      );
+      expect(reportReads).toHaveLength(2); // step 2 and the re-read after the write
+      for (const sql of reportReads) expect(sql).not.toMatch(/FOR UPDATE/);
     });
 
     it('an ODS editor saving a Draft is a SAVE_DRAFT, not an admin edit (R3 table)', async () => {

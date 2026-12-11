@@ -123,7 +123,8 @@ const ruleMessage = (
  * first saves cannot both insert (the second finds the row and gets the
  * version `409`), and the lock is taken BEFORE the report is read (JD-W2: a
  * report read taken first would hold a gap lock on the missing row and
- * deadlock with the other writer's insert).
+ * deadlock with the other writer's insert). The report itself is read plain,
+ * without `FOR UPDATE` (D-RPT-13).
  *
  * SINGLETON on `DataSource` (as `ReportingAccessService`): the caller is the
  * `RequestUser` parameter, the same effective identity `request.user` holds
@@ -258,8 +259,10 @@ export class ReportWriteService {
           isStar: false,
         };
         this.assertFieldRules(snapshot, nextValue);
-        if (kind === 'SUBMIT') {
-          // Before I3 evidence is never required (R-RPT-007).
+        if (kind === 'SUBMIT' || stored?.status === KpiReportStatus.SUBMITTED) {
+          // R4, or an ODS editor's edit of a Submitted report, which must stay
+          // complete (R-RPT-008 AC.4, D-RPT-14). Before I3 evidence is never
+          // required (R-RPT-007).
           const missing = this.rules.missingForSubmit(
             snapshot,
             {
@@ -270,8 +273,11 @@ export class ReportWriteService {
             { evidenceRequired: false },
           );
           if (missing.length > 0) {
+            const items = missing.map((key) => MISSING_TEXT[key]).join(', ');
             throw badRequest(
-              `To submit, add ${missing.map((key) => MISSING_TEXT[key]).join(', ')}.`,
+              kind === 'SUBMIT'
+                ? `To submit, add ${items}.`
+                : `A submitted report must keep ${items}.`,
               { missing },
             );
           }
@@ -414,7 +420,14 @@ export class ReportWriteService {
     return rows.map((row) => Number(row.org_unit_id));
   }
 
-  /** `FOR UPDATE`: the row is ours until commit (and re-read after the write for its id and clock values). */
+  /**
+   * A PLAIN read, never `FOR UPDATE` (D-RPT-13): under REPEATABLE READ a
+   * locking read of a missing key takes a gap lock on `uq_kpi_report_year_unit`,
+   * and two first saves on two KPI-years in the same gap then deadlock (1213)
+   * on their INSERTs. The KPI-year lock of step 0 already serialises every
+   * writer of this KPI-year, and its read view opens after that lock is held.
+   * Also used to re-read the row after the write, for its id and clock values.
+   */
   private async loadReport(
     manager: EntityManager,
     kpiYearId: number,
@@ -422,7 +435,7 @@ export class ReportWriteService {
   ): Promise<ReportRow | null> {
     const rows = (await manager.query(
       `SELECT * FROM institutional_kpi_reports
-        WHERE kpi_year_id = ? AND org_unit_id = ? FOR UPDATE`,
+        WHERE kpi_year_id = ? AND org_unit_id = ?`,
       [kpiYearId, orgUnitId],
     )) as ReportRow[];
     return rows[0] ?? null;

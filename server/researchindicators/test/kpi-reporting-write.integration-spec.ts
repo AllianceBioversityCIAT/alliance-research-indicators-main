@@ -960,6 +960,66 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     expect(await historyOf(ky.id, unitA)).toHaveLength(1);
   });
 
+  it('R-RPT-008 AC.4 / D-RPT-14: an ODS Admin edit that leaves a submitted report incomplete is a 400 { missing }, and the row and history are unchanged; a complete edit stays Submitted with ADMIN_EDIT', async () => {
+    const ky = await kpiYear();
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: null,
+      value: 5,
+      description: 'text',
+    });
+    await service.submit(dirA, ky.id, unitA, { rowVersion: 1 });
+    const rowBefore = await reportOf(ky.id, unitA);
+    const historyBefore = await historyOf(ky.id, unitA);
+
+    const clearedValue = await refusal(
+      service.save(odsAdmin, ky.id, unitA, { rowVersion: 2, value: null }),
+    );
+    expect(clearedValue.status).toBe(400);
+    expect(clearedValue.message).toMatchObject({ missing: ['value'] });
+    const clearedBoth = await refusal(
+      service.save(odsAdmin, ky.id, unitA, {
+        rowVersion: 2,
+        value: null,
+        description: null,
+      }),
+    );
+    expect(clearedBoth.message).toMatchObject({
+      missing: ['value', 'description'],
+    });
+    const blankText = await refusal(
+      service.save(odsAdmin, ky.id, unitA, {
+        rowVersion: 2,
+        description: '  ',
+      }),
+    );
+    expect(blankText.message).toMatchObject({ missing: ['description'] });
+    // nothing written, by SELECT
+    expect(await reportOf(ky.id, unitA)).toEqual(rowBefore);
+    expect(await historyOf(ky.id, unitA)).toEqual(historyBefore);
+
+    // a complete edit keeps the report Submitted and records ADMIN_EDIT
+    const edited = await service.save(odsAdmin, ky.id, unitA, {
+      rowVersion: 2,
+      value: 8,
+    });
+    expect(edited).toMatchObject({
+      status: 'SUBMITTED',
+      value: 8,
+      rowVersion: 3,
+    });
+    expect((await reportOf(ky.id, unitA))[0]).toMatchObject({
+      status: 'SUBMITTED',
+      value: '8.0000',
+      row_version: 3,
+    });
+    const history = await historyOf(ky.id, unitA);
+    expect(history.map((h) => h.action)).toEqual([
+      'SAVE_DRAFT',
+      'SUBMIT',
+      'ADMIN_EDIT',
+    ]);
+  });
+
   describe('NFR-RPT-003 / R-RPT-005 AC.1 / JD-W2: two concurrent first saves', () => {
     const lockWaiters = async (kpiYearId: number): Promise<number> => {
       const [row] = await dataSource.query(
@@ -1050,6 +1110,80 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
         row_version: 1,
         status: 'DRAFT',
       });
+    });
+
+    it('D-RPT-13 / NFR-RPT-003: two first saves on two DIFFERENT KPI-years whose keys share a gap both succeed (no 1213), one row each', async () => {
+      const kyA = await kpiYear();
+      const kyB = await kpiYear();
+      // Disqualifier guard: the empty-table gap. Both keys (kpi_year_id, 1xx) sort after every
+      // existing report row, i.e. in the same supremum gap of uq_kpi_report_year_unit.
+      const [{ n }] = await dataSource.query(
+        'SELECT COUNT(*) AS n FROM institutional_kpi_reports WHERE kpi_year_id >= ?',
+        [Math.min(kyA.id, kyB.id)],
+      );
+      expect(Number(n)).toBe(0);
+      const [{ iso }] = await dataSource.query(
+        'SELECT @@transaction_isolation AS iso',
+      );
+      expect(iso).toBe('REPEATABLE-READ');
+
+      // Barrier after the report read, before any write: the first transaction to reach it
+      // holds until the other has also read its (missing) report, so both are past step 2
+      // when either INSERTs. No waiter is expected here, the KPI-year rows differ.
+      const stats = { arrivals: 0, bothArrived: false, heldMs: [] as number[] };
+      const original = metadata.forValueIds.bind(metadata);
+      jest.spyOn(metadata, 'forValueIds').mockImplementation(async (ids) => {
+        stats.arrivals += 1;
+        const started = Date.now();
+        const deadline = started + 4000;
+        while (stats.arrivals < 2 && Date.now() < deadline) await sleep(25);
+        if (stats.arrivals >= 2) stats.bothArrived = true;
+        stats.heldMs.push(Date.now() - started);
+        return original(ids);
+      });
+
+      const t0 = Date.now();
+      const timeline: string[] = [];
+      const fire = (label: string, kpiYearId: number) => {
+        const started = Date.now() - t0;
+        return service
+          .save(dirA, kpiYearId, unitA, { rowVersion: null, value: 1 })
+          .then(
+            (view) => {
+              timeline.push(
+                `${label}: started +${started}ms, ok at +${Date.now() - t0}ms, rowVersion=${view.rowVersion}`,
+              );
+              return { ok: true as const, view };
+            },
+            (error: unknown) => {
+              timeline.push(
+                `${label}: started +${started}ms, failed at +${Date.now() - t0}ms, ${(error as Error).constructor.name}: ${(error as Error).message}`,
+              );
+              return { ok: false as const, error };
+            },
+          );
+      };
+      const results = await Promise.all([
+        fire('save-A', kyA.id),
+        fire('save-B', kyB.id),
+      ]);
+      console.log(
+        `[T-06a two-KPI-year timing] isolation=${iso} | ${timeline.join(' | ')} | barrier: arrivals=${stats.arrivals}, bothArrived=${stats.bothArrived}, held=${stats.heldMs.join('/')}ms`,
+      );
+
+      // disqualifier: both transactions were past the report read at the same time
+      expect(stats.arrivals).toBe(2);
+      expect(stats.bothArrived).toBe(true);
+
+      expect(
+        results.map((r) =>
+          'error' in r ? `failed: ${(r.error as Error).message}` : 'ok',
+        ),
+      ).toEqual(['ok', 'ok']);
+      expect(await reportCount(kyA.id)).toBe(1);
+      expect(await reportCount(kyB.id)).toBe(1);
+      expect(await historyOf(kyA.id, unitA)).toHaveLength(1);
+      expect(await historyOf(kyB.id, unitA)).toHaveLength(1);
     });
   });
 });
