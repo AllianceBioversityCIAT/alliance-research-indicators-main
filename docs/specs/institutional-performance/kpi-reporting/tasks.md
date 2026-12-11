@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-07 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-08 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -220,7 +220,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `api-design-principles`, `tdd`
 
 ### T-08 — Report-count provider and report-lookup provider
-- **Status:** todo · **Size:** S · **Depends:** T-06, T-07
+- **Status:** done (2026-12-11, Reviewer PASS — `execution.md`) · **Size:** S · **Depends:** T-06, T-07
 - **Requirements:** R-RPT-017 Details (`reports` = Draft or Submitted; `sharedContributions` 0 before I2; child 4's delete, joint-off and Back-to-draft blocks see real counts), AC.1 first clause (delete with one Draft report → child 4's `409`); R-RPT-001 AC.2 second clause end-to-end (Back to draft with a Draft or Submitted report → `409`); R-RPT-016 AC.1 end-to-end (real lookup)
 - **Design:** §5.8, §5.3 (lookup port), reversion challenge item 3 (child 4 block tests re-run with real counts); P-1, P-3; §17 A-16, B-19
 - **Scope:**

@@ -634,3 +634,64 @@
   - Review rounds: 11.
   - Proportional allowance at 8/27 ≈ 7,100 LOC — about +8%, within variance; the next planned check is after T-16.
 - **Approval gate:** auto-approved (owner's standing rule). ADVISORY 1 was raised to the owner as information and does not stop the run.
+
+### T-08 — Report-count provider and report-lookup provider — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** medium
+- **Files changed** (`server/researchindicators`):
+  - New `src/domain/entities/kpi-reporting/kpi-report-count.provider.ts` (`KpiReportCountsProvider`).
+  - New `src/domain/entities/kpi-reporting/kpi-report-lookup.provider.ts` (`KpiReportLookupProviderImpl`).
+  - Modified `kpi-reporting.module.ts`.
+  - New `test/kpi-reporting-providers.integration-spec.ts` (9 tests).
+  - About +500 lines.
+- **Change:**
+  - **Count provider.** Registers in `onModuleInit` behind the `getConsumerNames()` guard. Runs one grouped `SELECT kpi_year_id, COUNT(*) … GROUP BY`. `reports` counts every row (Draft and Submitted); `sharedContributions` is 0 until I2.
+  - **Lookup provider.** Runs `SELECT org_unit_id, status … WHERE kpi_year_id = ? AND org_unit_id IN (…)`. No row means Not started.
+  - **How both read (forward pointers from T-06 and T-07 honoured):** `DataSource.query` with plain non-locking reads on their own pooled connection. No `FOR UPDATE`, no `LOCK IN SHARE MODE`, no transaction. This is safe because every report writer takes the KPI-year lock first (§5.1 step 0, D-RPT-13).
+- **Tests (real module graph, scratch DB — Disqualifier met):**
+  - Delete with one Draft report → `409 {reports:1}`, and the row stays.
+  - Back to draft with a Draft report → `409`, and with a Submitted report → `409`; the year stays PUBLISHED.
+  - Unit removal names *Draft* and *Submitted* (`rule: unit_has_report`).
+  - A Not-started unit is removable.
+  - With no reports, delete and Back to draft both succeed (controls).
+  - Registry counts are 0, 1 and 2 by `SELECT`.
+- **Falsifiers (observed red):**
+  - **F1 — count Submitted only:** 3 of 9 tests red.
+    - The count test fails on a diff.
+    - Back to draft with a Draft report fails.
+    - Delete with a Draft report fails with `QueryFailedError` where an `HttpException` was expected: the FK RESTRICT backstop caught the delete, not a `200` as the task predicted. The observed red is recorded as seen (KZ-014). The Reviewer judged it stronger evidence, since the test asserts `HttpException` + `409 {reports:1}`, which the FK alone cannot satisfy.
+  - **F2 — no registration:** 7 of 9 tests red ("expected the write to be refused, but it succeeded"; registry `Received array: []`). Only the two no-report controls stayed green.
+- **A-16 note (task scope):** child 4's *joint off* block fires for the first time at I2 (**T-17**), when entry rows exist. Before then `sharedContributions` is always 0, so joint off cannot be blocked by reports and is not tested here.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Unit (institutional-kpis + kpi-reporting): 24 suites / 949 tests.
+  - Integration `institutional-kpis|kpi-reporting`: 11 / 131.
+  - eslint clean; build ok.
+  - Full server `npm test`: 553/554 suites, 7212/7213 tests. The single failure is `institutional-kpis.controller.spec.ts` › "K10 as Contributor -> allowed: false" (`Expected: 403, Received: 404`). Run alone, that suite passed 153/153.
+  - This is the **fourth** transient failure of this child-4 suite under the full run (T-01, T-06, T-07, T-08), each time on a different role case. It is pre-existing and not caused by T-08, which does not touch the controller. Recorded as a known flake. Fixing it is outside this spec.
+- **Reviewer (opus, checklist with 4 lenses): PASS.** It confirmed:
+  - The Disqualifier: real `InstitutionalKpisModule` singletons, ports not stubbed.
+  - The three blocks end to end, each with a control.
+  - Both forward pointers.
+  - F1's foreign-key red is valid.
+  - Clean scope.
+- **ADVISORY (advisory, no rework):**
+  1. **Design names drifted.** Design §5.8 and §2.1 said `ReportCountProvider` / `report-count.provider.ts` / `'kpi-reporting'`; the code uses `KpiReportCountsProvider` / `kpi-report-count.provider.ts` / `'KPI reporting'`, matching the sibling registries. **Execute-time spec edit (Leader, 2026-12-11):** design §2.1 tree, §1 diagram and §5.8 now use the built names. This changes no meaning; it is carried to the next Reviewer as a named check.
+  2. The A-16 note was missing; it is added above.
+  3. The cast `row.status as KpiReportLookupStatus` trusts the DB enum. If I2 ever adds a third status, any status that is not `SUBMITTED` would read "Draft". Re-check at I2.
+  4. Each port call takes a second pooled connection while child 4 holds one. This is not reachable at the default pool size.
+- **Requirements covered:**
+  - R-RPT-017 Details + AC.1 first clause.
+  - R-RPT-001 AC.2 second clause, end to end.
+  - R-RPT-016 AC.1, end to end.
+  - Reversion challenge 3 (consumers re-run with real counts).
+- **spawns:**
+  - implementer: 13 calls, 121,649 tokens, ended complete.
+  - reviewer: 10 calls, 74,396 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 9 of 27.
+  - LOC: ≈ 8,180.
+  - Review rounds: 12.
+  - Proportional allowance at 9/27 is about 8,000 LOC, so about +2%. Within budget.
+- **Approval gate:** auto-approved (owner's standing rule).

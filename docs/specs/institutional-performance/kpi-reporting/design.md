@@ -45,7 +45,7 @@ flowchart LR
     RD["ReportReadService"]
     CA["KpiReportCalculator (pure)"]
     SW["ReportingSwitchResolver (no cache)"]
-    PR["ReportCountProvider"]
+    PR["KpiReportCountsProvider"]
     EV["EvidenceStorage [I3]"]
     ST["StarSourceRegistry [I4]"]
   end
@@ -93,7 +93,8 @@ domain/entities/kpi-reporting/
 │   ├── report-write.service.ts        # save / submit / reopen / admin edit + history (§5)
 │   ├── report-read.service.ts         # home, KPI page, dashboard read
 │   ├── kpi-report.calculator.ts       # pure, no DI dependencies (§5.5)
-│   ├── report-count.provider.ts       # registers on KpiReportCountRegistry (§5.8)
+│   ├── kpi-report-count.provider.ts   # registers on KpiReportCountRegistry (§5.8)
+│   ├── kpi-report-lookup.provider.ts  # registers on KpiReportLookup (§5.3)
 │   ├── evidence-storage.service.ts    [I3]
 │   └── star/                          [I4] star-source.registry.ts + one file per confirmed source
 └── kpi-reporting.errors.ts            # conflict()/badRequest() helpers, same shape as child 4's kpi-errors.ts
@@ -401,7 +402,7 @@ Read the entries of **other** units' reports, in any status, that name the selec
 
 ### 5.8 Report-count provider (R-RPT-017)
 
-`ReportCountProvider.onModuleInit` registers `{ consumerName: 'kpi-reporting', countByKpiYearIds }` on `KpiReportCountRegistry` (`kpi-report-count.registry.ts:29`), behind an idempotence guard on `getConsumerNames()` (`:33`). It makes one grouped query:
+`KpiReportCountsProvider.onModuleInit` (as built in T-08; renamed 2026-12-11) registers `{ consumerName: 'KPI reporting', countByKpiYearIds }` on `KpiReportCountRegistry` (`kpi-report-count.registry.ts:29`), behind an idempotence guard on `getConsumerNames()` (`:33`). It makes one grouped query:
 
 - `reports` = report rows (Draft or Submitted);
 - `sharedContributions` = entry rows [I2], 0 before I2.
