@@ -43,9 +43,6 @@
             </span>
             <span class="text-[#8D9299]"> - {{ selected?.email || '-' }}</span>
           </div>
-          @if (showOrcid()) {
-          <span class="text-[13px] text-[#777c83]" data-testid="contact-selected-orcid">ORCID: {{ selected?.orcidId || 'Not registered' }}</span>
-          }
         </div>
       </ng-template>
     </app-select>
@@ -53,6 +50,12 @@
     <app-select label="Role" [isRequired]="true" [signal]="body" [optionValue]="{ body: 'role_id', option: 'id' }"
       optionLabel="name" [scrollHeight]="'135px'" serviceName="informativeRoles" placeholder="Select a role">
     </app-select>
+
+    @if (showOrcid()) {
+    <app-input label="ORCID" [signal]="body" optionValue="orcid" placeholder="0000-0002-1825-0097" data-testid="contact-orcid"
+      [disabled]="!!agressoOrcid()"
+      [helperText]="agressoOrcid() ? 'Taken from Agresso.' : 'Optional. This person has no ORCID in Agresso; you can add it here.'"></app-input>
+    }
 
   </div>
 </div>

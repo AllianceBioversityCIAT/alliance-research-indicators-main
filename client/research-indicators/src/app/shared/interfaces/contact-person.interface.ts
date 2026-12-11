@@ -13,6 +13,8 @@ export interface ContactPersonRow {
 export interface ContactPersonFormData {
   contact_person_id: number | null;
   role_id: number | null;
+  /** 2026: Agresso's ORCID when the person has one (field disabled), otherwise typed by hand (optional). */
+  orcid?: string;
 }
 
 export interface UserData {
