@@ -399,10 +399,10 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-19 — Client: shared contributions editor, *Shared with*, warnings
-- **Status:** todo · **Size:** M · **Depends:** T-18
+- **Status:** done (2026-12-14, Reviewer PASS + owner visual approval — `execution.md`) · **Size:** M · **Depends:** T-18
 - **Requirements:** R-RPT-020 client half (section or the non-joint text; add/remove entries; chips, search, *Browse* tree; own unit not pickable; value read-only *Sum of your N shared contributions*; locked when submitted), AC.1, AC.2 client half; R-RPT-021 client half (note text; status chip always shown), AC.2 client half; R-RPT-022 warning text above the buttons; R-RPT-015 *Shared with …* on other units' cards
 - **Design:** §2.2 (`shared-contributions-editor`, `shared-with-me`; picker and dialog gain `excludeIds`), §8.3 (mockup changes since v89)
-- **Scope:** `excludeIds` input on `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` (KPI setup consumers unchanged); the two new components; owner visual approval before commit.
+- **Scope:** `excludeIds` input on `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` (KPI setup consumers unchanged); the two new components; owner visual approval before commit. **Server half (owner decision 2026-12-14, spec gap found in T-19):** R2 adds `jointReporting` and, for joint KPI-years, `structure[]` (units covering the year); the client reads units from R2, never from KPI setup's admin-only K10.
 - **Tests:** component specs (own unit absent from picker and dialog; sum line; non-joint text; warning rendering; chip per status).
 - **Falsifier:** ignore `excludeIds` in the dialog only → the dialog spec lists the own unit → red.
 - **Red run:** observed at baseline — `grep -c excludeIds kpi-unit-picker.component.ts` → `0`, `unit-browse-dialog.component.ts` → `0` (`94aedd940`).

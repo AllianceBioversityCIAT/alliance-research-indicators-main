@@ -125,6 +125,33 @@ export interface PageReport extends ReportUnitRef {
   /** Write right on this report; the client combines it with R0 `open` and `status` (design 8.1). */
   canEdit: boolean;
   isMine: boolean;
+  /** The report's own stored shared contributions [I2], in the order the server keeps; re-sent unchanged by the editor (R-RPT-009). */
+  sharedContributions: SharedContribution[];
+}
+
+/** One shared contribution entry (R-RPT-020): the value shared, what was done, and the units named. */
+export interface SharedContribution {
+  value: number;
+  description: string;
+  orgUnitIds: number[];
+}
+
+/** One entry of *Shared with <unit>* (R-RPT-021): another unit's entry naming the selected unit or a sub-unit, in any status. */
+export interface SharedWithMeEntry {
+  fromUnit: ReportUnitRef;
+  status: ReportChipStatus;
+  value: number;
+  description: string;
+  /** When the sharing report was last saved (ISO). */
+  date: string | null;
+}
+
+/** One unit of `KpiReportPage.structure`. */
+export interface KpiStructureUnit {
+  id: number;
+  name: string;
+  acronym: string | null;
+  parentId: number | null;
 }
 
 /** R2 `GET /kpi-reporting/:kpiYearId?unitId?`. */
@@ -156,6 +183,12 @@ export interface KpiReportPage {
   };
   reports: PageReport[];
   selectedUnit: (ReportUnitRef & { contributes: boolean }) | null;
+  /** *Shared with <unit>* [I2]: never part of the selected unit's value (BR-13). `[]` without a selected unit or on a non-joint KPI-year. */
+  sharedWithMe: SharedWithMeEntry[];
+  /** The KPI-year allows shared contributions (R-RPT-020). Always present. */
+  jointReporting: boolean;
+  /** The units covering the reporting year, for the picker, Browse and unit names; `[]` unless the KPI-year is joint-reporting. */
+  structure: KpiStructureUnit[];
 }
 
 /** A stored report as R3 / R4 / R5 return it (`KpiReportView`). */
@@ -172,6 +205,15 @@ export interface KpiReport {
   lastSavedCapacity: 'UNIT' | 'ADMIN';
   submittedBy: number | null;
   submittedAt: string | null;
+  /** R3 and R4 only: non-blocking reciprocal warnings (R-RPT-022). Absent on R5. */
+  warnings?: ReciprocalWarning[];
+}
+
+/** X already reported (any status) an entry naming this unit or a sub-unit; `value` is X's entry value. */
+export interface ReciprocalWarning {
+  unitId: number;
+  unitName: string;
+  value: number;
 }
 
 /**
@@ -182,6 +224,8 @@ export interface SaveReportPayload {
   rowVersion: number | null;
   value?: number | null;
   description?: string | null;
+  /** The whole list: omitted = unchanged, `[]` removes all. With entries the value is derived: do not send `value` (400). */
+  sharedContributions?: SharedContribution[];
 }
 
 /** R5 body. A report that does not exist cannot be reopened, so there is no null here. */

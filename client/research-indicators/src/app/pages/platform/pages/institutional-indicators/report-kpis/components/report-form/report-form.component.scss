@@ -96,7 +96,7 @@
   color: var(--ac-grey-800);
 }
 
-:host ::ng-deep input.p-inputtext {
+:host ::ng-deep .report-form__field > input.p-inputtext {
   max-width: 240px;
 }
 
@@ -115,6 +115,19 @@
   font-size: 14px;
   line-height: 1.5;
   color: var(--ac-red-1);
+}
+
+.report-form__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-warning-fg);
+  background: var(--ac-warning-surface);
 }
 
 .report-form__buttons {

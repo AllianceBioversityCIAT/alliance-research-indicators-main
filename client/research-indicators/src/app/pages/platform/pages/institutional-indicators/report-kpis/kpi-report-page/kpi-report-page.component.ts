@@ -4,17 +4,19 @@ import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { CustomProgressBarComponent } from '@shared/components/custom-progress-bar/custom-progress-bar.component';
-import { KpiReport, KpiReportPage, PageReport, ReportContext } from '@shared/interfaces/kpi-reporting.interface';
+import { KpiUnitOption } from '@shared/interfaces/institutional-kpis.interface';
+import { KpiReport, KpiReportPage, PageReport, ReciprocalWarning, ReportContext } from '@shared/interfaces/kpi-reporting.interface';
 import { MainResponse } from '@shared/interfaces/responses.interface';
 import { ActionsService } from '@shared/services/actions.service';
 import { ApiService } from '@shared/services/api.service';
 import { OtherDepartmentCardComponent } from '../components/other-department-card/other-department-card.component';
 import { ReportFormComponent, ReportFormValues } from '../components/report-form/report-form.component';
 import { RoleBadgeComponent } from '../components/role-badge/role-badge.component';
+import { SharedWithMeComponent } from '../components/shared-with-me/shared-with-me.component';
 import { StatusChipComponent } from '../components/status-chip/status-chip.component';
 import { byUnitNote, escapeHtml, formatValue, isPercentUnit, reportErrorOf, reportErrorText, reportFormState, unitName } from './report-page.util';
 
-// @akili-spec institutional-performance/kpi-reporting T-15 — R-RPT-013, 014, 015; R-RPT-008 (admin edit UI); R-RPT-005, 007 client halves; design §8.1.
+// @akili-spec institutional-performance/kpi-reporting T-15, T-19 — R-RPT-013, 014, 015, 020, 021, 022; R-RPT-008 (admin edit UI); R-RPT-005, 007 client halves; design §8.1.
 // S2, the KPI page. R0 (context) and R2 (page) feed every branch; Save -> R3, Submit -> R4, Reopen -> R5, then R2 is read again so the cards show
 // the server's numbers (R-RPT-010: this page computes none). Visibility comes from R2 `canEdit`, the status and R0 `open` / `isEditor`.
 // jsdom cannot judge layout or colour (KZ-017); the orange fallbacks are asserted as text plus a class.
@@ -30,7 +32,8 @@ import { byUnitNote, escapeHtml, formatValue, isPercentUnit, reportErrorOf, repo
     StatusChipComponent,
     RoleBadgeComponent,
     ReportFormComponent,
-    OtherDepartmentCardComponent
+    OtherDepartmentCardComponent,
+    SharedWithMeComponent
   ],
   templateUrl: './kpi-report-page.component.html',
   styleUrl: './kpi-report-page.component.scss',
@@ -50,6 +53,8 @@ export default class KpiReportPageComponent implements OnInit {
   readonly pickedUnitId = signal<number | null>(null);
   readonly busy = signal(false);
   readonly formError = signal<string | null>(null);
+  /** R3 / R4 reciprocal warnings of the last write (R-RPT-022); cleared by the next write, a reopen or another unit. */
+  readonly warnings = signal<ReciprocalWarning[]>([]);
   private kpiYearId = 0;
   /** R-RPT-007 AC.2: set once R4 succeeds in this visit; going home then carries it so S1 shows its confirmation banner. */
   private readonly justSubmitted = signal<{ kpiYearId: number; kpiCode?: string } | null>(null);
@@ -70,6 +75,16 @@ export default class KpiReportPageComponent implements OnInit {
   readonly unitMeta = computed(() => this.page()?.unitOfMeasure?.metadata ?? null);
   readonly isEditor = computed(() => this.context()?.isEditor === true);
   readonly byUnit = computed(() => this.page()?.targetMode === 'BY_UNIT');
+  readonly joint = computed(() => this.page()?.jointReporting === true);
+  /** `page.structure` in the shape the picker and the dialog take. Their search also reads `code`; the structure has none. */
+  readonly unitOptions = computed<KpiUnitOption[]>(() =>
+    (this.page()?.structure ?? []).map(unit => ({ ...unit, code: '', level: null, levelCode: null }))
+  );
+  /** The unit *Shared with …* speaks of: the one R2 selected, else the form's. */
+  readonly sharedWithUnit = computed(() => {
+    const unit = this.page()?.selectedUnit ?? this.myReport() ?? this.notContributing();
+    return unit ? unitName(unit) : 'your unit';
+  });
   readonly selectedUnitId = computed(() => this.pickedUnitId() ?? this.page()?.selectedUnit?.id ?? null);
   /** The picked unit's report; null when the unit does not contribute or nothing is selected. */
   readonly myReport = computed<PageReport | null>(() => {
@@ -142,6 +157,15 @@ export default class KpiReportPageComponent implements OnInit {
       : `of ${formatValue(target, this.unitMeta())} · ${progress.percentOfTarget}% of target`;
   });
 
+  /** The units a report's entries name, as text for its card (R-RPT-015); a unit the page's structure does not hold is counted, not named. */
+  sharedWithOf(report: PageReport): string[] {
+    const ids = [...new Set(report.sharedContributions.flatMap(entry => entry.orgUnitIds))];
+    const byId = new Map(this.unitOptions().map(option => [option.id, option]));
+    const names = ids.map(id => byId.get(id)).filter((option): option is KpiUnitOption => option !== undefined);
+    const unknown = ids.length - names.length;
+    return [...names.map(option => option.acronym || option.name), ...(unknown > 0 ? [`${unknown} other ${unknown === 1 ? 'unit' : 'units'}`] : [])];
+  }
+
   /** R0 and R2 together; keeps the picked unit across a reload. */
   async load(): Promise<void> {
     // Only the first read shows the loader: a reload after a save keeps the page (and its alert) in place.
@@ -165,8 +189,12 @@ export default class KpiReportPageComponent implements OnInit {
 
   pickUnit(unitId: number | null): void {
     if (unitId === null) return;
+    const changed = unitId !== this.selectedUnitId();
     this.pickedUnitId.set(unitId);
     this.formError.set(null);
+    this.warnings.set([]);
+    // R2 answers sharedWithMe and selectedUnit only for the unit it was asked for (R-RPT-021): read it again for the new one.
+    if (changed) void this.load();
   }
 
   editOther(unitId: number): void {
@@ -205,7 +233,13 @@ export default class KpiReportPageComponent implements OnInit {
   private async write(kind: 'save' | 'submit', values: ReportFormValues): Promise<void> {
     const report = this.myReport();
     if (!report) return;
-    const body = { rowVersion: report.rowVersion, value: values.value, description: values.description };
+    // With entries `value` is left out (the server derives it, a typed one is a 400); the list goes in the order R2 gave it (R-RPT-009).
+    const body = {
+      rowVersion: report.rowVersion,
+      ...(values.value === undefined ? {} : { value: values.value }),
+      description: values.description,
+      ...(values.sharedContributions === undefined ? {} : { sharedContributions: values.sharedContributions })
+    };
     const admin = this.isEditor() && report.status === 'SUBMITTED';
     await this.run(
       () =>
@@ -220,6 +254,7 @@ export default class KpiReportPageComponent implements OnInit {
     if (this.busy()) return;
     this.busy.set(true);
     this.formError.set(null);
+    this.warnings.set([]);
     try {
       const response = await call();
       if (!response?.successfulRequest) {
@@ -227,6 +262,7 @@ export default class KpiReportPageComponent implements OnInit {
         return;
       }
       this.actions.showToast({ severity: 'success', summary, detail });
+      this.warnings.set(response.data?.warnings ?? []);
       onSuccess?.();
       await this.load();
     } catch {

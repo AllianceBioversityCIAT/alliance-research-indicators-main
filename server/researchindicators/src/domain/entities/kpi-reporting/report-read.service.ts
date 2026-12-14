@@ -27,6 +27,7 @@ import {
   HomeRow,
   HomeRowUnit,
   KpiReportPage,
+  KpiReportStructureUnit,
   KpiReportStatus,
   PageReport,
   ReportChipStatus,
@@ -396,7 +397,27 @@ export class ReportReadService {
           ? null
           : await this.selectedUnit(detail, selectedId),
       sharedWithMe,
+      jointReporting: detail.jointReporting,
+      structure: detail.jointReporting
+        ? await this.structureOf(detail.year)
+        : [],
     };
+  }
+
+  /**
+   * R2 `structure[]` (R-RPT-020, design 4 R2 amended 2026-12-14): the org units
+   * COVERING `year`, each with its parent in that year's version, by the same
+   * covering-year rule as `descendants` (B-4). Reuses the org-structure year
+   * view (B1, ended units excluded), ordered by unit id ascending.
+   */
+  private async structureOf(year: number): Promise<KpiReportStructureUnit[]> {
+    const view = await this.orgStructure.getYearView(year);
+    return view.map((row) => ({
+      id: row.id,
+      name: row.version.name,
+      acronym: row.version.acronym,
+      parentId: row.version.parentId,
+    }));
   }
 
   /**

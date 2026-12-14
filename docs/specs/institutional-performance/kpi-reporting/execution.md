@@ -1443,3 +1443,89 @@
   - LOC: about 22,500 (T-18 is about +1,380).
   - Review rounds: 26.
   - Against the owner-accepted ≈28,000 for I1+I2: remaining T-16, T-19, T-20, projected about 5,500. On plan.
+
+## T-19 — spec gap and owner decision (2026-12-14)
+- **What attempt 1 found (client only, Implementer report):**
+  - R2 does not expose `jointReporting`, so the client cannot choose between the editor and the non-joint text.
+  - The only unit source for the picker is child 4's K10 `GET institutional-kpis/units`, which is `@Roles(ODS_ADMIN, SYSTEM_ADMIN)`. A department member gets a 403 and cannot pick units.
+  - Neither source was specified in `design.md`.
+- **Leader non-author re-run of attempt 1: VERIFIED.** Client `npm test`: 437/437 suites, 10401 tests. Lint clean.
+- **Owner decision (AskUserQuestion):** "R2 carries it". The alternative of opening K10 to every user was declined: it would change another spec's authorization.
+- **Execute-time spec edit:**
+  - `design.md` §4 R2 row: `jointReporting` plus `structure[]` `{id, name, acronym, parentId}`, the units covering the reporting year (B-4), only for joint KPI-years, `[]` otherwise.
+  - `tasks.md` T-19 Scope gains the server half.
+  - This fulfils R-RPT-020 ("chips, search, *Browse* tree" for every unit user) without changing its meaning.
+  - Correction-closure sweep: `KpiReportPage`/R2 appear nowhere else.
+- **Next:** server half (R2 additions) and client switch (from K10 to R2 `structure`, flag from R2) run in parallel in their two packages, then one Reviewer over the whole T-19 diff.
+
+## T-19 — Client shared contributions editor, *Shared with*, warnings (+ R2 server half) — Reviewer PASS; awaiting a continuation, the Leader visual check, and owner approval
+
+- **Spawns:**
+  - Client attempt 1: akili-implementer (sonnet, high), then continuation 1, which switched the unit source to R2 after the owner decision.
+  - Server half: akili-implementer (sonnet, medium).
+- **Files, server** (`kpi-reporting/`): `report-read.service.ts` (`jointReporting`, `structureOf(year)` via `OrgStructureReadService.getYearView`, covering-year, `ORDER BY u.id`), `kpi-reporting.types.ts`, `dto/report-swagger.dto.ts`, `test/kpi-reporting-shared-with.integration-spec.ts` (+3 tests).
+- **Files, client:**
+  - `kpi-unit.util{,.spec}.ts` (`withoutUnits`)
+  - `kpi-unit-picker/*`, `unit-browse-dialog/*` (`excludeIds`)
+  - `shared/interfaces/kpi-reporting.interface.ts`
+  - new `shared-contributions-editor/*`, `shared-with-me/*`
+  - `report-form/*`, `other-department-card/*`, `kpi-report-page/*`
+- **Reds observed:**
+  - Client falsifier (the dialog ignores `excludeIds`): 2 of 17 failed (`+ "Africa"`, `+ "Americas"`); restored to 17/17. Re-run after the continuation: same red.
+  - Server: structure returned for non-joint gives `+ 764`; the from-year rule gives `Expected 2592 / Received 2591`.
+- **Evidence re-run (Leader, non-author, packages run one after the other): VERIFIED**
+  - Server `npm test`: 560/7371.
+  - Server integration: 19 passed; the only failure is the known `org-structure-lifecycle`.
+  - Server eslint and build: ok.
+  - Client `npm test`: 437/10402. Lint clean. `ng build` complete.
+  - The server Implementer's in-run failures (`institutional-kpis.controller.spec`, `org-structure-save`) did not reproduce in isolation. They are attributed to the concurrent runs.
+- **Reviewer** (akili-reviewer opus, checklist): **PASS**.
+  - Named checks: R2 amendment conforms; the T-18 correction is not contradicted.
+  - All UI strings are verbatim.
+- **Leader adjudication of reviewer advisories:**
+  - **Non-joint sentence missing in the read-only state.** R-RPT-020 is unconditional ("Otherwise the section reads …"), so this is a conformance gap. Sent as a continuation, not a FAIL (the reviewer passed it as advisory), with `acronym || name` alignment [advisory-grade].
+  - **design §8.3 vs R-RPT-022 (spec tension).** §8.3 says the reciprocal warning shows each entry's status, value, description, units, date and author. R3/R4 `warnings[]` carries `{unitId, unitName, value}`, which is enough for the R-RPT-022 sentence. To present to the owner at the visual check as a one-line amendment: keep R-RPT-022 and trim §8.3, or extend the warning.
+- **ADVISORY (recorded only):**
+  - `shared-with-me.component.scss` hand-sets the font instead of using STAR classes.
+  - A Yes/No unit on a joint KPI would get a text input per entry. Not constructible: C-10's joint KPIs are counts.
+  - `getYearView` loads delegates, one extra query per joint R2 read.
+- **Visual check blocked:** S2 needs a published KPI-year, and all 72 are Draft (Dev). The owner was asked to complete and publish a joint KPI-year, and to restart the :3001 server with the new `dist/main`.
+- **continuations:** 2 in total.
+  - 1: unit source switched to R2.
+  - 2: non-joint sentence shown in read-only states, plus `acronym || name`.
+- **Continuation 2:**
+  - Red observed with the old condition: `Expected: "This KPI is reported by each department on its own: …" / Received: undefined`, 1 failed of 67.
+  - Leader re-run: report-kpis specs 7 suites / 144 tests passed; lint clean. **VERIFIED.**
+- **Leader Chrome check on Dev (2026-12-14)** — KPI-039 (kpiYearId 30, joint, ADG Research + PISA) published by the Leader from KPI setup at the owner's request (frequency Annual; owner and custodian = the owner). `KPI.REPORTING_OPEN` opened by the owner. Migration `1797000000005` applied to Dev by the owner (R1 returned 500 before it: table missing).
+  - Seen working: read-only value "Sum of your 1 shared contribution"; unit search; other-department card "Shared with ADG Research"; R2 `jointReporting: true`, `structure` 117 units, `sharedWithMe` for `?unitId=2`.
+  - **R-RPT-022 warning validated by the owner** in the UI: PISA draft names ADG Research; ADG Research saving an entry naming PISA showed *"Policy, Inclusion and Socio-Economic Analyses for Impact and Learning already reported a shared contribution with ADG Research (1). If it is the same result, do not add it again."*, and the save succeeded (both drafts confirmed read-only in the DB). The Leader's own Save draft click was refused by the auto-mode classifier; the owner clicked both saves.
+  - **Defect found:** an editor picking a department did not re-read R2, so *Shared with <unit> by other units* never showed (server answers it only for `?unitId=`).
+- **Continuation 3 (unit switch re-reads R2, R-RPT-021):** `kpi-report-page.component.ts` `pickUnit` reloads when the unit changes; 2 tests in the spec.
+  - Red observed before the fix: `toHaveBeenLastCalledWith(7, 2)` — Expected: 7, 2 / Received: 7, null. The "same unit again" test was never seen red (guard only).
+  - Leader re-run: report-kpis 7 suites / 146 tests passed; lint clean. **VERIFIED.** Full client suite: 436/437 suites, 10391 tests; the 1 failed suite (innovation-use-level-stepper, 0 failed tests) passed 14/14 alone → 10405.
+  - Reviewer (opus): **PASS** — no regression on the member `?unitId=`, save or not-contributing paths; KZ-015 transition arranged.
+  - ADVISORY (recorded, not a task): out-of-order R2 answers if two units are picked quickly can show unit A's *Shared with* section under unit B's form (read by inspection, not reproduced; nothing is written wrongly). Possible guard: drop responses whose `unitId` no longer equals `pickedUnitId()`.
+  - Review rounds +1 (T-19: 2).
+
+### Owner-requested client fix — year strip styling (2026-12-14) — awaiting owner visual approval
+- Owner: the 2026 and 2027 segments looked like different styles, one bigger. Measured: same 42px height, widths 123 vs 164px, different fills, no common track.
+- Implementer (sonnet): `reporting-year-strip.component.scss` only — `p-selectbutton` restyled as the Pooled Funding Monitor "Viewing" segmented control (one rounded track, equal-width segments, selected navy with surface text and an outlined tag, disabled muted with a dashed tag). Tokens only.
+- Leader re-run: report-kpis 7 suites / 146 tests; lint clean. **VERIFIED.** jsdom cannot judge colour (KZ-017).
+- Leader Chrome check (1512px, light): both segments 184×32 in one track; selected rgb(13,43,78) / white; disabled transparent / grey. Dark theme not checked. stylelint: `::ng-deep` and BEM `selector-class-pattern` hits, same rules as the file's pre-existing ones. SCSS 2.4 kB (< 4 kB warning).
+- Review: none spawned — 1-file style change, verified in the rendered output; recorded as a Leader decision.
+- **Rework (owner: "estaba mejor como antes pero dejarlos del mismo tamaño y estilo"):** navy look dropped; back to the original light look with the grey tag pill, and only size and style unified: every segment `flex: 0 0 11.5rem`, 1px `--ac-grey-300` border, 6px radius, `--ac-grey-100` surface; selected white (`--ac-pfm-surface`) + bold; disabled muted text, `cursor: not-allowed`. Leader Chrome check: both 184×36, same border; selected rgb(255,255,255), disabled rgb(244,247,249). Leader re-run: 7 suites / 146 tests; lint clean. **VERIFIED.**
+
+### Owner-requested client fix — legend icon alignment (2026-12-14) — awaiting owner visual approval
+- Owner: in the Report KPIs status legend the icons sat below the text's centre line.
+- Implementer (sonnet): `report-kpis.component.scss` `.legend` — `li { display: inline-flex; align-items: center; gap: 4px }`, `.pi { font-size: 13px; line-height: 1 }` (same pattern as `.unit-chip`).
+- Leader Chrome check: icon centre = item centre (464.5px) for all three items; icons 13px. Leader re-run: 7 suites / 146 tests; lint clean. **VERIFIED.** No Reviewer: 2-line style change verified in rendered output (Leader decision).
+
+### Owner-requested client fix — Report KPIs table headers (2026-12-14) — awaiting owner visual approval
+- Owner: header labels wrapped at different heights ("Dimension · indicator / ↑↓", "2026 / target", "Value reported to date / ↑↓").
+- Implementer (sonnet): `report-kpis.component.html` adds `col-kpi|indicator|departments|target|value` classes to the header `th` (testids untouched); `report-kpis.component.scss`: header `th` `white-space: nowrap; vertical-align: middle`, sort icon inline-flex with 6px gap; min-widths KPI 18rem, indicator 13rem, departments 14rem, target 8rem, value 12rem (pattern of the approved `kpi-table` fix).
+- Leader Chrome check (1728px viewport): all headers one line, all 49px tall, no horizontal scroll (1558/1558). 1024px not checked (window resize does not apply in this browser); below ~65rem the existing `overflow-x: auto` wrap scrolls the table.
+
+### T-19 — closed (2026-12-14)
+- Owner visual approval: "apruebo dale commit y siguamos" (2026-12-14), covering T-19 and the owner-requested client fixes (Data column, deadline, year strip, legend alignment, table headers).
+- Running totals at T-19 close: tasks done T-01…T-10, T-06a, T-12…T-15, T-17…T-19; LOC ≈ 23,300 (T-19 ≈ +800 tracked plus 2 new components) against the owner-accepted ≈ 28,000 for I1+I2; review rounds 28. Within budget.
+- Committed as two commits: owner-requested client fixes, then T-19.

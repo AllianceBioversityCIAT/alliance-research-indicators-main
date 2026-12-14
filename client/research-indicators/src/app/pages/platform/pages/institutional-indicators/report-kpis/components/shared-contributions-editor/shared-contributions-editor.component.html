@@ -1,0 +1,101 @@
+@if (!joint()) {
+  <p class="shared-editor__notice" data-testid="shared-not-joint">
+    <i class="pi pi-info-circle" aria-hidden="true"></i>
+    This KPI is reported by each department on its own: joint reporting between units is not enabled in its definition.
+  </p>
+} @else if (locked()) {
+  @if (rows().length > 0) {
+    <div class="shared-editor" data-testid="shared-editor">
+      <h3 class="shared-editor__title">Shared contributions</h3>
+      <ul class="shared-editor__list" role="list" data-testid="shared-list">
+        @for (row of rows(); track row.index) {
+          <li class="shared-editor__summary" data-testid="shared-entry-readonly">
+            <span class="shared-editor__summary-value" data-testid="shared-entry-value">{{ row.shown }}</span>
+            <span class="shared-editor__summary-text">
+              <span data-testid="shared-entry-description">{{ row.draft.description }}</span>
+              <span class="shared-editor__hint" data-testid="shared-entry-units">Shared with {{ row.names }}</span>
+            </span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+} @else {
+  <div class="shared-editor" data-testid="shared-editor">
+    <h3 class="shared-editor__title label">Shared contributions <span class="shared-editor__hint">(optional)</span></h3>
+    <p class="shared-editor__hint" data-testid="shared-intro">
+      Add one entry for each result your department produced with other units: the units involved, the value and what was done. Those units see the
+      entry on their KPI page, so they do not report the same result again.
+    </p>
+    <ul class="shared-editor__list" role="list" data-testid="shared-list">
+      @for (row of rows(); track row.index) {
+        <li class="shared-editor__entry" data-testid="shared-entry">
+          <div class="shared-editor__entry-head">
+            <h4 class="shared-editor__entry-title" data-testid="shared-entry-title">Shared contribution {{ row.index + 1 }}</h4>
+            <p-button
+              label="Remove"
+              icon="pi pi-trash"
+              severity="danger"
+              [text]="true"
+              size="small"
+              [ariaLabel]="'Remove shared contribution ' + (row.index + 1)"
+              (onClick)="remove(row.index)"
+              data-testid="shared-entry-remove" />
+          </div>
+          <app-kpi-unit-picker
+            label="Units involved"
+            [inputId]="'sharedUnits' + row.index"
+            [options]="options()"
+            [chips]="row.chips"
+            [year]="year()"
+            [excludeIds]="excluded()"
+            [empty]="row.error.units !== undefined"
+            (valueChange)="patch(row.index, { orgUnitIds: $event })" />
+          @if (row.error.units; as message) {
+            <p class="shared-editor__error" data-testid="shared-entry-units-error">{{ message }}</p>
+          }
+          <div class="shared-editor__grid">
+            <div class="shared-editor__field">
+              <label [for]="'sharedValue' + row.index" class="label">Value shared</label>
+              <input
+                pInputText
+                [id]="'sharedValue' + row.index"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                [ngModel]="row.draft.value"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="patch(row.index, { value: $event })"
+                [attr.aria-invalid]="row.error.value ? 'true' : null"
+                [attr.aria-label]="'Value of shared contribution ' + (row.index + 1)"
+                placeholder="0"
+                data-testid="shared-entry-value-input" />
+              @if (row.error.value; as message) {
+                <p class="shared-editor__error" data-testid="shared-entry-value-error">{{ message }}</p>
+              }
+            </div>
+            <div class="shared-editor__field">
+              <label [for]="'sharedDescription' + row.index" class="label">Description</label>
+              <input
+                pInputText
+                [id]="'sharedDescription' + row.index"
+                type="text"
+                autocomplete="off"
+                [ngModel]="row.draft.description"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="patch(row.index, { description: $event })"
+                [attr.aria-invalid]="row.error.description ? 'true' : null"
+                [attr.aria-label]="'Description of shared contribution ' + (row.index + 1)"
+                placeholder="What was done together"
+                data-testid="shared-entry-description-input" />
+              @if (row.error.description; as message) {
+                <p class="shared-editor__error" data-testid="shared-entry-description-error">{{ message }}</p>
+              }
+            </div>
+          </div>
+        </li>
+      }
+    </ul>
+    <p-button [label]="addLabel()" icon="pi pi-plus" severity="secondary" [outlined]="true" size="small" (onClick)="add()" data-testid="shared-add" />
+  </div>
+}

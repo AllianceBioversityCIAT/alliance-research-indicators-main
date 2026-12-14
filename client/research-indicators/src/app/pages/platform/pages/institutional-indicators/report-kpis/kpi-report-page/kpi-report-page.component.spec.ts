@@ -3,10 +3,11 @@ import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Select } from 'primeng/select';
-import { KpiReport, KpiReportPage, PageReport, ReportContext } from '@shared/interfaces/kpi-reporting.interface';
+import { KpiReport, KpiReportPage, KpiStructureUnit, PageReport, ReportContext } from '@shared/interfaces/kpi-reporting.interface';
 import { MainResponse } from '@shared/interfaces/responses.interface';
 import { ActionsService } from '@shared/services/actions.service';
 import { ApiService } from '@shared/services/api.service';
+import { KpiUnitPickerComponent } from '../../../administration/ods-admin/kpi-setup/components/kpi-unit-picker/kpi-unit-picker.component';
 import KpiReportPageComponent from './kpi-report-page.component';
 
 // @akili-spec institutional-performance/kpi-reporting T-15 — R-RPT-013, 014, 015; R-RPT-008 admin-edit UI; R-RPT-005 AC.2, R-RPT-006 AC.1,
@@ -48,6 +49,7 @@ const report = (over: Partial<PageReport> = {}): PageReport => ({
   progress: null,
   canEdit: true,
   isMine: true,
+  sharedContributions: [],
   ...over
 });
 
@@ -88,8 +90,20 @@ const pageOf = (over: Partial<KpiReportPage> = {}): KpiReportPage => ({
   },
   reports: [report(), OTHER()],
   selectedUnit: { id: 1, acronym: 'BOF', name: 'Business Office', contributes: true },
+  sharedWithMe: [],
+  jointReporting: false,
+  structure: [],
   ...over
 });
+
+// `structure` as R2 sends it, joint KPI-years only. The own unit (BOF, id 1) is in it, never in an entry; three others stay pickable
+// (T-19 disqualifier: a fixture holding only the own unit could not show that excluding it leaves the rest).
+const STRUCTURE: KpiStructureUnit[] = [
+  { id: 1, name: 'Business Office', acronym: 'BOF', parentId: null },
+  { id: 2, name: 'Policy Division', acronym: 'POD', parentId: null },
+  { id: 20, name: 'Africa', acronym: null, parentId: null },
+  { id: 21, name: 'Americas', acronym: null, parentId: null }
+];
 
 const saved = (over: Partial<PageReport> = {}) =>
   report({
@@ -156,6 +170,7 @@ describe('KpiReportPageComponent (T-15)', () => {
         }
         return Promise.resolve(ok(pages[Math.min(call++, pages.length - 1)]));
       }),
+      GET_InstitutionalKpiUnits: jest.fn(),
       PUT_KpiReport: jest.fn().mockResolvedValue(ok({} as KpiReport)),
       POST_KpiReportSubmit: jest.fn().mockResolvedValue(ok({} as KpiReport)),
       POST_KpiReportReopen: jest.fn().mockResolvedValue(ok({} as KpiReport))
@@ -712,6 +727,299 @@ describe('KpiReportPageComponent (T-15)', () => {
     it('shows the role badge from R0', async () => {
       await mount();
       expect(text('role-badge')).toBe('Editor · BOF');
+    });
+  });
+  // @akili-spec institutional-performance/kpi-reporting T-19 — R-RPT-020, 021, 022, R-RPT-015 (client halves). Every test asserts the rendered DOM (KZ-001);
+  // fixtures are combinations the server can produce: entries only on a joint KPI-year, the own unit never inside an entry (KZ-001).
+  describe('shared contributions, Shared with, warnings (T-19)', () => {
+    // A joint KPI-year as R2 sends it: the flag and the structure (own unit in it, never in an entry).
+    const joint = (over: Partial<KpiReportPage> = {}) => pageOf({ jointReporting: true, structure: STRUCTURE, ...over });
+    const TWO = [
+      { value: 1, description: 'Guidance for the regions', orgUnitIds: [20, 21] },
+      { value: 1, description: 'Policy brief', orgUnitIds: [2] }
+    ];
+    const withEntries = (over: Partial<PageReport> = {}) => saved({ value: 2, sharedContributions: TWO, ...over });
+    const entryInput = (testId: string, index: number) => all(testId)[index] as HTMLInputElement;
+    const typeAt = async (testId: string, index: number, value: string) => {
+      const input = entryInput(testId, index);
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+    };
+    const pickers = () =>
+      fixture.debugElement.queryAll(By.directive(KpiUnitPickerComponent)).map(node => node.componentInstance as KpiUnitPickerComponent);
+
+    it('a joint KPI-year with entries shows each entry with its unit chips, value and description', async () => {
+      await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+      expect(all('shared-entry')).toHaveLength(2);
+      expect(all('shared-entry-title').map(node => node.textContent?.trim())).toEqual(['Shared contribution 1', 'Shared contribution 2']);
+      expect(all('unit-chip-label').map(node => node.textContent?.trim())).toEqual(['Africa', 'Americas', 'POD']);
+      expect(entryInput('shared-entry-value-input', 0).value).toBe('1');
+      expect(entryInput('shared-entry-description-input', 1).value).toBe('Policy brief');
+      expect(text('shared-add')).toBe('Add another shared contribution');
+    });
+
+    it('with entries the value is read-only and reads "Sum of your 2 shared contributions"; there is no typed value input', async () => {
+      await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+      const sum = el('value-sum') as HTMLInputElement;
+      expect(sum.value).toBe('2');
+      expect(sum.readOnly).toBe(true);
+      expect(text('value-sum-note')).toBe('Sum of your 2 shared contributions');
+      expect(el('value-input')).toBeNull();
+    });
+
+    it('the sum follows what is typed in the entries', async () => {
+      await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+      await typeAt('shared-entry-value-input', 1, '3');
+      expect((el('value-sum') as HTMLInputElement).value).toBe('4');
+    });
+
+    it('Save sends the entries in the order R2 gave them and NO value (a typed value with entries is a 400)', async () => {
+      await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+      await press(el('save'));
+      expect(api['PUT_KpiReport']).toHaveBeenCalledTimes(1);
+      const body = api['PUT_KpiReport'].mock.calls[0][2];
+      expect(body).toEqual({ rowVersion: 3, description: 'Four policies', sharedContributions: TWO });
+      expect(body).not.toHaveProperty('value');
+    });
+
+    it('removing every entry makes the value typeable again, and Save sends the value with an empty list', async () => {
+      await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+      await press(all('shared-entry-remove')[1]);
+      await press(all('shared-entry-remove')[0]);
+      expect(all('shared-entry')).toHaveLength(0);
+      expect(el('value-sum')).toBeNull();
+      expect(text('shared-add')).toBe('Add a shared contribution');
+      await type('value-input', '5');
+      await press(el('save'));
+      expect(api['PUT_KpiReport']).toHaveBeenCalledWith(7, 1, { rowVersion: 3, value: 5, description: 'Four policies', sharedContributions: [] });
+    });
+
+    it('adds an entry, refuses an incomplete one with a message per missing part, and sends nothing', async () => {
+      await mount({ page: joint() });
+      expect(el('value-input')).not.toBeNull();
+      await press(el('shared-add'));
+      expect(all('shared-entry')).toHaveLength(1);
+      expect(text('value-sum-note')).toBe('Sum of your 1 shared contribution');
+      await press(el('save'));
+      expect(text('shared-entry-units-error')).toBe('Pick at least one unit');
+      expect(text('shared-entry-value-error')).toBe('Enter the value shared');
+      expect(text('shared-entry-description-error')).toBe('Describe what was shared');
+      expect(api['PUT_KpiReport']).not.toHaveBeenCalled();
+    });
+
+    it('a complete new entry is saved with its units, value and description', async () => {
+      await mount({ page: joint() });
+      await press(el('shared-add'));
+      pickers()[0].valueChange.emit([20]);
+      await flush();
+      await typeAt('shared-entry-value-input', 0, '4');
+      await typeAt('shared-entry-description-input', 0, '  Joint workshop ');
+      await press(el('save'));
+      expect(api['PUT_KpiReport']).toHaveBeenCalledWith(7, 1, {
+        rowVersion: null,
+        description: null,
+        sharedContributions: [{ value: 4, description: 'Joint workshop', orgUnitIds: [20] }]
+      });
+    });
+
+    it('the own unit is not offered by the entry picker, while the other units are', async () => {
+      await mount({ page: joint() });
+      await press(el('shared-add'));
+      const picker = pickers()[0];
+      picker.search('i');
+      // Own unit BOF (Business Office) matches "i" too; it is the only one of the four structure units missing.
+      expect(picker.suggestions().map(suggestion => suggestion.id)).toEqual([20, 21, 2]);
+      picker.search('office');
+      expect(picker.suggestions()).toEqual([]);
+    });
+
+    it('a KPI-year that is not joint shows the non-joint sentence and no entry controls, and Save sends no list', async () => {
+      await mount({ page: pageOf({ jointReporting: false }) });
+      expect(text('shared-not-joint')).toBe(
+        'This KPI is reported by each department on its own: joint reporting between units is not enabled in its definition.'
+      );
+      expect(el('shared-add')).toBeNull();
+      expect(el('value-input')).not.toBeNull();
+      await type('value-input', '2');
+      await press(el('save'));
+      expect(api['PUT_KpiReport']).toHaveBeenCalledWith(7, 1, { rowVersion: null, value: 2, description: null });
+    });
+
+    it('a non-joint KPI-year shows the non-joint sentence in the read-only states too: Submitted member, and a read-only viewer', async () => {
+      const sentence = 'This KPI is reported by each department on its own: joint reporting between units is not enabled in its definition.';
+      await mount({
+        page: pageOf({ jointReporting: false, reports: [saved({ status: 'SUBMITTED', submittedAt: '2026-10-21T12:00:00Z' }), OTHER()] })
+      });
+      expect(el('report-form')?.getAttribute('data-state')).toBe('SUBMITTED_MEMBER');
+      expect(text('shared-not-joint')).toBe(sentence);
+      await mount({ context: context({ open: false }), page: pageOf({ jointReporting: false, reports: [saved(), OTHER()] }) });
+      expect(el('report-form')?.getAttribute('data-state')).toBe('CLOSED');
+      expect(text('shared-not-joint')).toBe(sentence);
+    });
+
+    it('a submitted report locks its entries: listed as text, no add, no remove, no picker', async () => {
+      await mount({ page: joint({ reports: [withEntries({ status: 'SUBMITTED', submittedAt: '2026-10-21T12:00:00Z' }), OTHER()] }) });
+      expect(all('shared-entry-readonly')).toHaveLength(2);
+      expect(all('shared-entry-units').map(node => node.textContent?.trim())).toEqual(['Shared with Africa, Americas', 'Shared with POD']);
+      expect(el('shared-add')).toBeNull();
+      expect(el('shared-entry-remove')).toBeNull();
+      expect(pickers()).toHaveLength(0);
+      expect(text('summary-value')).toBe('2');
+    });
+
+    it('makes no request to institutional-kpis/units: the picker is fed from R2 `structure`', async () => {
+      await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+      expect(api['GET_InstitutionalKpiUnits']).not.toHaveBeenCalled();
+      expect(pickers()).toHaveLength(2);
+      expect(all('unit-chip-label').map(node => node.textContent?.trim())).toEqual(['Africa', 'Americas', 'POD']);
+    });
+
+    it('a non-joint KPI-year (structure []) shows no picker and no Browse', async () => {
+      await mount({ page: pageOf({ jointReporting: false, structure: [] }) });
+      expect(pickers()).toHaveLength(0);
+      expect(el('unit-browse')).toBeNull();
+    });
+
+    describe('warnings above the buttons (R-RPT-022)', () => {
+      const warn = [{ unitId: 20, unitName: 'Africa', value: 4 }];
+
+      it('Save shows the reciprocal warning right above the buttons, naming the other unit, my unit and the value, and the save still succeeded', async () => {
+        await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+        api['PUT_KpiReport'].mockResolvedValue(ok({ warnings: warn } as KpiReport));
+        await press(el('save'));
+        expect(text('form-warning')).toBe(
+          'Africa already reported a shared contribution with BOF (4). If it is the same result, do not add it again.'
+        );
+        expect(el('save')?.closest('.report-form__buttons')?.previousElementSibling?.getAttribute('data-testid')).toBe('form-warning');
+        expect(actions.showToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', summary: 'Saved' }));
+      });
+
+      it('shows one line per warning, and none when the response carries none', async () => {
+        await mount({ page: joint({ reports: [withEntries(), OTHER()] }) });
+        api['PUT_KpiReport'].mockResolvedValue(ok({ warnings: [...warn, { unitId: 21, unitName: 'Americas', value: 1 }] } as KpiReport));
+        await press(el('save'));
+        expect(all('form-warning')).toHaveLength(2);
+        api['PUT_KpiReport'].mockResolvedValue(ok({ warnings: [] } as unknown as KpiReport));
+        await press(el('save'));
+        expect(all('form-warning')).toHaveLength(0);
+      });
+
+      it('Submit shows the warning above the locked summary buttons', async () => {
+        await mount({
+          page: joint({ reports: [withEntries(), OTHER()] }),
+          next: [joint({ reports: [withEntries({ status: 'SUBMITTED', submittedAt: '2026-10-21T12:00:00Z', rowVersion: 4 }), OTHER()] })]
+        });
+        api['POST_KpiReportSubmit'].mockResolvedValue(ok({ warnings: warn } as KpiReport));
+        await press(el('submit'));
+        expect(text('locked-summary')).toContain('Submitted on Oct 21, 2026');
+        expect(text('form-warning')).toContain('Africa already reported a shared contribution with BOF (4).');
+        expect(el('reopen')?.closest('.report-form__buttons')?.previousElementSibling?.getAttribute('data-testid')).toBe('form-warning');
+      });
+
+      it('a percentage unit writes the warning value as a percentage', async () => {
+        await mount({ page: joint({ unitOfMeasure: PERCENT, reports: [withEntries(), OTHER()] }) });
+        api['PUT_KpiReport'].mockResolvedValue(ok({ warnings: [{ unitId: 20, unitName: 'Africa', value: 40 }] } as KpiReport));
+        await press(el('save'));
+        expect(text('form-warning')).toContain('with BOF (40%).');
+      });
+    });
+
+    describe('Shared with <unit> by other units (R-RPT-021)', () => {
+      const entry = (status: 'DRAFT' | 'SUBMITTED', over = {}) => ({
+        fromUnit: { id: 20, acronym: null, name: 'Africa' },
+        status,
+        value: 4,
+        description: 'Joint results',
+        date: '2026-10-20T12:00:00Z',
+        ...over
+      });
+
+      it('lists each entry with who shared it, its status chip, value, description and date, under the title and the note', async () => {
+        await mount({
+          page: joint({
+            sharedWithMe: [
+              entry('DRAFT'),
+              entry('SUBMITTED', { fromUnit: { id: 2, acronym: 'POD', name: 'Policy Division' }, value: 1, description: 'Brief' })
+            ]
+          })
+        });
+        expect(text('shared-with-title')).toBe('Shared with BOF by other units');
+        expect(text('shared-with-note')).toBe('They are already counted in their reports: add only what is missing, so nothing is counted twice.');
+        expect(all('shared-with-row')).toHaveLength(2);
+        expect(all('shared-with-from').map(node => node.textContent?.trim())).toEqual(['Africa', 'POD']);
+        expect(all('shared-with-status').map(node => node.textContent?.trim())).toEqual(['Draft', 'Submitted']);
+        expect(all('shared-with-value').map(node => node.textContent?.trim())).toEqual(['4', '1']);
+        expect(all('shared-with-description').map(node => node.textContent?.trim())).toEqual(['Joint results', 'Brief']);
+        expect(text('shared-with-date')).toBe('Oct 20, 2026');
+      });
+
+      it('after the other unit submits, the same entry reads Submitted instead of Draft', async () => {
+        await mount({ page: joint({ sharedWithMe: [entry('DRAFT')] }), next: [joint({ sharedWithMe: [entry('SUBMITTED')] })] });
+        expect(text('shared-with-status')).toBe('Draft');
+        await press(el('save'));
+        expect(text('shared-with-status')).toBe('Submitted');
+      });
+
+      it('never changes the value: it stays the typed one and the entries do not appear in the form', async () => {
+        await mount({ page: joint({ sharedWithMe: [entry('SUBMITTED')], reports: [saved({ value: 4 }), OTHER()] }) });
+        expect((el('value-input') as HTMLInputElement).value).toBe('4');
+        expect(all('shared-entry')).toHaveLength(0);
+      });
+
+      it('an editor who picks a department sees what other units shared with it: R2 is read again for that unit', async () => {
+        const editor = context({ isEditor: true, myUnits: [] });
+        const pod = { id: 2, acronym: 'POD', name: 'Policy Division', contributes: true };
+        await mount({
+          context: editor,
+          page: joint({ selectedUnit: null, sharedWithMe: [], reports: [report({ isMine: false }), OTHER({ canEdit: true })] }),
+          next: [
+            joint({
+              selectedUnit: pod,
+              sharedWithMe: [entry('SUBMITTED', { description: 'Shared by Africa with POD' })],
+              reports: [report({ isMine: false }), OTHER({ canEdit: true })]
+            })
+          ]
+        });
+        expect(el('shared-with-me')).toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('Shared by Africa with POD');
+        await pick('unit-selector', 2);
+        expect(api['GET_KpiReportPage']).toHaveBeenLastCalledWith(7, 2);
+        expect(all('shared-with-row')).toHaveLength(1);
+        expect(text('shared-with-title')).toBe('Shared with POD by other units');
+        expect(text('shared-with-description')).toBe('Shared by Africa with POD');
+      });
+
+      it('picking the unit that is already picked does not read R2 again', async () => {
+        await mount({
+          context: context({ isEditor: true, myUnits: [] }),
+          page: joint({ selectedUnit: null, reports: [report({ isMine: false }), OTHER({ canEdit: true })] })
+        });
+        await pick('unit-selector', 2);
+        const reads = api['GET_KpiReportPage'].mock.calls.length;
+        await pick('unit-selector', 2);
+        expect(api['GET_KpiReportPage']).toHaveBeenCalledTimes(reads);
+      });
+
+      it('shows no section when nothing was shared with the unit', async () => {
+        await mount({ page: joint() });
+        expect(el('shared-with-me')).toBeNull();
+      });
+    });
+
+    describe('Shared with … on the other departments cards (R-RPT-015)', () => {
+      it('names the units each other report shares with', async () => {
+        await mount({ page: joint({ reports: [report(), OTHER({ status: 'DRAFT', sharedContributions: TWO })] }) });
+        expect(text('card-shared')).toBe('Shared with Africa, Americas, POD');
+      });
+
+      it('counts a unit missing from the structure instead of naming it, and shows nothing for a report without entries', async () => {
+        const gap = [{ value: 1, description: 'x', orgUnitIds: [2, 999, 998] }];
+        await mount({ page: joint({ reports: [report(), OTHER({ status: 'DRAFT', sharedContributions: gap })] }) });
+        expect(text('card-shared')).toBe('Shared with POD, 2 other units');
+        await mount({ page: joint({ reports: [report(), OTHER({ status: 'DRAFT' })] }) });
+        expect(el('card-shared')).toBeNull();
+      });
     });
   });
 });

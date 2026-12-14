@@ -278,6 +278,21 @@ export interface KpiReportPage {
    * selected or the KPI-year is not joint-reporting.
    */
   sharedWithMe: SharedWithMeEntry[];
+  /** The KPI-year's joint-reporting flag (design 4 R2, amended 2026-12-14). */
+  jointReporting: boolean;
+  /**
+   * The org units covering the KPI-year's year, by unit id ascending, for the
+   * shared-with picker (R-RPT-020). `[]` unless `jointReporting`.
+   */
+  structure: KpiReportStructureUnit[];
+}
+
+/** One unit of `KpiReportPage.structure`; `parentId` is the parent in that year's version, else `null`. */
+export interface KpiReportStructureUnit {
+  id: number;
+  name: string;
+  acronym: string | null;
+  parentId: number | null;
 }
 
 /** One unit's line inside a dashboard KPI (R-RPT-018: per-unit values and statuses, unit targets and progress). */

@@ -4,7 +4,7 @@ import { PageReport } from '@shared/interfaces/kpi-reporting.interface';
 import { formatDate, formatValue, unitName } from '../../kpi-report-page/report-page.util';
 import { StatusChipComponent } from '../status-chip/status-chip.component';
 
-// @akili-spec institutional-performance/kpi-reporting T-15 — R-RPT-015, design §2.2. One card per OTHER contributing unit.
+// @akili-spec institutional-performance/kpi-reporting T-15, T-19 — R-RPT-015, design §2.2. One card per OTHER contributing unit.
 // Everything shown is what R2 returned for that unit; *Edit this report* is drawn only when the page says the caller is an ODS editor.
 @Component({
   selector: 'app-other-department-card',
@@ -21,6 +21,8 @@ export class OtherDepartmentCardComponent {
   byUnit = input(false);
   /** R0 `isEditor` combined with the report's `canEdit`; never derived from roles here. */
   showEdit = input(false);
+  /** The units this report's shared contributions name, already as text (R-RPT-015 *Shared with …*); the page resolves the names. */
+  sharedWith = input<string[]>([]);
   edit = output<number>();
 
   readonly name = computed(() => unitName(this.report()));
@@ -34,5 +36,6 @@ export class OtherDepartmentCardComponent {
     const target = `of ${formatValue(report.unitTarget, this.metadata())} (unit target)`;
     return percent === null || percent === undefined ? target : `${target} · ${percent}%`;
   });
+  readonly sharedLine = computed(() => (this.sharedWith().length > 0 ? `Shared with ${this.sharedWith().join(', ')}` : null));
   readonly date = computed(() => formatDate(this.report().lastSavedAt));
 }

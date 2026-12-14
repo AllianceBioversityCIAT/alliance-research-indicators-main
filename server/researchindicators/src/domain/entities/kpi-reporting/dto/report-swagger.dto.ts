@@ -132,6 +132,24 @@ export class ReportHomeDto {
 }
 
 /** R2 */
+export class KpiReportStructureUnitDto {
+  @ApiProperty({ type: Number, description: 'Permanent org unit id' })
+  id!: number;
+
+  @ApiProperty({ type: String })
+  name!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  acronym!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "The parent unit in that year's version, else null",
+  })
+  parentId!: number | null;
+}
+
 export class KpiReportPageDto {
   @ApiProperty({ type: Number })
   kpiYearId!: number;
@@ -223,6 +241,19 @@ export class KpiReportPageDto {
       "Shared with the selected unit: entries of OTHER units' reports (any status, Draft included) that name the selected unit or one of its sub-units in the KPI year's structure, as { fromUnit: { id, acronym, name }, status, value, description, date }. Never part of the selected unit's value. [] when no unit is selected or the KPI year is not joint-reporting.",
   })
   sharedWithMe!: Array<Record<string, unknown>>;
+
+  @ApiProperty({
+    type: Boolean,
+    description: "The KPI year's joint-reporting flag.",
+  })
+  jointReporting!: boolean;
+
+  @ApiProperty({
+    type: [KpiReportStructureUnitDto],
+    description:
+      "The org units covering the KPI year's year (same covering-year rule as the sub-unit lookup), by unit id ascending, for the shared-with picker. [] unless the KPI year is joint-reporting.",
+  })
+  structure!: KpiReportStructureUnitDto[];
 }
 
 export class ReciprocalWarningDto {

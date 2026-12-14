@@ -24,12 +24,14 @@ const chipOf = (id: number, label: string, notInStructure = false): KpiUnitChip 
     label="Contributing units"
     aside="· at least one"
     [required]="true"
+    [excludeIds]="excluded()"
     (valueChange)="onChange($event)" />`
 })
 class HostComponent {
   options: KpiUnitOption[] = UNIT_TREE;
   chips = signal<KpiUnitChip[]>([]);
   empty = signal(false);
+  excluded = signal<number[]>([]);
   emitted: number[][] = [];
   onChange(ids: number[]): void {
     this.emitted.push(ids);
@@ -98,6 +100,32 @@ describe('KpiUnitPickerComponent (T-17)', () => {
     await flush();
     expect(host.emitted).toEqual([[20, 21]]);
     expect(chipLabels()).toEqual(['Africa', 'Americas']);
+  });
+
+  // T-19: the own unit of a report is never pickable. The fixture holds six units, so the rest staying pickable is shown too.
+  it('excludeIds keeps a unit out of the type-ahead and refuses it as a pick, while every other unit stays available', async () => {
+    host.excluded.set([31]);
+    await flush();
+    picker().search('office');
+    expect(
+      picker()
+        .suggestions()
+        .map(s => s.id)
+    ).toEqual([30, 11]);
+    picker().pick({ id: 31, label: 'Ethiopia office', detail: '' });
+    expect(host.emitted).toEqual([]);
+    picker().pick({ id: 30, label: 'Kenya office', detail: '' });
+    expect(host.emitted).toEqual([[30]]);
+  });
+
+  it('excludeIds also leaves the unit out of the Browse tree it opens', async () => {
+    host.excluded.set([20]);
+    await flush();
+    picker().browse();
+    await flush();
+    const rows = Array.from(document.body.querySelectorAll('.p-tree-node .unit-row__name')).map(node => node.textContent?.trim());
+    // Africa is gone; the offices that were under it moved up under the Alliance.
+    expect(rows).toEqual(['ALL', 'Americas', 'Kenya office', 'Ethiopia office', 'Legal Office']);
   });
 
   it('refuses a unit that is not in the year structure, and a unit already picked', async () => {

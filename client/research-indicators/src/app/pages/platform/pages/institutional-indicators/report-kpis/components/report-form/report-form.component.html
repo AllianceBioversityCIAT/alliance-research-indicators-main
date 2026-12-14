@@ -1,3 +1,12 @@
+<ng-template #warningBlock>
+  @for (line of warningLines(); track $index) {
+    <p class="report-form__warning" role="status" data-testid="form-warning">
+      <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+      {{ line }}
+    </p>
+  }
+</ng-template>
+
 <section class="report-form" aria-labelledby="reportFormTitle" data-testid="report-form" [attr.data-state]="state()">
   <div class="report-form__head">
     <div>
@@ -32,10 +41,20 @@
         {{ report().description || (report().status === 'NOT_STARTED' ? 'This department has not started its report.' : '—') }}
       </dd>
     </dl>
+    <app-shared-contributions-editor
+      [drafts]="drafts()"
+      [options]="unitOptions()"
+      [ownUnitId]="report().id"
+      [year]="year()"
+      [metadata]="metadata()"
+      [joint]="joint()"
+      [locked]="true"
+      data-testid="shared-readonly" />
     @if (lastSaved(); as line) {
       <p class="report-form__saved" data-testid="last-saved">{{ line }}</p>
     }
     @if (locked()) {
+      <ng-container *ngTemplateOutlet="warningBlock" />
       <div class="report-form__buttons">
         <p-button
           label="Reopen report"
@@ -57,7 +76,10 @@
             <span class="report-form__unit" data-testid="value-unit">{{ unitLabel() }}</span>
           }
         </label>
-        @if (isBoolean()) {
+        @if (hasEntries()) {
+          <input pInputText id="reportValue" type="text" readonly [value]="sumText()" aria-describedby="reportValueSum" data-testid="value-sum" />
+          <p id="reportValueSum" class="report-form__hint" data-testid="value-sum-note">{{ sumNote() }}</p>
+        } @else if (isBoolean()) {
           <p-select
             inputId="reportValue"
             [options]="yesNo"
@@ -108,9 +130,21 @@
           data-testid="description-input"></textarea>
       </div>
 
+      <app-shared-contributions-editor
+        [drafts]="drafts()"
+        (draftsChange)="onDrafts($event)"
+        [errors]="entryErrors()"
+        [options]="unitOptions()"
+        [ownUnitId]="report().id"
+        [year]="year()"
+        [metadata]="metadata()"
+        [joint]="joint()"
+        data-testid="shared-editor-host" />
+
       @if (error(); as message) {
         <p class="report-form__error" role="alert" data-testid="form-error">{{ message }}</p>
       }
+      <ng-container *ngTemplateOutlet="warningBlock" />
 
       <div class="report-form__buttons">
         @if (lastSaved(); as line) {

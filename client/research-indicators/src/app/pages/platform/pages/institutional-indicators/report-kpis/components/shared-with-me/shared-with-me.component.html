@@ -1,0 +1,29 @@
+@if (rows().length > 0) {
+  <section class="shared-with" aria-labelledby="sharedWithTitle" data-testid="shared-with-me">
+    <header class="shared-with__head">
+      <h2 id="sharedWithTitle" class="shared-with__title" data-testid="shared-with-title">
+        <i class="pi pi-users" aria-hidden="true"></i>
+        Shared with {{ unit() }} by other units
+      </h2>
+      <p class="shared-with__note" data-testid="shared-with-note">
+        They are already counted in their reports: add only what is missing, so nothing is counted twice.
+      </p>
+    </header>
+    <ul class="shared-with__list" role="list">
+      @for (row of rows(); track $index) {
+        <li class="shared-with__row" data-testid="shared-with-row">
+          <div class="shared-with__from">
+            <span class="shared-with__unit" data-testid="shared-with-from">{{ row.from }}</span>
+            <app-status-chip [status]="row.entry.status" data-testid="shared-with-status" />
+          </div>
+          <div class="shared-with__value">
+            <span class="shared-with__number" data-testid="shared-with-value">{{ row.value }}</span>
+            <span class="shared-with__caption">value shared</span>
+          </div>
+          <p class="shared-with__description" data-testid="shared-with-description">{{ row.entry.description }}</p>
+          <p class="shared-with__date" data-testid="shared-with-date">{{ row.date }}</p>
+        </li>
+      }
+    </ul>
+  </section>
+}

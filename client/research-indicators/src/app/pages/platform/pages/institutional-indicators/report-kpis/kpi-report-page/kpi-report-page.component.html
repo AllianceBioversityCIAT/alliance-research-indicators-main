@@ -123,6 +123,8 @@
       </div>
     }
 
+    <app-shared-with-me [entries]="kpi.sharedWithMe" [unit]="sharedWithUnit()" [metadata]="unitMeta()" />
+
     @if (myReport(); as report) {
       <app-report-form
         [report]="report"
@@ -133,6 +135,9 @@
         [byUnit]="byUnit()"
         [busy]="busy()"
         [error]="formError()"
+        [warnings]="warnings()"
+        [joint]="joint()"
+        [unitOptions]="unitOptions()"
         (saveDraft)="saveDraft($event)"
         (submitReport)="submitReport($event)"
         (reopen)="reopen()"
@@ -162,6 +167,7 @@
             [year]="kpi.year"
             [byUnit]="byUnit()"
             [showEdit]="isEditor() && other.canEdit"
+            [sharedWith]="sharedWithOf(other)"
             (edit)="editOther($event)" />
         } @empty {
           <p class="kpi-page__others-sub" data-testid="no-others">No other department contributes to this KPI.</p>

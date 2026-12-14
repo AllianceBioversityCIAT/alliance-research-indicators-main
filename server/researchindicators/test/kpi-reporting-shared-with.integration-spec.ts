@@ -116,7 +116,11 @@ describe('Shared with my unit, descendants and reciprocal warnings (kpi-reportin
     userIds.push(id);
   };
 
-  const kpiYear = async (units: number[]): Promise<number> => {
+  const kpiYear = async (
+    units: number[],
+    year = YEAR,
+    joint = true,
+  ): Promise<number> => {
     const number = nextKpiNumber++;
     const code = `KPI-${String(number).padStart(3, '0')}`;
     const kpi = await dataSource.query(
@@ -129,8 +133,15 @@ describe('Shared with my unit, descendants and reciprocal warnings (kpi-reportin
       `INSERT INTO institutional_kpi_years
          (kpi_id, portfolio_id, year, indicator_element_id, statement, unit_value_id,
           target_mode, joint_reporting, status, created_at)
-       VALUES (?, ?, ?, ?, 'KR18 statement', ?, 'ORGANIZATION', 1, 'PUBLISHED', NOW())`,
-      [Number(kpi.insertId), portfolioId, YEAR, indicatorId, UOM_COUNT],
+       VALUES (?, ?, ?, ?, 'KR18 statement', ?, 'ORGANIZATION', ?, 'PUBLISHED', NOW())`,
+      [
+        Number(kpi.insertId),
+        portfolioId,
+        year,
+        indicatorId,
+        UOM_COUNT,
+        joint ? 1 : 0,
+      ],
     );
     const id = Number(row.insertId);
     kpiYearIds.push(id);
@@ -468,6 +479,66 @@ describe('Shared with my unit, descendants and reciprocal warnings (kpi-reportin
     expect(
       page.reports.find((r) => r.id === other)?.sharedContributions,
     ).toEqual([]);
+  });
+
+  // ------------------------------------------------------------- structure
+
+  it('R2 structure[] (R-RPT-020): a joint KPI-year lists the units covering its year with their parent in that year; a unit not covering it is absent; a non-admin reader gets it', async () => {
+    const ky = await kpiYear([spec, other]);
+    // The arranged transition (KZ-015): X's only version ends at the start of the year.
+    await dataSource.query(
+      'UPDATE org_unit_versions SET valid_to_year = ? WHERE org_unit_id = ?',
+      [YEAR, X],
+    );
+    try {
+      // dirSpec is a CONTRIBUTOR, not an editor or admin.
+      const page = await read.page(dirSpec, ky, spec);
+      expect(page.jointReporting).toBe(true);
+      const mine = [spec, africa, other, P, Q, CH, G, M, F];
+      const byId = new Map(page.structure.map((u) => [u.id, u]));
+      expect(page.structure.map((u) => u.id)).toEqual(
+        [...page.structure.map((u) => u.id)].sort((a, b) => a - b),
+      );
+      expect(byId.get(P)).toEqual({
+        id: P,
+        name: 'KR18 Parent',
+        acronym: 'KP',
+        parentId: null,
+      });
+      expect(byId.get(CH)).toEqual({
+        id: CH,
+        name: 'KR18 Child',
+        acronym: 'KR18 Child',
+        parentId: P,
+      });
+      expect(byId.get(G)?.parentId).toBe(CH);
+      // F's parent is the one of THIS year (Q), not next year's (P).
+      expect(byId.get(F)?.parentId).toBe(Q);
+      expect(byId.get(M)?.parentId).toBe(P);
+      for (const id of mine) expect(byId.has(id)).toBe(true);
+      // X's version ended before the year: not covering, so absent.
+      expect(byId.has(X)).toBe(false);
+    } finally {
+      await dataSource.query(
+        'UPDATE org_unit_versions SET valid_to_year = NULL WHERE org_unit_id = ?',
+        [X],
+      );
+    }
+  });
+
+  it('R2 structure[]: for the next year F has its next-year parent P and M (ended) is absent', async () => {
+    const ky = await kpiYear([spec, other], YEAR + 1);
+    const page = await read.page(dirSpec, ky, spec);
+    const byId = new Map(page.structure.map((u) => [u.id, u]));
+    expect(byId.get(F)?.parentId).toBe(P);
+    expect(byId.has(M)).toBe(false);
+  });
+
+  it('R2 structure[]: a non-joint KPI-year returns jointReporting false and structure []', async () => {
+    const ky = await kpiYear([spec, other], YEAR, false);
+    const page = await read.page(dirSpec, ky, spec);
+    expect(page.jointReporting).toBe(false);
+    expect(page.structure).toEqual([]);
   });
 
   // ------------------------------------------------------------- warnings

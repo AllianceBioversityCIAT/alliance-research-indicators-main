@@ -16,6 +16,12 @@
         <span class="dept-card__progress" data-testid="card-unit-progress">{{ progress }}</span>
       }
     </p>
+    @if (sharedLine(); as line) {
+      <p class="dept-card__shared" data-testid="card-shared">
+        <i class="pi pi-users" aria-hidden="true"></i>
+        {{ line }}
+      </p>
+    }
     <p class="dept-card__description" data-testid="card-description">{{ report().description || 'No description yet.' }}</p>
     <p class="dept-card__meta" data-testid="card-meta">
       {{ date() }}
