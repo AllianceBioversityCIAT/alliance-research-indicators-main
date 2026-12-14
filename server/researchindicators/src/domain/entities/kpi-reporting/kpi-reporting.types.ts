@@ -38,6 +38,21 @@ export interface KpiReportView {
   lastSavedCapacity: KpiReportCapacity;
   submittedBy: number | null;
   submittedAt: Date | null;
+  /**
+   * R3 and R4 only [I2]: non-blocking reciprocal warnings (design 5.6), always
+   * present (possibly empty) on those two responses; R5 omits it.
+   */
+  warnings?: ReciprocalWarning[];
+}
+
+/**
+ * A unit X that already reported (any status) an entry naming this report's
+ * unit or one of its sub-units; `value` is X's entry value (R-RPT-022).
+ */
+export interface ReciprocalWarning {
+  unitId: number;
+  unitName: string;
+  value: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +205,34 @@ export interface PageReport extends ReportUnitRef {
    */
   canEdit: boolean;
   isMine: boolean;
+  /**
+   * The report's OWN stored shared contributions [I2], in entry order
+   * (position), units sorted. The editor re-sends them unchanged (a reorder
+   * counts as a change, R-RPT-009). `[]` without a report or entries.
+   */
+  sharedContributions: SharedContributionView[];
+}
+
+/** One stored shared contribution (R-RPT-020): value, description, units named. */
+export interface SharedContributionView {
+  value: number;
+  description: string;
+  orgUnitIds: number[];
+}
+
+/**
+ * One entry of *Shared with <unit>* [I2] (R-RPT-021): another unit's entry that
+ * names the selected unit or a sub-unit, in any status. Never part of the
+ * selected unit's value (BR-13).
+ */
+export interface SharedWithMeEntry {
+  fromUnit: ReportUnitRef;
+  /** The status chip of the sharing unit's report (Draft included). */
+  status: ReportChipStatus;
+  value: number;
+  description: string;
+  /** When the sharing report was last saved (ISO). */
+  date: string | null;
 }
 
 /** R2 (design 4), increment I1. */
@@ -229,6 +272,12 @@ export interface KpiReportPage {
   reports: PageReport[];
   /** The unit whose report is the form: the `unitId` query, else the caller's first contributing unit. */
   selectedUnit: (ReportUnitRef & { contributes: boolean }) | null;
+  /**
+   * *Shared with <unit>* [I2]: other units' entries naming the selected unit or
+   * one of its sub-units in the KPI-year's structure. `[]` when no unit is
+   * selected or the KPI-year is not joint-reporting.
+   */
+  sharedWithMe: SharedWithMeEntry[];
 }
 
 /** One unit's line inside a dashboard KPI (R-RPT-018: per-unit values and statuses, unit targets and progress). */

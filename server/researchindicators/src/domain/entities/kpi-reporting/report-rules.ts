@@ -63,6 +63,25 @@ export interface ReportInput {
   evidenceCount?: number;
 }
 
+/** An entry stored in another unit's report, as the reciprocal check reads it (design 5.6). */
+export interface ReciprocalCandidate {
+  /** The unit whose report holds the entry (any status). */
+  reportUnitId: number;
+  entryId: number;
+  value: number;
+  orgUnitIds: readonly number[];
+}
+
+/** Input of `reciprocalWarnings`: pure data, the service does the reads. */
+export interface ReciprocalInput {
+  /** The saved report's unit and ALL its sub-units in the reporting year. */
+  ownUnitIds: readonly number[];
+  /** The entries of the report being saved or submitted. */
+  entries: ReadonlyArray<Pick<SharedContributionInput, 'orgUnitIds'>>;
+  /** The entries stored in the reports of the units those entries name. */
+  candidates: readonly ReciprocalCandidate[];
+}
+
 /** Storage scale of a report value (design 5.1 step 1: at most 4 decimals). */
 const MAX_DECIMALS = 4;
 
@@ -177,6 +196,34 @@ export class ReportRules {
       missing.push('evidence');
     }
     return missing;
+  }
+
+  /**
+   * Reciprocal warnings (design 5.6, R-RPT-022): for each unit X an entry
+   * names, X's stored entries (any status) that name this unit or a sub-unit
+   * of it. One `{ unitId, value }` per such X entry, ordered by the first
+   * entry that names X, then by X's entry order as given. NEVER changes a
+   * value: no pairing, no deduction (R-RPT-022 AC.2).
+   */
+  reciprocalWarnings(
+    input: ReciprocalInput,
+  ): Array<{ unitId: number; value: number }> {
+    const own = new Set(input.ownUnitIds);
+    const order: number[] = [];
+    for (const entry of input.entries) {
+      for (const id of entry.orgUnitIds) {
+        if (!order.includes(id)) order.push(id);
+      }
+    }
+    return order.flatMap((unitId) =>
+      input.candidates
+        .filter(
+          (candidate) =>
+            candidate.reportUnitId === unitId &&
+            candidate.orgUnitIds.some((id) => own.has(id)),
+        )
+        .map((candidate) => ({ unitId, value: candidate.value })),
+    );
   }
 
   private checkValue(

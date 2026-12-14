@@ -54,6 +54,10 @@ interface Scenario {
   metadata: Record<string, boolean | number | string | null>;
   /** Entries already stored on `report` (R-RPT-020), seeded into the fake store. */
   storedEntries: StoredEntry[];
+  /** Sub-units of the saved unit in the reporting year (T-18). */
+  descendants?: number[];
+  /** Rows the reciprocal-warning read returns: other units' entries, one per entry-unit pair (T-18). */
+  reciprocalRows?: Row[];
 }
 
 interface StoredEntry {
@@ -155,6 +159,10 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
       }
       if (/FROM institutional_kpi_year_units\b/.test(sql)) {
         return scenario.contributing.map((id) => ({ org_unit_id: id }));
+      }
+      if (/AS report_unit_id\b/.test(sql)) {
+        // The reciprocal-warning read (T-18): rows of OTHER units' entries.
+        return scenario.reciprocalRows ?? [];
       }
       if (/FROM institutional_kpi_reports\b/.test(sql)) {
         return store.report ? [{ ...store.report }] : [];
@@ -293,6 +301,7 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
     ),
   };
   const orgStructure = {
+    descendants: jest.fn(async () => scenario.descendants ?? []),
     resolve: jest.fn(async (ids: number[]) =>
       ids.map((id) =>
         id === NOT_IN_STRUCTURE
@@ -1186,6 +1195,62 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
       description: e.description,
       position: e.position,
       units: [...e.units].sort((a: number, b: number) => a - b),
+    });
+
+    it("T-18 reciprocal warnings: R3 and R4 carry warnings[] (a hit names the unit by acronym with the other unit's value), the save still succeeds, R5 carries none; a sub-unit counts; no entries -> no read", async () => {
+      const row = (
+        reportUnit: number,
+        id: number,
+        value: string,
+        unit: number,
+      ) => ({
+        report_unit_id: reportUnit,
+        id,
+        value,
+        position: 1,
+        org_unit_id: unit,
+      });
+      const { service, manager } = harness({
+        ...jointBase(),
+        descendants: [ADG],
+        reciprocalRows: [
+          row(DMOS, 1, '4.0000', ADG), // names a sub-unit of the saved unit: hit
+          row(DT, 2, '9.0000', OUTSIDE_UNIT), // names neither: no hit
+        ],
+      });
+      const saved = await call(service, 'save', unitUser, {
+        rowVersion: null,
+        description: 'd',
+        sharedContributions: [entry(2, [DMOS, DT])],
+      });
+      expect(saved).toMatchObject({ status: 'DRAFT', value: 2 });
+      expect(saved.warnings).toEqual([
+        { unitId: DMOS, unitName: 'DMOS', value: 4 },
+      ]);
+      const submitted = await call(service, 'submit', unitUser, {
+        rowVersion: 1,
+        sharedContributions: [entry(2, [DMOS, DT])],
+      });
+      expect(submitted.warnings).toEqual(saved.warnings);
+
+      const queriesBefore = manager.query.mock.calls.length;
+      const empty = harness(jointBase());
+      const plain = await call(empty.service, 'save', unitUser, {
+        rowVersion: null,
+        description: 'no entries',
+      });
+      expect(plain.warnings).toEqual([]);
+      expect(
+        empty.manager.query.mock.calls.some(([sql]) =>
+          /AS report_unit_id/.test(String(sql)),
+        ),
+      ).toBe(false);
+      expect(queriesBefore).toBeGreaterThan(0);
+
+      const reopened = await call(service, 'reopen', unitUser, {
+        rowVersion: 2,
+      });
+      expect(reopened.warnings).toBeUndefined();
     });
 
     it('scenario Two shared entries: value is the SUM (1 + 3 = 4, not the count 2), entries are stored in order, history snapshots the whole list', async () => {

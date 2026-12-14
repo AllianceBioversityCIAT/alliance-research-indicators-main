@@ -338,6 +338,40 @@ export class OrgStructureReadService {
     }));
   }
 
+  /**
+   * The sub-units of `unitId` in `year`: every entry below it, at any depth,
+   * through versions that COVER `year` (B-4, P-12). A version that starts
+   * after `year` or ended before it is not part of that year's tree, unlike
+   * `findActiveChildren` (from-year semantics, built for the lifecycle rule).
+   * Ascending ids, `unitId` itself excluded; `[]` for a leaf or an unknown id.
+   * One SQL query, uncached.
+   *
+   * @akili-spec institutional-performance/kpi-reporting
+   */
+  async descendants(unitId: number, year: number): Promise<number[]> {
+    this.assertYearInRange(year);
+    const links =
+      await this.versionRepository.findParentLinksCoveringYear(year);
+    const childrenOf = new Map<number, number[]>();
+    for (const link of links) {
+      const parent = Number(link.parent_id);
+      const list = childrenOf.get(parent) ?? [];
+      list.push(Number(link.org_unit_id));
+      childrenOf.set(parent, list);
+    }
+    const found = new Set<number>();
+    const pending = [unitId];
+    while (pending.length > 0) {
+      for (const child of childrenOf.get(pending.pop() as number) ?? []) {
+        if (child !== unitId && !found.has(child)) {
+          found.add(child);
+          pending.push(child);
+        }
+      }
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+
   /** Ids must be 1 to 200 distinct positive integers (C1: more than 200 is a 400 naming `ids`). */
   private normalizeIds(ids: number[]): number[] {
     const unique = [...new Set(ids ?? [])];

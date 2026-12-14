@@ -458,4 +458,71 @@ describe('ReportRules shared contributions (R-RPT-020)', () => {
       expect(sumOfEntries([entry(0.1, [DMOS]), entry(0.2, [DT])])).toBe(0.3);
     });
   });
+
+  describe('reciprocalWarnings (R-RPT-022, design 5.6)', () => {
+    const OWN = [DMOS, DT]; // the unit and one sub-unit
+    const DMOS2 = 54;
+    const cand = (
+      reportUnitId: number,
+      entryId: number,
+      value: number,
+      orgUnitIds: number[],
+    ) => ({
+      reportUnitId,
+      entryId,
+      value,
+      orgUnitIds,
+    });
+
+    it("warns once per entry of a named unit that names the unit or a sub-unit, with that entry's value", () => {
+      expect(
+        rules.reciprocalWarnings({
+          ownUnitIds: OWN,
+          entries: [entry(1, [ADG])],
+          candidates: [
+            cand(ADG, 1, 4, [DT]), // names a sub-unit
+            cand(ADG, 2, 6, [DMOS, 999]), // names the unit
+            cand(ADG, 3, 8, [999]), // names neither
+          ],
+        }),
+      ).toStrictEqual([
+        { unitId: ADG, value: 4 },
+        { unitId: ADG, value: 6 },
+      ]);
+    });
+
+    it('ignores units the saved entries do not name, and orders by the first entry naming each unit', () => {
+      expect(
+        rules.reciprocalWarnings({
+          ownUnitIds: OWN,
+          entries: [entry(1, [ADG]), entry(2, [DMOS2])],
+          candidates: [
+            cand(DMOS2, 1, 2, [DMOS]),
+            cand(ADG, 2, 3, [DMOS]),
+            cand(777, 3, 5, [DMOS]),
+          ],
+        }),
+      ).toStrictEqual([
+        { unitId: ADG, value: 3 },
+        { unitId: DMOS2, value: 2 },
+      ]);
+    });
+
+    it('gives nothing without candidates or without entries, and never alters any value', () => {
+      expect(
+        rules.reciprocalWarnings({
+          ownUnitIds: OWN,
+          entries: [entry(1, [ADG])],
+          candidates: [],
+        }),
+      ).toStrictEqual([]);
+      expect(
+        rules.reciprocalWarnings({
+          ownUnitIds: OWN,
+          entries: [],
+          candidates: [cand(ADG, 1, 4, [DMOS])],
+        }),
+      ).toStrictEqual([]);
+    });
+  });
 });

@@ -24,8 +24,10 @@ import {
   KpiReportCapacity,
   KpiReportStatus,
   KpiReportView,
+  ReciprocalWarning,
 } from './kpi-reporting.types';
 import {
+  ReciprocalCandidate,
   ReportRuleCode,
   ReportRuleError,
   ReportRules,
@@ -459,7 +461,14 @@ export class ReportWriteService {
         changes.sharedContributions = { old: storedEntries, new: nextEntries };
       }
       if (stored && Object.keys(changes).length === 0) {
-        return this.view(stored);
+        return this.withWarnings(
+          kind,
+          this.view(stored),
+          manager,
+          kpiYearId,
+          year,
+          nextEntries,
+        );
       }
 
       const userId = user.sec_user_id;
@@ -532,7 +541,14 @@ export class ReportWriteService {
         created_by: userId,
         is_active: true,
       });
-      return this.view(saved);
+      return this.withWarnings(
+        kind,
+        this.view(saved),
+        manager,
+        kpiYearId,
+        year,
+        nextEntries,
+      );
     });
   }
 
@@ -697,6 +713,100 @@ export class ReportWriteService {
     const full =
       `${person?.first_name ?? ''} ${person?.last_name ?? ''}`.trim();
     return full === '' ? null : full;
+  }
+
+  /**
+   * R3 and R4 carry `warnings[]` (B-6); R5 does not. A save that changes
+   * nothing still warns: the warning describes the report, not the write.
+   */
+  private async withWarnings(
+    kind: WriteKind,
+    view: KpiReportView,
+    manager: EntityManager,
+    kpiYearId: number,
+    year: number,
+    entries: EntrySnapshot[],
+  ): Promise<KpiReportView> {
+    if (kind === 'REOPEN') return view;
+    return {
+      ...view,
+      warnings: await this.reciprocalWarnings(
+        manager,
+        kpiYearId,
+        view.orgUnitId,
+        year,
+        entries,
+      ),
+    };
+  }
+
+  /**
+   * Design 5.6: for each unit X the saved entries name, X's entries (any
+   * status) that name this unit or one of its sub-units in the reporting year.
+   * ONE query over the entries of the same KPI-year; non-blocking, so a
+   * report that has no entries runs no query. The rule itself is
+   * `ReportRules.reciprocalWarnings` (pure).
+   */
+  private async reciprocalWarnings(
+    manager: EntityManager,
+    kpiYearId: number,
+    orgUnitId: number,
+    year: number,
+    entries: EntrySnapshot[],
+  ): Promise<ReciprocalWarning[]> {
+    const named = [...new Set(entries.flatMap((entry) => entry.orgUnitIds))];
+    if (named.length === 0) return [];
+    const ownUnitIds = [
+      orgUnitId,
+      ...(await this.orgStructure.descendants(orgUnitId, year)),
+    ];
+    const rows = (await manager.query(
+      `SELECT r.org_unit_id AS report_unit_id, s.id, s.value, s.position, u.org_unit_id
+         FROM institutional_kpi_reports r
+         JOIN institutional_kpi_shared_contributions s ON s.report_id = r.id
+         JOIN institutional_kpi_shared_contribution_units u
+           ON u.shared_contribution_id = s.id
+        WHERE r.kpi_year_id = ?
+          AND r.org_unit_id IN (${named.map(() => '?').join(', ')})
+        ORDER BY r.org_unit_id, s.position, u.org_unit_id`,
+      [kpiYearId, ...named],
+    )) as Array<{
+      report_unit_id: number | string;
+      id: number | string;
+      value: string;
+      org_unit_id: number | string;
+    }>;
+    const candidates = new Map<number, ReciprocalCandidate>();
+    for (const row of rows) {
+      const id = Number(row.id);
+      const candidate = candidates.get(id) ?? {
+        reportUnitId: Number(row.report_unit_id),
+        entryId: id,
+        value: normalize(Number(row.value)) as number,
+        orgUnitIds: [] as number[],
+      };
+      (candidate.orgUnitIds as number[]).push(Number(row.org_unit_id));
+      candidates.set(id, candidate);
+    }
+    const hits = this.rules.reciprocalWarnings({
+      ownUnitIds,
+      entries,
+      candidates: [...candidates.values()],
+    });
+    if (hits.length === 0) return [];
+    const labels = new Map<number, string>();
+    for (const row of await this.orgStructure.resolve(
+      [...new Set(hits.map((hit) => hit.unitId))],
+      year,
+    )) {
+      if ('missing' in row) continue;
+      labels.set(row.id, row.version?.acronym ?? row.version?.name ?? row.code);
+    }
+    return hits.map((hit) => ({
+      unitId: hit.unitId,
+      unitName: labels.get(hit.unitId) ?? `Unit ${hit.unitId}`,
+      value: hit.value,
+    }));
   }
 
   /** The unit's acronym (or name, or code) in the year, for the refusal texts. */

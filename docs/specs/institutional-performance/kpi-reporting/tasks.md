@@ -385,12 +385,12 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-18 — Sub-units, *Shared with my unit*, reciprocal warnings
-- **Status:** todo · **Size:** M · **Depends:** T-17
+- **Status:** done (2026-12-14) · **Size:** M · **Depends:** T-17
 - **Requirements:** R-RPT-021 Details (other units' entries naming the unit or a sub-unit, any status incl. Draft, with the status chip; never added to the value; receiving unit need not contribute), AC.1, AC.2 server half; R-RPT-022 Details (non-blocking warning when a reciprocal entry exists, any status, sub-units included; the save succeeds), scenario *Africa sees what SPEC reported with it* incl. AND IT MUST NOT add 4 to Africa's value, scenario *Warning on a reciprocal entry* incl. BUT must NOT reduce the KPI value, AC.1
 - **Design:** §5.6 (reciprocal warnings), §5.7, §7.1 (`descendants`); P-12; §17 B-4, B-6
 - **Scope:** `OrgStructureReadService.descendants(unitId, year)` over versions active in that year (B-4); R2 `sharedWithMe[]`; R2 `reports[].sharedContributions[]` — each report's own stored entries, needed by T-19's editor and the *Shared with …* card text (execute-time amendment 2026-12-14, T-17 lens-B review); `ReportRules.reciprocalWarnings` on R3 **and** R4 (B-6).
-- **Tests:** integration: sub-unit inactivated mid-year still counted for that year; *Shared with* lists a Draft entry with its chip; Africa's value unchanged; warning present on save and on submit, absent without a reciprocal entry.
-- **Falsifier:** use `findActiveChildren(versions, unitId, fromYear)` unchanged → the mid-year-inactivated sub-unit case differs → red; return warnings from R3 only → the submit case has none → red.
+- **Tests:** integration: sub-unit inactivated mid-year still counted for that year; a unit moved under the parent only from the next year not counted; *Shared with* lists a Draft entry with its chip; Africa's value unchanged; warning present on save and on submit, absent without a reciprocal entry.
+- **Falsifier:** use `findActiveChildren(versions, unitId, fromYear)` unchanged → the case of a unit moved under the parent only from the next year differs → red (corrected 2026-12-14: the mid-year-inactivated case is counted by both rules); return warnings from R3 only → the submit case has none → red.
 - **Red run:** observed at baseline — `grep -c 'descendants(' …/org-structure-read.service.ts` → `0` (`94aedd940`). Behavioral red predicted — greenfield artifact (observed in T-18).
 - **Disqualifier:** a structure with one level cannot test sub-units — the fixture has parent → child → grandchild.
 - **Consumers:** `org-structure-read.service.spec.ts`, `test/org-structure-consumers.integration-spec.ts`, `test/org-structure-module-wiring.integration-spec.ts` — green.

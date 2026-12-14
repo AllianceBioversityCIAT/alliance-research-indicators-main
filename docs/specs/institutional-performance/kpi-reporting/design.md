@@ -398,7 +398,7 @@ The rounding is `Math.round` on the server only (the client shows what the serve
 
 ### 5.7 Shared with my unit [I2]
 
-Read the entries of **other** units' reports, in any status, that name the selected unit or one of its sub-units in the reporting year. Each shows the report status chip. The result is never added to the value (BR-13). Sub-units come from a new read method, `OrgStructureReadService.descendants(unitId, year)`, built on `findActiveChildren` (`org-hierarchy.util.ts:211`); the read service has no children method today (P-12).
+Read the entries of **other** units' reports, in any status, that name the selected unit or one of its sub-units in the reporting year. Each shows the report status chip. The result is never added to the value (BR-13). Sub-units come from a new read method, `OrgStructureReadService.descendants(unitId, year)`, built on parent links of versions **covering** the reporting year (B-4), not on `findActiveChildren`'s from-year rule (`org-hierarchy.util.ts:211`) (corrected 2026-12-14, T-18 review); the read service has no children method today (P-12).
 
 ### 5.8 Report-count provider (R-RPT-017)
 
@@ -706,7 +706,7 @@ Applied with *Adjust and continue*, after judgment-day APPROVED. **Not re-judged
 | A-16 | Child 4's *joint off* block first fires at I2, when entries exist | T-17 |
 | A-17 | Resolved before the gate: no new tokens (§8.2) | — |
 | A-18 | The STAR link resolver is cited in the I4 task | T-26 |
-| B-4 | `descendants(unitId, year)` walks versions **active in that year**, not `findActiveChildren`'s from-year semantics; tested with a sub-unit inactivated mid-year | T-18 |
+| B-4 | `descendants(unitId, year)` walks versions **active in that year**, not `findActiveChildren`'s from-year semantics; tested with a unit moved under the parent only from the next year, the case the two rules disagree on (a sub-unit inactivated mid-year is counted by both; corrected 2026-12-14, T-18 review) | T-18 |
 | B-5 | History stores the carnet (§3.2) | T-02 |
 | B-6 | R4 returns `warnings[]` too | T-18 |
 | B-7 | Entries on a non-joint KPI → `400`; every unit id must exist in the reporting year's structure → `400` | T-17 |

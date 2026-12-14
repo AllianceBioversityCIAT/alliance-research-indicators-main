@@ -1387,3 +1387,59 @@
   - Review rounds: 25 (client fixes 1, T-17 two lenses).
   - The proportional allowance at 16/27 is about 14,220 LOC and 23.1 rounds, so LOC is about **+48%** and rounds about +8%.
   - Projection for the in-scope remainder (T-16, T-18, T-19, T-20) is about 7,000 LOC, so about 28,000 for I1+I2 alone against the 24,000 budgeted for all four increments. **Budget tripwire reached — escalated to the owner (not auto-approved).**
+
+### Owner decision — budget tripwire (2026-12-14)
+- The owner accepted the re-sized budget: **≈ 28,000 LOC for I1+I2** ("si dale"), and execution continues with T-18. The next budget check is at the end of T-20 (I2).
+
+## T-18 — Sub-units, *Shared with my unit*, reciprocal warnings (2026-12-14) — PASS
+
+- **Attempts:** 1 (akili-implementer, sonnet, effort high). Server only.
+- **Files:**
+  - `organizational-structure/repositories/org-unit-version.repository.ts` (`findParentLinksCoveringYear`)
+  - `organizational-structure/org-structure-read.service{,.spec}.ts` (`descendants`)
+  - `kpi-reporting/report-rules{,.spec}.ts` (`reciprocalWarnings`)
+  - `kpi-reporting/report-write.service{,.spec}.ts` (`warnings[]` on R3 and R4, also on a no-op save, not on R5)
+  - `kpi-reporting/report-read.service.ts` (R2 `reports[].sharedContributions[]` in position order, and `sharedWithMe[]`)
+  - `kpi-reporting/kpi-reporting.types.ts`, `dto/report-swagger.dto.ts`
+  - new `test/kpi-reporting-shared-with.integration-spec.ts` (6 tests; fixture P→CH→G plus M, F, X)
+- **Reds observed (K-004):**
+  - Stubbed: all 6 new integration tests red. The first run failed on the stub's SQL error and is not counted.
+  - Falsifier 1 (from-year rule like `findActiveChildren`): 2 failed (`+ 2089`; unit F, moved under P only from next year, is counted).
+  - Falsifier 2 (R4 returns no warnings): 1 failed (`Received: undefined`).
+  - Both falsifiers restored, verified by diff.
+- **Generated SQL:** quoted in the Implementer report, from the source templates.
+  - `descendants`: one parameterised query using the covering-year predicate.
+  - Reciprocal warnings and R2: a single join query each. The OR match ("names this unit or a sub-unit") is done in the pure rule, so the SQL has no precedence risk.
+  - The `descendants` SQL runs against real MySQL in the integration suite.
+- **Evidence re-run (Leader, non-author): VERIFIED**
+  - Server `npm test`: 560 / 7371 passed.
+  - Integration (`kpi-reporting institutional-kpis org-structure`): 19 suites passed, 1 failed, 1 skipped. The failure is `org-structure-lifecycle`, `read ECONNRESET`. It is pre-existing: reproduced on a clean `7e003a636` during T-17, and on baseline by the Implementer.
+  - eslint clean on 11 files; build OK.
+- **Hygiene note:** the Implementer used `git stash` (shared stack) to run the baseline. Only `server/researchindicators` was stashed, then restored and dropped. Leader checked `git stash list` afterwards: no entry from this session remains.
+- **Reviewer** (akili-reviewer opus, lens checklist): **PASS**.
+  - The named conformance check on the 2026-12-14 R2 amendment conforms and changes no requirement's meaning.
+- **Implementer assumptions (accepted by the Reviewer):**
+  - The mid-year-inactivation case does not discriminate the two rules; fixture F does.
+  - `sharedWithMe.date` is the sharing report's `last_saved_at`.
+  - `sharedWithMe` ordering is KPI-setup order, then position.
+  - `[]` when no unit is selected or the KPI is not joint.
+  - One warning per matching entry; the label is acronym, else name.
+  - No new unit test for the read service; covered by integration.
+- **Execute-time spec edit (factual correction, Correction Closure):**
+  - Reviewer showed that design §5.7 ("built on `findActiveChildren`") and the T-18 Falsifier/Tests wording contradicted B-4 and the arithmetic. `findActiveChildren` filters only `to > fromYear`, so a mid-year inactivation is counted by both rules.
+  - Corrected `design.md` §5.7 and B-4, and `tasks.md` T-18 Falsifier and Tests, to name the "moved under the parent from next year" case.
+  - Forward sweep: `grep` for the old wording returns 0 outside `execution.md`.
+  - Backward sweep: B-4 and §5.7 are only cited by T-18.
+  - Carry as a named conformance check into the T-19 Reviewer brief.
+- **ADVISORY (recorded only):**
+  - The `kpi-reporting-write.integration-spec.ts` header scope note "without the reciprocal warning (T-18)" is still accurate as a scope note; that coverage lives in the new file.
+  - `expect(queriesBefore).toBeGreaterThan(0)` in `report-write.service.spec.ts` proves nothing.
+  - Warnings are computed inside the write transaction, so a DB fault on that non-blocking read would roll back the save. Needs a DB fault to reach. Risk accepted on record.
+  - The label fallback `acronym ?? name` shows a blank for an empty-string acronym. Not constructed.
+- **spawns:** implementer 52 calls, 244167 tokens, ended partial (assumptions only); reviewer 14 calls, 88364 tokens, ended complete.
+- **Requirements covered:** R-RPT-021 (Details, AC.1, AC.2 server half), R-RPT-022 (Details, AC.1), B-4, B-6, P-12.
+- **Budget running totals:**
+  - Tasks: 17 of 27.
+  - LOC: about 22,500 (T-18 is about +1,380).
+  - Review rounds: 26.
+  - Against the owner-accepted ≈28,000 for I1+I2: remaining T-16, T-19, T-20, projected about 5,500. On plan.
