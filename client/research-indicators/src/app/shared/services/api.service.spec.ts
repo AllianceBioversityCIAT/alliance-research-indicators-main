@@ -2727,6 +2727,7 @@ describe('ApiService - remaining endpoint coverage', () => {
   let tp: {
     get: jest.Mock;
     post: jest.Mock;
+    put: jest.Mock;
     patch: jest.Mock;
     delete: jest.Mock;
     getWithParams: jest.Mock;
@@ -2739,6 +2740,7 @@ describe('ApiService - remaining endpoint coverage', () => {
     tp = {
       get: jest.fn().mockResolvedValue({ data: 'get' }),
       post: jest.fn().mockResolvedValue({ data: 'post' }),
+      put: jest.fn().mockResolvedValue({ data: 'put' }),
       patch: jest.fn().mockResolvedValue({ data: 'patch' }),
       delete: jest.fn().mockResolvedValue({ data: 'delete' }),
       getWithParams: jest.fn().mockResolvedValue({ data: 'withParams' }),
@@ -2932,6 +2934,51 @@ describe('ApiService - remaining endpoint coverage', () => {
     it('currentImpersonation gets with the session header', async () => {
       await service.currentImpersonation('sess-2');
       expect(tp.get).toHaveBeenCalledWith('impersonation/current', { headers: { 'X-Impersonation-Session': 'sess-2' } });
+    });
+  });
+
+  // @akili-spec institutional-performance/kpi-reporting T-13 — design §4 (R0-R5): unversioned `kpi-reporting/...`.
+  describe('KPI reporting methods', () => {
+    it('GET_KpiReportingContext gets R0', async () => {
+      await service.GET_KpiReportingContext();
+      expect(tp.get).toHaveBeenCalledWith('kpi-reporting/context');
+    });
+
+    it('GET_KpiReportingHome sends the year, and unitId only when given', async () => {
+      await service.GET_KpiReportingHome(2026);
+      let [url, config] = tp.get.mock.calls.at(-1);
+      expect(url).toBe('kpi-reporting');
+      expect(config.params.toString()).toBe('year=2026');
+      await service.GET_KpiReportingHome(2026, 12);
+      [url, config] = tp.get.mock.calls.at(-1);
+      expect(config.params.toString()).toBe('year=2026&unitId=12');
+    });
+
+    it('GET_KpiReportPage gets R2 by KPI-year id, with unitId only when given', async () => {
+      await service.GET_KpiReportPage(5);
+      let [url, config] = tp.get.mock.calls.at(-1);
+      expect(url).toBe('kpi-reporting/5');
+      expect(config.params.toString()).toBe('');
+      await service.GET_KpiReportPage(5, 12);
+      [url, config] = tp.get.mock.calls.at(-1);
+      expect(config.params.toString()).toBe('unitId=12');
+    });
+
+    it('PUT_KpiReport puts R3 with the body', async () => {
+      const body = { rowVersion: null, value: 3, description: 'x' };
+      await service.PUT_KpiReport(5, 12, body);
+      expect(tp.put).toHaveBeenCalledWith('kpi-reporting/5/units/12', body, {});
+    });
+
+    it('POST_KpiReportSubmit posts R4 with the R3 body', async () => {
+      const body = { rowVersion: 2, value: 3, description: 'x' };
+      await service.POST_KpiReportSubmit(5, 12, body);
+      expect(tp.post).toHaveBeenCalledWith('kpi-reporting/5/units/12/submit', body, {});
+    });
+
+    it('POST_KpiReportReopen posts R5 with the version read', async () => {
+      await service.POST_KpiReportReopen(5, 12, { rowVersion: 4 });
+      expect(tp.post).toHaveBeenCalledWith('kpi-reporting/5/units/12/reopen', { rowVersion: 4 }, {});
     });
   });
 });

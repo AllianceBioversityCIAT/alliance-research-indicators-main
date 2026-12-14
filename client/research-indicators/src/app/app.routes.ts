@@ -402,6 +402,27 @@ export const routes: Routes = [
           isLoggedIn: true
         }
       },
+      // @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019 AC.1, D-RPT-9: open to every
+      // signed-in user, so NO role guard (the platform shell's auth still applies). Each path must equal the
+      // sidebar link in alliance-sidebar.component.ts exactly (KZ-017).
+      {
+        path: 'institutional-indicators/report-kpis',
+        loadComponent: () =>
+          import('@platform/pages/institutional-indicators/report-kpis/report-kpis.component').then(m => m.default),
+        data: {
+          title: 'Report KPIs',
+          isLoggedIn: true
+        }
+      },
+      {
+        path: 'institutional-indicators/report-kpis/:year/:kpiYearId',
+        loadComponent: () =>
+          import('@platform/pages/institutional-indicators/report-kpis/kpi-report-page/kpi-report-page.component').then(m => m.default),
+        data: {
+          title: 'KPI report',
+          isLoggedIn: true
+        }
+      },
       {
         path: 'administration/configuration/prompt-manager',
         loadComponent: () =>

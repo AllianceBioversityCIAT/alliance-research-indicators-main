@@ -305,7 +305,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-13 — Client shell: routes, sidebar, interfaces, API methods, status chip
-- **Status:** todo · **Size:** M · **Depends:** T-10
+- **Status:** review PASS 2026-12-14 (`execution.md`) — awaiting owner visual approval, uncommitted · **Size:** M · **Depends:** T-10
 - **Requirements:** R-RPT-019 Details (top-level *Institutional Indicators › Report KPIs*, every signed-in user; badge with editable units or *Viewer*), AC.1 (item and route for every user; KPI setup and ODS Admin group unchanged); NFR-RPT-005 (chip colours through tokens, no hex); R-RPT-011 chip texts
 - **Design:** §2.2 (routes, sidebar not behind `canAccessOdsAdmin()`), §8.2 (token pairs, contrast script), D-RPT-11; P-14
 - **Scope:**

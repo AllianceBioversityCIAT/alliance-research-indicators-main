@@ -870,3 +870,76 @@
   - The proportional allowance at 11/27 is about 9,800 LOC and 15.9 rounds. LOC is about +34%, rounds about +1%.
   - **Rising trend:** +11% at T-06, +20% at T-09, +34% now. The cause is the same: the integration and e2e suites, with the T-10 e2e alone at about 1,300 lines. Not yet the tripwire, which is the planned check after T-16, but it is **reported to the owner at this gate**.
 - **Approval gate:** auto-approved under the owner's standing rule, with the budget trend reported to the owner.
+
+### T-13 — Client shell: routes, sidebar, interfaces, API methods, status chip — PASS (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Order note:** T-13 ran before T-11 and T-12. T-11's first step (P-24) needs an owner SSO sign-in, which was still to be arranged. T-13 unblocks T-14/T-15. Both are client tasks, so they ran one after the other, never in parallel.
+- **Attempts:** 1
+- **Files changed** (client, under `src/app/`):
+  - Modified:
+    - `app.routes.ts`
+    - `app.routes.spec.ts`
+    - `shared/components/alliance-sidebar/alliance-sidebar.component.{ts,html,scss,spec.ts}`
+    - `shared/services/api.service.ts`
+    - `shared/services/api.service.spec.ts`
+  - New:
+    - `shared/interfaces/kpi-reporting.interface.ts`
+    - `pages/platform/pages/institutional-indicators/report-kpis/report-kpis.component.ts` (placeholder)
+    - `…/report-kpis/kpi-report-page/kpi-report-page.component.ts` (placeholder)
+    - `…/report-kpis/components/status-chip/status-chip.component.{ts,html,scss,spec.ts}`
+    - `…/report-kpis/components/role-badge/role-badge.component.{ts,spec.ts}`
+  - Docs: `design.md` §8.2 (see decisions).
+  - Diff: 17 files, +769 / −108.
+- **Red runs (observed):**
+  - **Falsifier 1: item gated behind `canAccessOdsAdmin()`.** The sidebar spec went red: `Tests: 3 failed, 67 passed, 70 total`. The failures included "shows Report KPIs, expanded, to a user with no admin role and no Administration block". After restoring, 70/70 pass.
+  - **Falsifier 2: hex literal in the chip SCSS.** The grep returned `15:  color: #4c5158;`. After restoring, it returns no hit.
+- **Implementer verification:**
+  - Full client `npm test`: 431/432 suites and 10242/10242 tests. The failed suite had zero failed tests, and a different suite failed on each run, which is the known runner flake. Each suite passed when run alone.
+  - Lint clean.
+  - `tsc -p tsconfig.spec.json` reports no error in any touched line.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `npm test -- --silent` → `Test Suites: 432 passed, 432 total` / `Tests: 10244 passed, 10244 total`.
+  - `npm run lint -- --quiet` → "All files pass linting."
+  - The chip hex grep exited 1, meaning no hit.
+- **Contrast** (WCAG, values from `colors.scss`, script in the session scratchpad):
+  - Not started: 7.44:1.
+  - Draft and Partial: 6.41:1.
+  - Submitted and Complete: 6.20:1.
+  - Dark theme, Submitted/Complete pair: **2.27:1**. These are existing token values that were not changed. This is a design-token finding for `docs/ux-ui/design.md`, left for `/akili-archive`.
+- **Reviewer (opus, checklist): PASS.**
+  - The routes have no guard beyond the shell's `rolesGuard` and are lazy.
+  - The Disqualifier is met: the `NONE` user sees the item in both the expanded and the collapsed sidebar, asserted in the DOM.
+  - The Administration markup was moved into `ng-template`s verbatim.
+  - API paths and verbs match the controller and are unversioned.
+  - The interfaces match `kpi-reporting.types.ts` field by field.
+  - There is no scope creep.
+- **ADVISORY (no rework):**
+  1. The chip text was inconsistent between design §8.2 and the requirements. This is resolved by the spec edit below.
+  2. The chip builds the Partial/Complete text on the client instead of showing the server's `completenessChip`. Today the two give the same text, but they can drift. **Forward pointer T-14/T-15:** pass `completenessChip` through as the chip text (R-RPT-010: the client shows server values).
+  3. Dark-theme contrast of the Submitted/Complete pair is 2.27:1 (finding recorded above).
+  4. An ODS editor with no `myUnits` sees the badge read "Viewer", which is a literal reading of R-RPT-019. **Product question for the owner before T-14 mounts the badge.**
+  5. The new sidebar heading copies the existing `text-[#8D9299]` hex from the Administration heading. `administration*` names now also serve a group every user sees.
+  6. The new group's expanded state shares the map keyed by group id. The id is unique, so there is no collision.
+- **Implementer's Not Done / Assumptions** (verbatim summary; nothing owed, so no continuation):
+  - The chip text follows the requirements and the server ("·").
+  - Three existing sidebar spec selectors are scoped to `.administration-block`.
+  - The badge shows "Viewer" for an ODS editor with no units.
+  - The badge takes R0 as an input and is not mounted yet (T-14).
+  - The pages are placeholders.
+  - The task was not committed.
+- **Decisions made:**
+  - **Execute-time spec edit:** `design.md` §8.2 lines 502–503 changed from "Complete: N of N submitted" / "Partial: X of N submitted" to "Complete · N of N" / "Partial · X of N submitted". This is a factual correction to match requirements line 325 (R-RPT-011), design §5.5 line 376 and the server's `completenessChip`; no requirement's meaning changes.
+  - Correction Closure sweep: `grep -rn "Complete: N\|Partial: X"` over the spec folder returns 0 hits.
+  - The Reviewer brief for the next task carries "conformance to design.md §8.2 as amended 2026-12-14".
+- **Requirements covered:** R-RPT-019 Details + AC.1 (client), R-RPT-011 chip texts, NFR-RPT-005 (chip tokens, contrast quoted).
+- **spawns:**
+  - Implementer: 43 calls, 198,749 tokens, ended complete.
+  - Reviewer: 13 calls, 98,651 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 12 of 27.
+  - LOC: about 13,870.
+  - Review rounds: 17.
+  - The proportional allowance at 12/27 is about 10,670 LOC and 17.3 rounds, so LOC is about +30% and rounds are on plan. The LOC trend dipped from +34%. The planned tripwire check is after T-16.
+- **Still owed before the commit:** owner visual approval of the sidebar item on the native stack (done criteria, memory `no-commit-before-visual-approval`).
+- **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual-approval stop waits for the owner.

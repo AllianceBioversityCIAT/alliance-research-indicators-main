@@ -329,7 +329,7 @@ describe('AllianceSidebarComponent', () => {
 
   it('should not render a Principal Investigator toggle button in the sidebar', () => {
     fixture.detectChanges();
-    const labels = (fixture.nativeElement as HTMLElement).querySelectorAll('.admin-parent .sidebar-option-label');
+    const labels = (fixture.nativeElement as HTMLElement).querySelectorAll('.administration-block .admin-parent .sidebar-option-label');
     expect(Array.from(labels).some(el => el.textContent?.trim() === 'Principal Investigator')).toBe(false);
     const link = (fixture.nativeElement as HTMLElement).querySelector('a[href="/my-pi-delegates"]');
     expect(link).toBeTruthy();
@@ -670,12 +670,12 @@ describe('AllianceSidebarComponent', () => {
     };
 
     const expandedLabels = () =>
-      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.admin-parent .sidebar-option-label')).map(el =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.administration-block .admin-parent .sidebar-option-label')).map(el =>
         el.textContent?.trim()
       );
 
     const collapsedLabels = () =>
-      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button.admin-parent--collapsed')).map(el =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.administration-block button.admin-parent--collapsed')).map(el =>
         el.getAttribute('aria-label')
       );
 
@@ -1084,5 +1084,50 @@ describe('AllianceSidebarComponent KPI setup item (R-KPI-024)', () => {
     const collapsed = await render(access, true);
     expect((collapsed.nativeElement as HTMLElement).textContent).not.toContain('KPI setup');
     expect(kpiHrefs(collapsed.nativeElement)).toEqual([]);
+  });
+
+  // @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019 AC.1, D-RPT-9, P-14.
+  // Asserted in the rendered DOM. NONE holds no admin role at all: only that can show the item is open to everyone.
+  describe('Institutional Indicators group (open to every signed-in user)', () => {
+    const REPORT_HREF = '/institutional-indicators/report-kpis';
+    const reportLink = (root: ParentNode) => root.querySelector(`a[href="${REPORT_HREF}"]`);
+
+    it('shows Report KPIs, expanded, to a user with no admin role and no Administration block', async () => {
+      const fixture = await render(NONE, false);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.textContent).toContain('Institutional Indicators');
+      expect(reportLink(root)?.textContent).toContain('Report KPIs');
+      expect(root.querySelector('.administration-block')).toBeNull();
+      expect(root.textContent).not.toContain('ODS Admin');
+    });
+
+    it('offers the group in the collapsed sidebar too, to a user with no admin role', async () => {
+      const fixture = await render(NONE, true);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('button.admin-parent--collapsed[aria-label="Institutional Indicators"]')).not.toBeNull();
+    });
+
+    it.each([
+      ['ODS Admin', ODS_ADMIN],
+      ['System Admin', SYSTEM_ADMIN],
+      ['Center Admin', CENTER_ADMIN]
+    ])('%s sees Report KPIs as well, and the ODS Admin links are unchanged', async (_name, access) => {
+      const fixture = await render(access, false);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(reportLink(root)?.textContent).toContain('Report KPIs');
+      expect(kpiHrefs(root)).toEqual(access.ods ? ODS_HREFS : []);
+    });
+
+    it('keeps Institutional Indicators out of the role-gated administration groups', async () => {
+      const fixture = await render(SYSTEM_ADMIN, false);
+      const component = fixture.componentInstance;
+      expect(component.administrationGroups().map(g => g.id)).toEqual(['center-admin', 'ods-admin', 'system-admin']);
+      expect(component.institutionalIndicatorGroups()).toEqual([
+        expect.objectContaining({
+          id: 'institutional-indicators',
+          children: [expect.objectContaining({ label: 'Report KPIs', link: REPORT_HREF })]
+        })
+      ]);
+    });
   });
 });
