@@ -1022,3 +1022,255 @@
 - **Published chip colour (T-12 ADVISORY 1):** the owner approved the screens as they saw them and asked for no colour change. The green Submitted pair is recorded in `design.md` §8.2 as the Published chip pair (execute-time spec edit; it fills a gap and changes no requirement).
 - **Commits:** two commits, one per task. Each was built from a snapshot of the working tree taken when that task's review closed (`git write-tree` on a temporary index). T-15's later uncommitted work, which replaced the T-13 page placeholder and extended `status-chip`, is therefore in neither commit.
 - **Still open, owner questions:** the badge text for an ODS editor with no units (T-13 ADVISORY 4, needed by T-14).
+
+### T-15 — S2 KPI page — attempt 1 FAIL (rework in progress)
+
+- **Date:** 2026-12-14
+- **Attempt 1:**
+  - Implementer: sonnet, effort high. 46 calls, 224,434 tokens, ended complete.
+  - Reviewer: opus, checklist.
+- **Files (attempt 1):** under `…/institutional-indicators/report-kpis/`:
+  - New: `kpi-report-page/kpi-report-page.component.{html,scss,spec.ts}`, `kpi-report-page/report-page.util{,.spec}.ts`, `components/report-form/*`, `components/other-department-card/*`.
+  - Modified: `kpi-report-page/kpi-report-page.component.ts` (was the T-13 placeholder), `components/status-chip/status-chip.component{,.spec}.ts` (optional `serverText`).
+- **Implementer verification:** 434 suites, 10310 tests; lint green.
+- **Reds (observed):**
+  - Falsifier 1, removing `[serverText]`: 2 tests went red. One expected "Complete · 2 of 2" and received "Partial".
+  - Falsifier 2, `[showEdit]="true"`: the unit-member card spec expected 0 and received 3.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `Test Suites: 434 passed, 434 total` / `Tests: 10310 passed, 10310 total`.
+  - Lint passes.
+  - The hex grep returns no hit.
+- **Reviewer verdict: FAIL** (verbatim):
+  > 1. **Discovered Issue:** The *Unit not contributing* state is unreachable in real use. `notContributing` in `kpi-report-page.component.ts` requires `this.pickedUnitId() === null`. But the server returns `selectedUnit.contributes === false` only when the caller passes `?unitId=`. In `report-read.service.ts`, `selectedId = unitId ?? <caller's first contributing unit>`, and with no query a non-contributing caller gets `selectedUnit: null`. `ngOnInit` copies `?unitId=` into `pickedUnitId`, so whenever the server sends a non-contributing unit the guard hides it. The page then shows "Choose a department to view or edit its report." instead of the required sentence. The spec "Unit not contributing: the sentence, and no form" mounts `selectedUnit {id 9, contributes:false}` with no query, which the server cannot produce, so the test is green for the wrong reason.
+  >    - **Violated Rule:** `requirements.md` R-RPT-014, States: *"Unit not contributing: '<unit> does not contribute to this KPI. You can view every department's report but cannot edit it.'"*; AC.1 *"Each state renders for its persona"*; design §8.1 *"Each state from R-RPT-014 has its own template branch and a test."*
+  >    - **Remediation Suggestion:** Base the check on the server's selection, not on whether the user picked something. For example: `page.selectedUnit?.contributes === false && page.selectedUnit.id === this.selectedUnitId() && this.myReport() === null`. Rewrite the test so it feeds a real server combination: `query: { unitId: '9' }` together with R2 `selectedUnit {id: 9, contributes: false}`. Assert both that `GET_KpiReportPage` was called with `(7, 9)` and that the sentence renders. Run a falsifier: put the old guard back and confirm the new test goes red.
+- **ADVISORY (attempt 1):**
+  1. **Spec gap, reachable:** R2 `PageReport` has no submitter name. After an ODS **Save changes** on a submitted report, the locked summary reads "Submitted on … by <admin>". R-RPT-007 requires the submitter, but the server stores `submitted_by` and does not send it. This is a server contract follow-up in the T-09 area. **Owner decision pending.**
+  2. Implementer assumption 4 is acceptable: PrimeNG controls are used instead of `app-input`, and the headings do not use `.section-title`. Suggested record: a row in the §8.2 mockup-deviation table.
+  3. A member of a non-contributing unit arriving without `?unitId=` sees "Choose a department…" with nothing to choose. This is carried into attempt 2 as `[advisory-grade]`.
+  4. `pickUnit` does not re-read R2 with `unitId`. That is harmless in I1; I2's `sharedWithMe` will need it. **Forward pointer T-19.**
+  5. Dark theme: `--ac-white-1` and `--ac-grey-900` collide. This is an existing repo pattern and out of scope.
+  6. `ng build` style budget not measured. The Leader measures it at the re-run.
+- **Attempt 2:** effort bumped high → xhigh (rework rule). The full FAIL report was passed verbatim.
+
+### T-15 — S2 KPI page — PASS on attempt 2 (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Attempts:** 2. Attempt 1 FAIL is recorded above.
+- **Attempt 2:**
+  - Implementer: sonnet, effort xhigh.
+  - Files changed:
+    - `…/report-kpis/kpi-report-page/kpi-report-page.component.ts`: `notContributing` rewritten.
+    - `…/report-kpis/kpi-report-page/kpi-report-page.component.spec.ts`: the not-contributing test was replaced by two tests whose data the server can produce.
+  - The fix:
+    - **Branch 1**, closing the FAIL: `selectedUnit?.contributes === false && selectedUnit.id === selectedUnitId()`.
+    - **Branch 2**, the `[advisory-grade]` item: R2 `selectedUnit` is null, nothing was picked, the caller is not an editor and no report has `isMine`. The unit named comes from the first entry of R0 `myUnits`. No server change.
+- **Red runs (observed):**
+  - Old guard restored: `✕ Unit not contributing, opened with ?unitId= (the only way R2 returns contributes:false)`. Expected the sentence, received `undefined`. 1 failed, 39 passed.
+  - R0 fallback removed: `✕ Member of a non-contributing unit, no ?unitId=…`. 1 failed, 39 passed.
+  - Both restored. The attempt-1 falsifier paths were not touched.
+- **Implementer verification:**
+  - 433/434 suites, 10298/10298 tests. One suite failed with zero failed tests (`impact-areas.service.spec.ts`), which is the runner flake; it passed alone (13/13).
+  - Lint green. `tsc -p tsconfig.spec.json`: no error in report-kpis.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `Test Suites: 434 passed, 434 total` / `Tests: 10311 passed, 10311 total`.
+  - Lint passes.
+  - `ng build`: Initial total 1.38 MB, under the 2 MB warning. No style-budget warning for any `report-kpis` file.
+  - `alliance-sidebar.component.scss` compiles to 7.58 kB, over the 4 kB warning and under the 8 kB error. It was already over the warning before T-13 (source 7,657 → 7,913 bytes after T-13).
+- **Reviewer (opus, checklist): PASS.**
+  - Branch 1 is driven by the server's selection, and its test is a combination the server can produce. It asserts the call `(7, 9)` and the sentence.
+  - Branch 2 adds no wrong case. Without `unitId`, a null `selectedUnit` with no `isMine` report happens exactly for a member of no contributing unit. `myUnits` is computed for the same reporting year.
+  - The other states did not regress. The named check, conformance to the §8.2 amendment, passes.
+- **ADVISORY (attempt 2):**
+  1. A non-editor with no unit at all (`myUnits: []`) sees "Choose a department…" with no selector. This is reachable, and no R-RPT-014 state covers it. A neutral read-only line was suggested.
+  2. A member of several non-contributing units sees only the first `myUnits` entry named. The sentence is still true.
+  3. A null `reportingYear` would send every non-editor into branch 2. Not reachable: the context load breaks first.
+- **Carried from attempt 1:**
+  - ADVISORY 1, the locked summary naming the admin instead of the submitter, needs a server change. **Owner decision pending.**
+  - ADVISORY 2: mockup deviation, to be recorded at archive.
+  - ADVISORY 4: forward pointer T-19, `pickUnit` must re-read R2 for `sharedWithMe`.
+  - Forward pointer T-14 (Implementer assumption 2): S1 must open S2 with `?unitId=` for a department row. The post-submit banner and *Just updated* belong to S1.
+- **Requirements covered:**
+  - R-RPT-013 Details + AC.1; R-RPT-014 Details + AC.1, every state.
+  - R-RPT-015 Details + AC.1; R-RPT-008 admin-edit UI and AC.2 client half.
+  - R-RPT-007 client half, except the submitter name (advisory 1); R-RPT-005 client half; R-RPT-006 AC.1 client half; R-RPT-010 (server chip text).
+- **spawns:**
+  - Implementer attempt 1: 46 calls, 224,434 tokens, ended complete.
+  - Reviewer attempt 1: 20 calls, 130,246 tokens, ended FAIL.
+  - Implementer attempt 2: 13 calls, 138,041 tokens, ended complete.
+  - Reviewer attempt 2: not reported by host, ended PASS.
+- **Budget running totals:**
+  - Tasks: 14 of 27, counting T-15 as reviewed.
+  - LOC: about 16,400 (T-15 is about +2,100).
+  - Review rounds: 20.
+  - The proportional allowance at 14/27 is about 12,440 LOC and 20.2 rounds, so LOC is about +32% and rounds are on plan. The tripwire check is at T-16.
+- **Still owed before the commit:** owner visual approval against `mockup/s2-kpi-page-submitted.jpg` and `s2-kpi-page-shared-with.jpg` (the parts outside *Shared with*).
+- **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual stop waits for the owner.
+
+### T-11 — Playwright setup, sign-in and a smoke test — IN PROGRESS (blocked on owner sign-in)
+
+- **Date:** 2026-12-14
+- **P-24 decision:** owner, in chat on 2026-12-14: *"para T-11 usa la opción 1"*. The session comes from a `storageState` saved after one manual SSO sign-in. The stub route is not built.
+- **Attempt 1:** Implementer sonnet, effort medium. 20 calls, 103,435 tokens. It ended partial: the report carried `Not Done` with a blocker.
+- **Files changed** (all under `client/research-indicators/`):
+  - New:
+    - `playwright.config.ts`, with three projects:
+      - `setup`: headed, 1440×900.
+      - `desktop-1024`: 1024×800.
+      - `desktop-1440`: 1440×900.
+      - The state file is `e2e/.auth/user.json`. `baseURL` is `http://localhost:4200`, overridable with `E2E_BASE_URL`.
+    - `e2e/auth.setup.ts`: waits up to 5 min for the human sign-in, then saves the state. It never types or stores credentials.
+    - `e2e/smoke.spec.ts`: asserts the header "Welcome, <name>" (Disqualifier guard), `.sidebar` visible and `.sidebar-title` "RESOURCES", after `document.fonts.ready`.
+    - `e2e/tsconfig.json`
+    - `e2e/README.md`
+  - Modified:
+    - `package.json`: devDeps `@playwright/test ^1.66.0` and `@axe-core/playwright ^4.14.1`; scripts `e2e` and `e2e:auth`.
+    - `package-lock.json`
+    - `jest.config.ts`: `<rootDir>/e2e/` added to `testPathIgnorePatterns`.
+    - `.gitignore`: `/e2e/.auth/`, `/e2e/.results/`, `/playwright-report/`.
+  - Not changed: `tsconfig.app.json` and `tsconfig.spec.json`. They already include only `src/**`.
+- **Deviation:** the viewport projects do not declare `dependencies: ['setup']`. Declaring it would force the 5-minute headed sign-in on every run, so the sign-in is a separate script. Accepted: this narrows the run and adds no scope.
+- **Baseline red:** the grep for `playwright` returned 0 hits before the change, as tasks.md says.
+- **Before and after:**
+  - `npm test`: 434 suites / 10311 tests before. After: 432 passed, plus 2 suites (`organizational-structure.component.spec.ts`, `jwt.interceptor.spec.ts`) that failed with zero failed tests, which is the runner flake. Re-run alone, they passed (74 tests). The total reconciles to 10311.
+  - `ng build`: Initial total 1.38 MB before and after.
+  - Lint passes.
+  - `npx tsc -p e2e/tsconfig.json` exits 0.
+- **`npx playwright test --list`:** 3 tests. `[setup] › manual SSO sign-in…` and `[desktop-1024|1440] › smoke.spec.ts › platform home renders the sidebar for a signed-in user`.
+- **Environment side effect:**
+  - `npm i -D` removed the native build of `node_modules/canvas`. With the binary missing, jsdom crashed with `Cannot find module '../build/Release/canvas.node'`.
+  - The Implementer moved the folder out of `node_modules`, to the session scratchpad.
+  - The Leader checked: `npm ls canvas` reports `(empty)`. `canvas` is not in `package.json` or the dependency tree, so it was an extraneous leftover, and jsdom runs without it.
+  - Risk: if a later install recreates a `canvas` folder without the binary, delete it.
+- **Not done** (owed; KZ-014, nothing asserted):
+  - The owner signs in with `npm run e2e:auth` on the native stack.
+  - Then `npm run e2e` gives the green run, expected 2 passed.
+  - The falsifier changes 'RESOURCES' to 'NOPE', expecting 2 failures quoted, then is restored and green.
+- **UNVERIFIED:**
+  - That `storageState` captures the Cognito session. If the tokens live in sessionStorage, the session cannot be reused, which is a Pivot.
+  - The sidebar at 1024 px, given the `hasSmallScreen` mode.
+- **Evidence re-run and Reviewer:** deferred until the sign-in and smoke run exist.
+- **QA hand-off stop:** owner rule from 2026-12-14. Point A (T-01…T-12, commit `98c83f655`) was announced. No new task starts until the owner confirms the Dev deploy.
+- **Point A in Dev:** owner, 2026-12-14: "ya quedo en dev puedes seguir". Execution resumes with T-14.
+
+### T-14 — S1 Report KPIs home — attempt 1 FAIL (rework in progress)
+
+- **Date:** 2026-12-14
+- **Attempt 1:**
+  - Implementer: sonnet, effort high. 34 calls, 232,565 tokens, ended partial (assumption 1 is a cross-task gap, see below).
+  - Reviewer: opus, checklist.
+- **Files (attempt 1):** under `…/report-kpis/`:
+  - Modified: `report-kpis.component.ts`.
+  - New: `report-kpis.component.{html,scss,spec.ts}`, `report-home.util{,.spec}.ts`, `components/reporting-year-strip/*.{ts,scss}`, `components/department-selector/*.ts`.
+  - Diff: +1820 / −5, taken against the pre-T-14 tree snapshot.
+- **Reds (observed):**
+  - F1, `defaultUnitId` branch disabled: 5 of 35 page tests went red, for example `Expected: 2026, 1 / Received: 2026, null`.
+  - F2, `every` instead of `some`: 2 tests went red (util and page, KPI-003).
+  - Both restored.
+  - Not falsified: Show all and the no-match text.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `Test Suites: 1 failed, 435 passed` / `Tests: 10348 passed`. The failed suite, `metadata-panel`, had zero failed tests; re-run alone it gave 4/4. With those, the total of 10352 matches the Implementer.
+  - Lint passes. The hex grep returns no hit.
+  - `ng build`: Initial total 1.38 MB, no budget warning for report-kpis files.
+- **Reviewer verdict: FAIL** (verbatim):
+  > 1. **Discovered Issue:** The search filter is a raw native control (`report-kpis.component.html`, `<input id="homeSearch" type="search" class="filter__input">`), styled by hand in `.filter__input`. The same module's `report-form.component.html:77` already uses `pInputText`.
+  >    * **Violated Rule:** `design.md` §8.2, *STAR form conventions*: "controls are STAR's wrapped PrimeNG components (`app-input`, `dropdown`, `custom-tag`, `custom-progress-bar`), not native controls." §8.3 repeats it: "Native selects and inputs stay in the mockup; the build uses STAR's components (§8.2)."
+  >    * **Remediation Suggestion:** Render the search with `pInputText` (as report-form does), or with STAR's wrapped input if one works without a form body. Then delete the hand-rolled `.filter__input` border, colour and focus rules. Keep `id`, `label for`, `data-testid` and the `(input)` binding so the tests stay valid. `p-select` for the filters and the selector can stay, since this spec has already accepted it as precedent.
+- **The Reviewer confirmed the following against the server:**
+  - The `fakeServer` mirrors `report-read.service.ts` `home()`, so KZ-001 does not apply.
+  - Status filter semantics match per mode.
+  - No numbers are computed on the client.
+  - The selector defaults and the R-RPT-002/003 banners conform.
+  - The heading "KPI Reporting <year>" follows R-RPT-012, which takes precedence over the mockup.
+- **ADVISORY (attempt 1):**
+  1. `history.state.justSubmitted` stays on the history entry, so the banner comes back after a reload or going back. The fix is `history.replaceState` on read or dismiss. Carried into attempt 2 as `[advisory-grade]`.
+  2. Dark mode: `--ac-grey-900` on `--ac-white-1` is about 1:1. This is systemic, in 11 files; to check at the visual review or `/akili-validate`.
+  3. The tile label shows the acronym, not "Your department", for a unit the user cannot edit. Recorded for the owner.
+  4. `pickUnit` does not reset filters or sort; `pickYear` does.
+- **Cross-task gap (Implementer assumption 1):** R-RPT-007 needs the home banner and *Just updated* after a submit. S1 reads `history.state.justSubmitted`, but T-15's S2 never sends it. **Routed as a T-15 follow-up** (an owed item in T-15's own requirements: R-RPT-007 client half), with its own review, after T-14 closes.
+- **Attempt 2:** effort bumped high → xhigh. The FAIL report was passed verbatim.
+
+### T-14 — S1 Report KPIs home — PASS on attempt 2 (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Attempts:** 2. Attempt 1 FAIL is recorded above.
+- **Attempt 2:**
+  - Implementer: sonnet, effort xhigh. 13 calls, 103,653 tokens, ended complete.
+  - Files changed:
+    - `report-kpis.component.{html,scss,ts,spec.ts}`: the search uses `pInputText`, and `.filter__input` is deleted. `history.replaceState` clears `justSubmitted` once read, with a new test.
+    - `components/reporting-year-strip/*.{ts,scss}`: the hand-styled native year buttons became `p-selectbutton`, with `optionDisabled` for the next year and `[allowEmpty]="false"`.
+- **Red (observed):** removing the `clearHistoryState()` call turned the new history test red. Restored → green.
+- **Implementer verification:** 436 suites / 10353 tests. Lint clean. tsc reports no error in touched files. `ng build` shows no warning for these files.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `Test Suites: 1 failed, 435 passed` / `Tests: 10348 passed`. The failed suite, `portfolio-2026-sdg-targets.service.spec.ts`, had zero failed tests; re-run alone it gave 5/5. The total of 10353 matches.
+  - Lint passes. The hex grep returns no hit.
+  - `ng build` Initial total 1.38 MB, no report-kpis warning.
+- **Reviewer (opus, checklist): PASS.**
+  - The FAIL is closed, and no new native control was added.
+  - The `p-selectbutton` keeps R-RPT-003 (tags, earlier year read-only, next year disabled) and its keyboard access.
+  - `replaceState` spreads the existing state, so the router's `navigationId` is kept. This is the Reviewer's reading of Angular 19's router, not a run.
+- **ADVISORY (attempt 2):**
+  1. Two nested `role="group"` elements carry the same label, so a screen reader announces "Reporting year" twice.
+  2. The selected-year look now comes from the Aura theme. Check the contrast of the tag inside the selected toggle, in light and dark, at the visual check.
+  3. The §8.2 wording was ambiguous for non-form filters and toggle groups. Fixed by the spec edit below.
+- **Carried from attempt 1:**
+  - Dark-mode `--ac-grey-900` on `--ac-white-1` (systemic).
+  - Tile label for a unit the user cannot edit (owner).
+  - `pickUnit` does not reset filters.
+- **Decisions made:** execute-time spec edit to `design.md` §8.2, STAR form conventions. A clarifying sentence: where a STAR wrapper is bound to the result form machinery or does not fit (page filter, toggle group, stand-alone report field), the PrimeNG component or directive is used directly; never a native control styled by hand. This records what T-15 and T-14 both shipped and both Reviewers accepted; no requirement's meaning changes. Named check for the next Reviewer brief.
+- **Requirements covered:**
+  - R-RPT-012 Details, scenario, AC.1–AC.3 (client).
+  - R-RPT-003 year strip; R-RPT-002 home banner; R-RPT-010; R-RPT-019 badge mounted.
+  - R-RPT-007 receiving half. The sending half is the T-15 follow-up.
+  - NFR-RPT-004 automated part, deferred to T-16.
+- **spawns:**
+  - Implementer attempt 1: 34 calls, 232,565 tokens, ended partial.
+  - Reviewer attempt 1: 20 calls, 126,438 tokens, ended FAIL.
+  - Implementer attempt 2: 13 calls, 103,653 tokens, ended complete.
+  - Reviewer attempt 2: not reported by host, ended PASS.
+- **Budget running totals:**
+  - Tasks: 15 of 27, counting T-14 as reviewed.
+  - LOC: about 18,300 (T-14 is about +1,850; T-11's tooling is about +100).
+  - Review rounds: 22.
+  - The proportional allowance at 15/27 is about 13,330 LOC and 21.7 rounds, so LOC is about +37% and rounds are on plan. The trend is rising again (+32% → +37%). The tripwire check is at T-16; reported to the owner now.
+- **Still owed before the commit:** owner visual approval against `mockup/s1-home-unit.jpg`.
+
+### T-15 — continuation: submit notifies the home (R-RPT-007 AC.2 sending half) — PASS
+
+- **Date:** 2026-12-14
+- **Why:** owed by T-15, since its own requirements carry the R-RPT-007 client half. Surfaced by T-14 Implementer assumption 1. This is a continuation of T-15, not a rework attempt and not a new task.
+- **continuations:** 2.
+  - (1) Send `justSubmitted` on going home after a successful submit.
+  - (2) Leader decision: a successful Reopen clears it, because the report is a Draft again and the banner would be false.
+- **Files changed** (under `…/report-kpis/kpi-report-page/`):
+  - `kpi-report-page.component.ts`: a `justSubmitted` signal armed only on R4 success and cleared on R5 success, a `homeState` computed, `backHome()` with state, and an optional `onSuccess` on `run()`.
+  - `kpi-report-page.component.html`: the breadcrumb gets `[state]="homeState()"`.
+  - `kpi-report-page.component.spec.ts`: 4 tests: Submit then Back; failed submit gives no state; breadcrumb after submit; Submit then Reopen gives no state.
+  - 144-line diff.
+- **Reds (observed):**
+  - `homeState` always undefined: 2 tests went red (one-argument call received; breadcrumb state undefined).
+  - Reopen clear skipped: 1 test went red (`Received: {"justSubmitted": {"kpiCode": "KPI-003", "kpiYearId": 7}}`).
+  - Both restored.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `Test Suites: 1 failed, 435 passed` / `Tests: 10293 passed`. The failed suite, `alliance-navbar`, had zero failed tests; re-run alone it gave 64/64. The total of 10357 matches the Implementer.
+  - Lint passes.
+- **Reviewer (opus, checklist): PASS, no issues.**
+  - The contract matches S1's read exactly, on both the `navigate` path and the `RouterLink [state]` path.
+  - There is no auto-navigation.
+  - Only a successful submit arms it, and Reopen disarms it.
+  - `kpiCode` is read before the reload.
+- **ADVISORY:** the error-screen *Back to home* also carries the state when a submit succeeded and the reload after it failed. Reachable, and harmless: the report was really submitted.
+- **spawns:** Implementer 11 + 16 calls, 96,454 + 101,218 tokens (two continuations, resumed by message), ended complete. Reviewer not reported by host, ended PASS.
+- **Budget:** review rounds 23. LOC about +150, about 18,450 in total.
+- **T-15 status:** still review PASS. Owner visual approval still owed.
+
+### Owner decisions — 2026-12-14 (Friday deadline)
+
+- **Deadline:** the owner wants the spec finished before **Friday 2026-12-18**.
+- **Visual check, partial:** the owner saw the S1 home in its empty state ("No KPIs are published for 2026 yet", which is correct after the I1 migration) and said it is fine to start. S2 could not be seen, because no KPI-year is published: every 2026 KPI-year is Draft and incomplete, and R2 returns `404` "KPI year not found" for a Draft one.
+- **Commit T-14 and T-15 now:** owner choice. The full visual pass with data moves to T-16 (owner HITL on Dev). Anything found there is fixed in a later commit.
+- **T-17 starts before T-16:** owner choice, a deviation from the approved dependency graph. T-17 is server-only and I1's gate (T-16) waits on the owner's SSO sign-in and a published KPI. Nothing is pushed past point B without the owner.
+- **Fixes requested from the Leader's Chrome check:**
+  1. KPI setup *Data* column: "2 missing" wraps as "missin / g", and the *Objective* header wraps, at 1512 px. This started with T-12's Status column.
+  2. S1 subtitle reads "deadline deadline end of February 2027…". The stored deadline text already starts with "deadline". The client must not repeat the word.
+- **I3 and I4:** the owner has neither SharePoint prerequisites (P-18) nor the Q-13 answer. The plan for Friday is I1 + I2. I3 (T-21…T-24) and I4 (T-25, T-26) stay blocked and are documented as such.

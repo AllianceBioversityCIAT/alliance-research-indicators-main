@@ -1,0 +1,32 @@
+// @akili-spec institutional-performance/kpi-reporting T-14 — tokens only (design §8.2). jsdom cannot judge colour or focus (KZ-017).
+:host {
+  display: block;
+}
+
+.year-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.year-strip__label {
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}
+
+.year-strip__year {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.year-strip__tag {
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-grey-800);
+  background: var(--ac-grey-200);
+}
+

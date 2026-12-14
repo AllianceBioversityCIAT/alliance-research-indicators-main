@@ -505,7 +505,7 @@ Until all three are done in an environment, I3 is not deployed there and the rep
 
 **No new tokens** (2026-12-07, after the design review A-17 and the STAR alignment of the mockup): every colour comes from `client/research-indicators/src/styles/colors.scss`. Components use `var(--ac-…)` or the `.abc-*` / `.atc-*` classes. The contrast of each pair is checked once with a script in the task (≥ 4.5:1) and recorded.
 
-**STAR form conventions** (`styles/custom-fields.scss`, `docs/ux-ui/design.md` §7.1): field labels use `.label` (Space Grotesk 14 px, `--ac-primary-blue-400`); form section headings use `.section-title`; helper text uses `.description`; controls are STAR's wrapped PrimeNG components (`app-input`, `dropdown`, `custom-tag`, `custom-progress-bar`), not native controls.
+**STAR form conventions** (`styles/custom-fields.scss`, `docs/ux-ui/design.md` §7.1): field labels use `.label` (Space Grotesk 14 px, `--ac-primary-blue-400`); form section headings use `.section-title`; helper text uses `.description`; controls are STAR's wrapped PrimeNG components (`app-input`, `dropdown`, `custom-tag`, `custom-progress-bar`), not native controls. *(Clarified 2026-12-14, T-14/T-15 reviews: where a wrapper is bound to the result form machinery or does not fit, as with a page filter, a toggle group or a stand-alone report field, the PrimeNG component or directive is used directly: `pInputText`, `pTextarea`, `p-select`, `p-selectbutton`, `p-button`. A native control styled by hand is never used.)*
 
 | Mockup deviation | Reason | Built as |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-10 incl. T-06a, T-12, T-13 done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-10 incl. T-06a, T-12…T-15 done; T-17 started before T-16 by owner decision 2026-12-14; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -271,7 +271,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `api-design-principles`
 
 ### T-11 — Playwright setup, sign-in and a smoke test
-- **Status:** todo · **Size:** M · **Depends:** none (client tooling)
+- **Status:** in progress — scaffolding done 2026-12-14; owner SSO sign-in + smoke red/green owed (`execution.md`), uncommitted · **Size:** M · **Depends:** none (client tooling)
 - **Requirements:** NFR-RPT-006 (Playwright e2e; proven able to fail before trusted), NFR-RPT-004 *How verified* tooling (`@axe-core/playwright`, two viewports); DC-4, DC-5
 - **Design:** §10 (Playwright row, native stack, local-only), D-RPT-12; P-15, **P-24**
 - **Scope:**
@@ -323,7 +323,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-14 — S1 Report KPIs home
-- **Status:** todo · **Size:** L · **Depends:** T-13
+- **Status:** done (2026-12-14, Reviewer PASS on attempt 2; owner chose to commit before a full visual pass — `execution.md`) · **Size:** L · **Depends:** T-13
 - **Requirements:** R-RPT-012 Details (title/subtitle incl. *deadline not set*; selector: list, `– my department` first, default per persona, read-only pick; tiles per mode; filters incl. dimension limited by area, status semantics per mode, *Clear filters*; table columns, own chip outlined, *Not set* grey, 20 rows then *Show all*, row opens S2, no-match text; states loading / empty / error with retry / closed banner / after-submit banner + *Just updated*), scenario *A unit member opens the home* incl. AND IT MUST list KPI-017 under *All departments* read-only, AC.1, AC.2 (client shows server numbers), AC.3; R-RPT-003 year strip (Open/Closed/Not open yet; earlier year read-only); R-RPT-002 banner on home; R-RPT-007 confirmation banner + *Just updated*; NFR-RPT-004 (keyboard, labels, colour + text, 1024 px with table scrolling in its container) — automated part in T-16
 - **Design:** §8.1 (S1), §8.2, §8.3 (mockup `s1-home-unit.jpg`); §2.2 components `reporting-year-strip`, `department-selector`
 - **Scope:** `report-kpis.component.ts` + `reporting-year-strip` + `department-selector`; signals for state; client-side filtering and sorting over R1 rows; no number computed on the client. Owner visual approval before commit.
@@ -337,7 +337,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-15 — S2 KPI page: header, cards, my department's report, other departments, admin edit
-- **Status:** todo · **Size:** L · **Depends:** T-13
+- **Status:** done (2026-12-14, Reviewer PASS on attempt 2; owner chose to commit before a full visual pass — `execution.md`) · **Size:** L · **Depends:** T-13
 - **Requirements:** R-RPT-013 Details + AC.1 (breadcrumb, calculation box or orange fallback, chips, owner/custodian or *Not assigned*, target card incl. *By unit* note, progress card incl. "Drafts are not counted", no colour-only state); R-RPT-014 Details + AC.1 (value input per unit-of-measure metadata, description hint, buttons, last-saved line, errors above buttons, unit-target line only in *By unit*; states Submitted unit member with *Reopen* / *Back to home*, ODS admin edit, unit not contributing text, reporting closed, read-only unit); R-RPT-015 Details + AC.1 (cards per other unit with fallbacks; *Edit this report* only for ODS editors); R-RPT-008 admin-edit UI (unit selector, *Department report · admin edit*, note on submitted, **Save changes**), AC.2 client half; R-RPT-007 client half (single missing-items message, locked summary text); R-RPT-005 client half (`409` version → alert with **Reload**); R-RPT-006 AC.1 client half (input rules)
 - **Design:** §8.1 (S2, state per persona from `canEdit`, status and `open`), §8.2, §8.3 (mockups `s2-kpi-page-*.jpg`); §2.2 components `report-form`, `other-department-card`
 - **Scope:** `kpi-report-page.component.ts`, `report-form`, `other-department-card`; one template branch and one test per R-RPT-014 state; Save → R3, Submit → R4, Reopen → R5. Owner visual approval before commit.

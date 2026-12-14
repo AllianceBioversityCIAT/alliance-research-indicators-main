@@ -1,0 +1,286 @@
+// @akili-spec institutional-performance/kpi-reporting T-14 — tokens only (design §8.2, §8.3); responsive down to 1024 px with the table
+// scrolling inside its own container (NFR-RPT-004). jsdom cannot judge any of it (KZ-017).
+:host {
+  display: block;
+  width: 100%;
+}
+
+.report-home {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px 32px;
+  background: var(--ac-background);
+}
+
+.report-home__header,
+.report-home__error,
+.report-home__list-head,
+.report-home__filters,
+.report-home__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.report-home__header {
+  justify-content: space-between;
+}
+
+.report-home__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.report-home__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.report-home__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ac-primary-blue-400);
+}
+
+.report-home__subtitle,
+.report-home__note,
+.tile__sub,
+.kpi-meta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}
+
+.report-home__banner {
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ac-warning-fg);
+  background: var(--ac-warning-surface);
+}
+
+.report-home__banner--done {
+  color: var(--ac-green-700);
+  background: var(--ac-green-100);
+}
+
+.report-home__error {
+  align-items: center;
+  padding: 16px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 8px;
+  background: var(--ac-white-1);
+}
+
+.report-home__empty {
+  margin: 0;
+  padding: 24px;
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--ac-grey-800);
+  background: var(--ac-white-1);
+}
+
+.report-home__tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.tile__label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ac-grey-800);
+}
+
+.tile__value {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ac-primary-blue-400);
+}
+
+.report-home__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.report-home__list-head {
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.report-home__list-title {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ac-primary-blue-400);
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ac-grey-800);
+}
+
+.report-home__filters {
+  align-items: flex-end;
+}
+
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filter--search {
+  flex: 1 1 260px;
+}
+
+// The table scrolls inside this container at 1024 px (NFR-RPT-004), never the page.
+.report-home__table-wrap {
+  overflow-x: auto;
+}
+
+.kpi-row {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ac-grey-100);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-light-blue-400);
+    outline-offset: -2px;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.kpi-statement,
+.kpi-dimension,
+.kpi-value {
+  font-weight: 600;
+  color: var(--ac-grey-900);
+}
+
+.not-set {
+  color: var(--ac-grey-800);
+  background: var(--ac-grey-100);
+  padding: 1px 8px;
+  border-radius: 6px;
+}
+
+.col-open {
+  width: 2rem;
+}
+
+.just-updated {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ac-green-600);
+  background: var(--ac-green-100);
+}
+
+.report-home__more {
+  display: flex;
+  justify-content: center;
+}
+
+.unit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// Status pairs as the status chip (design §8.2); the own unit is outlined.
+.unit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.unit-chip--not-started {
+  color: var(--ac-grey-800);
+  background: var(--ac-grey-100);
+}
+
+.unit-chip--draft {
+  color: var(--ac-warning-fg);
+  background: var(--ac-warning-surface);
+}
+
+.unit-chip--submitted {
+  color: var(--ac-green-600);
+  background: var(--ac-green-100);
+}
+
+.unit-chip--mine {
+  border-color: currentColor;
+  border-width: 2px;
+  background: transparent;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .report-home {
+    padding: 16px;
+  }
+
+  .report-home__tiles {
+    grid-template-columns: 1fr;
+  }
+}
