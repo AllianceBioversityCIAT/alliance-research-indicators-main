@@ -11,7 +11,16 @@ export type ReportRuleCode =
   | 'below_min'
   | 'above_max'
   | 'too_many_decimals'
-  | 'not_yes_no';
+  | 'not_yes_no'
+  | 'out_of_range'
+  | 'value_with_entries'
+  | 'entries_not_joint'
+  | 'unit_required'
+  | 'own_unit'
+  | 'unit_not_in_structure'
+  | 'duplicate_unit'
+  | 'entry_value_required'
+  | 'description_required';
 
 export type SubmitMissingKey = 'value' | 'description' | 'evidence';
 
@@ -20,24 +29,53 @@ export interface ReportSnapshot {
   /** Metadata of the KPI-year's unit of measure. */
   unitMetadata: Record<string, boolean | number | string | null>;
   isStar: boolean;
+  /** The KPI-year's joint reporting flag: entries are refused when false (B-7). */
+  jointReporting: boolean;
+  /** The report's own unit: it cannot be named in an entry (R-RPT-020). */
+  ownUnitId: number;
+  /** Of the units the entries name, those with a version covering the reporting year (B-7). */
+  structureUnitIds: readonly number[];
   /** Carried for traceability only; the rules never read them. */
   unitLabel?: string;
   unitCode?: string;
 }
 
 export interface ReportRuleError {
-  field: 'value';
+  field: 'value' | 'sharedContributions';
   rule: ReportRuleCode;
+  /** Zero-based position of the failing entry (`sharedContributions` only). */
+  index?: number;
+  /** The rule failed on the SUM of the entries, not on a typed value (A-7). */
+  ofSum?: true;
+}
+
+/** One shared contribution as the rules see it (R-RPT-020). */
+export interface SharedContributionInput {
+  value: number | null;
+  description: string | null;
+  orgUnitIds: number[];
 }
 
 export interface ReportInput {
   value?: number | null;
+  sharedContributions?: SharedContributionInput[];
   description?: string | null;
   evidenceCount?: number;
 }
 
 /** Storage scale of a report value (design 5.1 step 1: at most 4 decimals). */
 const MAX_DECIMALS = 4;
+
+/** `decimal(18,4)` holds 14 integer digits: |x| < 1e14. */
+const STORAGE_LIMIT = 1e14;
+
+/** Sum of the entry values, in decimal (4-decimal scale), never binary float drift. */
+export const sumOfEntries = (
+  entries: ReadonlyArray<Pick<SharedContributionInput, 'value'>>,
+): number =>
+  Number(
+    entries.reduce((sum, entry) => sum + (entry.value ?? 0), 0).toFixed(4),
+  );
 
 const decimalsOf = (n: number): number => {
   const text = n.toFixed(10).replace(/0+$/, '');
@@ -46,15 +84,73 @@ const decimalsOf = (n: number): number => {
 };
 
 export class ReportRules {
-  /** Field rules for the typed value; an empty value is allowed (draft). */
+  /**
+   * Field rules (design 5.1 step 4). Without entries: the typed value follows
+   * the unit-of-measure metadata; an empty value is allowed (draft). With
+   * entries [I2]: no typed value, joint reporting required (B-7), and each
+   * entry needs units (not the own unit, all in the reporting year structure,
+   * none twice), a value by the unit rules and a description; then the SUM
+   * follows the unit rules too (A-7). Every failure is returned, in entry order.
+   */
   validate(
     snapshot: ReportSnapshot,
-    input: Pick<ReportInput, 'value'>,
+    input: Pick<ReportInput, 'value' | 'sharedContributions'>,
   ): ReportRuleError[] {
-    const value = input.value;
-    if (value === null || value === undefined) return [];
-    const rule = this.checkValue(value, snapshot.unitMetadata);
-    return rule === null ? [] : [{ field: 'value', rule }];
+    const entries = input.sharedContributions ?? [];
+    if (entries.length === 0) {
+      const value = input.value;
+      if (value === null || value === undefined) return [];
+      const rule = this.checkValue(value, snapshot.unitMetadata);
+      return rule === null ? [] : [{ field: 'value', rule }];
+    }
+    if (!snapshot.jointReporting) {
+      return [{ field: 'sharedContributions', rule: 'entries_not_joint' }];
+    }
+    const errors: ReportRuleError[] = [];
+    if (input.value !== null && input.value !== undefined) {
+      errors.push({ field: 'value', rule: 'value_with_entries' });
+    }
+    let valuesOk = true;
+    entries.forEach((entry, index) => {
+      const fail = (rule: ReportRuleCode) =>
+        errors.push({ field: 'sharedContributions', rule, index });
+      if (entry.orgUnitIds.length === 0) fail('unit_required');
+      if (entry.orgUnitIds.includes(snapshot.ownUnitId)) fail('own_unit');
+      if (
+        entry.orgUnitIds.some(
+          (id) =>
+            id !== snapshot.ownUnitId &&
+            !snapshot.structureUnitIds.includes(id),
+        )
+      ) {
+        fail('unit_not_in_structure');
+      }
+      if (new Set(entry.orgUnitIds).size !== entry.orgUnitIds.length) {
+        fail('duplicate_unit');
+      }
+      if (entry.value === null || entry.value === undefined) {
+        valuesOk = false;
+        fail('entry_value_required');
+      } else {
+        const rule = this.checkValue(entry.value, snapshot.unitMetadata);
+        if (rule !== null) {
+          valuesOk = false;
+          fail(rule);
+        }
+      }
+      if (!entry.description || entry.description.trim() === '') {
+        fail('description_required');
+      }
+    });
+    if (valuesOk) {
+      const sum = sumOfEntries(entries);
+      const rule =
+        Math.abs(sum) >= STORAGE_LIMIT
+          ? 'out_of_range'
+          : this.checkValue(sum, snapshot.unitMetadata);
+      if (rule !== null) errors.push({ field: 'value', rule, ofSum: true });
+    }
+    return errors;
   }
 
   /** Ordered missing items for R4 (R-RPT-007). Evidence is checked only when required (I3). */

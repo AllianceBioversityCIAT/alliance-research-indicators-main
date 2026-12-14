@@ -7,9 +7,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { ControlListMetadataService } from '../src/domain/entities/control-lists/control-list-metadata.service';
+import { UpdateKpiDto } from '../src/domain/entities/institutional-kpis/dto/update-kpi.dto';
+import { KpiWriteService } from '../src/domain/entities/institutional-kpis/kpi-write.service';
 import { KpiTargetMode } from '../src/domain/entities/institutional-kpis/institutional-kpis.types';
 import { KpiReportCalculator } from '../src/domain/entities/kpi-reporting/kpi-report.calculator';
+import { KpiReportCountRegistry } from '../src/domain/entities/institutional-kpis/kpi-report-count.registry';
 import { KpiReportHistory } from '../src/domain/entities/kpi-reporting/entities/kpi-report-history.entity';
+import { KpiSharedContributionUnit } from '../src/domain/entities/kpi-reporting/entities/kpi-shared-contribution-unit.entity';
 import { KpiReportingModule } from '../src/domain/entities/kpi-reporting/kpi-reporting.module';
 import { ReportWriteService } from '../src/domain/entities/kpi-reporting/report-write.service';
 import { SecRolesEnum } from '../src/domain/shared/enum/sec_role.enum';
@@ -35,7 +39,12 @@ import {
  *  - the caller is a `RequestUser` literal; `JwtMiddleware`, profile
  *    simulation (`request.user` swapped for the target) and machine tokens are
  *    not exercised;
- *  - increments I2 to I4 (shared contributions, evidence, STAR) do not exist.
+ *  - increments I3 and I4 (evidence, STAR) do not exist; I2 (shared
+ *    contributions, T-17) is covered at the end of this file, without the
+ *    reciprocal warning (T-18) or the read of entries (T-18);
+ *  - the joint-off test runs child 4's real `KpiWriteService`: the refusal
+ *    is asserted on the Published KPI-year; the final success is asserted on
+ *    the same year turned Draft by SQL (see the comment in that test).
  *
  * Isolation (T-02 forward pointer): this suite creates its OWN portfolio,
  * KPIs, KPI-years, org units, staff and users (prefix `__KR6_`, sec_users
@@ -76,6 +85,9 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
   let unitA: number;
   let unitB: number;
   let unitC: number;
+  let unitE: number;
+  let unitEnded: number;
+  let kpiWrite: KpiWriteService;
   let nextKpiNumber = 1;
   const kpiYearIds: number[] = [];
   const kpiIds: number[] = [];
@@ -133,6 +145,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       status?: 'DRAFT' | 'PUBLISHED';
       uom?: number;
       units?: number[];
+      joint?: boolean;
     } = {},
   ): Promise<{ id: number; code: string }> => {
     const number = nextKpiNumber++;
@@ -147,13 +160,14 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       `INSERT INTO institutional_kpi_years
          (kpi_id, portfolio_id, year, indicator_element_id, statement, unit_value_id,
           target_mode, joint_reporting, status, created_at)
-       VALUES (?, ?, ?, ?, 'KR6 statement', ?, 'ORGANIZATION', 0, ?, NOW())`,
+       VALUES (?, ?, ?, ?, 'KR6 statement', ?, 'ORGANIZATION', ?, ?, NOW())`,
       [
         Number(kpi.insertId),
         portfolioId,
         opts.year ?? YEAR,
         indicatorId,
         opts.uom ?? UOM_COUNT,
+        opts.joint ? 1 : 0,
         opts.status ?? 'PUBLISHED',
       ],
     );
@@ -286,6 +300,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     await moduleRef.init();
     service = moduleRef.get(ReportWriteService, { strict: false });
     metadata = moduleRef.get(ControlListMetadataService, { strict: false });
+    kpiWrite = moduleRef.get(KpiWriteService, { strict: false });
 
     // Framework scaffold: one indicator element is all a KPI-year row needs.
     portfolioId = await sf.portfolio('KR6');
@@ -333,6 +348,11 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     unitA = await org.unit('A', version('KR6 Unit A', 'KRA', DA));
     unitB = await org.unit('B', version('KR6 Unit B', 'KRB', DB));
     unitC = await org.unit('C', version('KR6 Unit C', 'KRC', DC));
+    unitE = await org.unit('E', version('KR6 Unit E', 'KRE', DC));
+    // A unit whose only version ended before the reporting year (B-7: not in its structure).
+    unitEnded = await org.unit('X', [
+      { from: 2019, to: 2020, name: 'KR6 Unit Ended', acronym: 'KRX' },
+    ]);
 
     await secUser(1, DA, 'Dana', 'Alpha');
     await secUser(2, DB, 'Boris', 'Beta');
@@ -355,6 +375,13 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     try {
       await restoreSwitch();
       if (dataSource?.isInitialized) {
+        if (kpiIds.length > 0) {
+          // child 4's update (the joint-off tests) writes a change-log row per KPI
+          await dataSource.query(
+            `DELETE FROM institutional_kpi_change_log WHERE kpi_id IN (${kpiIds.map(() => '?').join(', ')})`,
+            kpiIds,
+          );
+        }
         if (kpiYearIds.length > 0) {
           const marks = kpiYearIds.map(() => '?').join(', ');
           await dataSource.query(
@@ -1184,6 +1211,394 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       expect(await reportCount(kyB.id)).toBe(1);
       expect(await historyOf(kyA.id, unitA)).toHaveLength(1);
       expect(await historyOf(kyB.id, unitA)).toHaveLength(1);
+    });
+  });
+
+  describe('shared contributions (kpi-reporting T-17, R-RPT-020)', () => {
+    const entry = (
+      value: number,
+      orgUnitIds: number[],
+      description = 'Shared work',
+    ) => ({ value, description, orgUnitIds });
+
+    /** The stored entries of a report with their units, by SELECT (KZ-001: rows, not calls). */
+    const entriesOf = async (kpiYearId: number, unitId: number) => {
+      const rows: Row[] = await dataSource.query(
+        `SELECT s.id, s.value, s.description, s.position,
+                GROUP_CONCAT(u.org_unit_id ORDER BY u.org_unit_id) AS units
+           FROM institutional_kpi_shared_contributions s
+           JOIN institutional_kpi_reports r ON r.id = s.report_id
+           LEFT JOIN institutional_kpi_shared_contribution_units u ON u.shared_contribution_id = s.id
+          WHERE r.kpi_year_id = ? AND r.org_unit_id = ?
+          GROUP BY s.id ORDER BY s.position`,
+        [kpiYearId, unitId],
+      );
+      return rows.map((row) => ({
+        value: row.value,
+        description: row.description,
+        position: Number(row.position),
+        units: String(row.units).split(',').map(Number),
+      }));
+    };
+    const countFor = async (kpiYearId: number) =>
+      (await kpiCounts(kpiYearId)).sharedContributions;
+    const kpiCounts = async (kpiYearId: number) => {
+      const registry = moduleRef.get(KpiReportCountRegistry, {
+        strict: false,
+      });
+      return (await registry.countByKpiYearIds([kpiYearId]))[kpiYearId];
+    };
+    const failureRules = (refused: { message: Row }): Array<[string, string]> =>
+      (refused.message.errors as Row[]).map((e) => [e.field, e.rule]);
+
+    it('scenario Two shared entries (values 1 and 3): the value is the SUM 4, entries and their units are stored, history snapshots the list, and the provider counts 2 entries', async () => {
+      const ky = await kpiYear({ joint: true });
+      const view = await service.save(dirA, ky.id, unitA, {
+        rowVersion: null,
+        description: 'Joint work',
+        sharedContributions: [
+          entry(1, [unitB, unitC], 'With B and C'),
+          entry(3, [unitE], 'With E'),
+        ],
+      });
+      expect(view).toMatchObject({ status: 'DRAFT', value: 4, rowVersion: 1 });
+      expect((await reportOf(ky.id, unitA))[0].value).toBe('4.0000');
+      expect(await entriesOf(ky.id, unitA)).toEqual([
+        {
+          value: '1.0000',
+          description: 'With B and C',
+          position: 1,
+          units: [unitB, unitC].sort((a, b) => a - b),
+        },
+        { value: '3.0000', description: 'With E', position: 2, units: [unitE] },
+      ]);
+      const history = await historyOf(ky.id, unitA);
+      expect(history).toHaveLength(1);
+      expect(history[0].changes.sharedContributions).toEqual({
+        old: [],
+        new: [
+          {
+            value: 1,
+            description: 'With B and C',
+            orgUnitIds: [unitB, unitC].sort((a, b) => a - b),
+          },
+          { value: 3, description: 'With E', orgUnitIds: [unitE] },
+        ],
+      });
+      expect(history[0].changes.value).toEqual({ old: null, new: 4 });
+      // R-RPT-017: entries (2), not units (3) and not reports (1)
+      expect(await kpiCounts(ky.id)).toEqual({
+        reports: 1,
+        sharedContributions: 2,
+      });
+    });
+
+    it('a typed value together with entries is a 400 and no row is written (falsifier a)', async () => {
+      const ky = await kpiYear({ joint: true });
+      const refused = await refusal(
+        service.save(dirA, ky.id, unitA, {
+          rowVersion: null,
+          value: 9,
+          sharedContributions: [entry(1, [unitC])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(failureRules(refused)).toEqual([['value', 'value_with_entries']]);
+      expect(await reportCount(ky.id)).toBe(0);
+      expect(await countFor(ky.id)).toBe(0);
+    });
+
+    it("the report's own unit in an entry is a 400 and no row is written (falsifier b: PISA naming PISA)", async () => {
+      const ky = await kpiYear({ joint: true });
+      const refused = await refusal(
+        service.save(dirA, ky.id, unitA, {
+          rowVersion: null,
+          sharedContributions: [entry(1, [unitC]), entry(1, [unitE, unitA])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(failureRules(refused)).toEqual([
+        ['sharedContributions[1].orgUnitIds', 'own_unit'],
+      ]);
+      expect(await reportCount(ky.id)).toBe(0);
+      expect(await countFor(ky.id)).toBe(0);
+    });
+
+    it('entries on a KPI-year without joint reporting are a 400 (B-7)', async () => {
+      const ky = await kpiYear();
+      const refused = await refusal(
+        service.save(dirA, ky.id, unitA, {
+          rowVersion: null,
+          sharedContributions: [entry(1, [unitC])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(failureRules(refused)).toEqual([
+        ['sharedContributions', 'entries_not_joint'],
+      ]);
+      expect(await reportCount(ky.id)).toBe(0);
+    });
+
+    it('a unit that does not exist, or whose versions all ended before the reporting year, is a 400 (B-7)', async () => {
+      const ky = await kpiYear({ joint: true });
+      const ghost = 2147000000;
+      for (const unit of [ghost, unitEnded]) {
+        const refused = await refusal(
+          service.save(dirA, ky.id, unitA, {
+            rowVersion: null,
+            sharedContributions: [entry(1, [unitC, unit])],
+          }),
+        );
+        expect(refused.status).toBe(400);
+        expect(failureRules(refused)).toEqual([
+          ['sharedContributions[0].orgUnitIds', 'unit_not_in_structure'],
+        ]);
+      }
+      expect(await reportCount(ky.id)).toBe(0);
+    });
+
+    it('A-7: the SUM follows the unit rules on the real metadata (Percentage 60 + 60 is refused, 60 + 40 is saved as 100)', async () => {
+      const ky = await kpiYear({ joint: true, uom: UOM_PERCENT });
+      const refused = await refusal(
+        service.save(dirA, ky.id, unitA, {
+          rowVersion: null,
+          sharedContributions: [entry(60, [unitC]), entry(60, [unitE])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(failureRules(refused)).toEqual([['value', 'above_max']]);
+      expect(await reportCount(ky.id)).toBe(0);
+      expect(
+        await service.save(dirA, ky.id, unitA, {
+          rowVersion: null,
+          sharedContributions: [entry(60, [unitC]), entry(40, [unitE])],
+        }),
+      ).toMatchObject({ value: 100 });
+    });
+
+    it('replacing and removing entries: the set is replaced, [] removes all and makes the value typeable (AC.2); an identical re-send writes nothing', async () => {
+      const ky = await kpiYear({ joint: true });
+      await service.save(dirA, ky.id, unitA, {
+        rowVersion: null,
+        sharedContributions: [entry(1, [unitC]), entry(3, [unitE])],
+      });
+      const same = await service.save(dirA, ky.id, unitA, {
+        rowVersion: 1,
+        sharedContributions: [entry(1, [unitC]), entry(3, [unitE])],
+      });
+      expect(same.rowVersion).toBe(1);
+      expect(await historyOf(ky.id, unitA)).toHaveLength(1);
+
+      const replaced = await service.save(dirA, ky.id, unitA, {
+        rowVersion: 1,
+        sharedContributions: [entry(2, [unitB], 'only')],
+      });
+      expect(replaced).toMatchObject({ value: 2, rowVersion: 2 });
+      expect(await entriesOf(ky.id, unitA)).toEqual([
+        { value: '2.0000', description: 'only', position: 1, units: [unitB] },
+      ]);
+      // the replaced entries' unit rows went with them (CASCADE): by SELECT
+      const orphans: Row[] = await dataSource.query(
+        `SELECT COUNT(*) AS n FROM institutional_kpi_shared_contribution_units u
+          WHERE NOT EXISTS (SELECT 1 FROM institutional_kpi_shared_contributions s WHERE s.id = u.shared_contribution_id)`,
+      );
+      expect(Number(orphans[0].n)).toBe(0);
+
+      const typed = await refusal(
+        service.save(dirA, ky.id, unitA, { rowVersion: 2, value: 9 }),
+      );
+      expect(failureRules(typed)).toEqual([['value', 'value_with_entries']]);
+
+      const removed = await service.save(dirA, ky.id, unitA, {
+        rowVersion: 2,
+        sharedContributions: [],
+      });
+      expect(removed).toMatchObject({ value: null, rowVersion: 3 });
+      expect(await entriesOf(ky.id, unitA)).toEqual([]);
+      expect(
+        await service.save(dirA, ky.id, unitA, { rowVersion: 3, value: 9 }),
+      ).toMatchObject({ value: 9, rowVersion: 4 });
+      expect(await historyOf(ky.id, unitA)).toHaveLength(4);
+    });
+
+    it('submit locks the entries with the report; an ODS admin edit replaces them and stays Submitted (ADMIN_EDIT)', async () => {
+      const ky = await kpiYear({ joint: true });
+      await service.submit(dirA, ky.id, unitA, {
+        rowVersion: null,
+        description: 'd',
+        sharedContributions: [entry(1, [unitC]), entry(3, [unitE])],
+      });
+      expect((await reportOf(ky.id, unitA))[0]).toMatchObject({
+        status: 'SUBMITTED',
+        value: '4.0000',
+      });
+      const locked = await refusal(
+        service.save(dirA, ky.id, unitA, {
+          rowVersion: 1,
+          sharedContributions: [entry(9, [unitC])],
+        }),
+      );
+      expect(locked.status).toBe(409);
+      expect(await entriesOf(ky.id, unitA)).toHaveLength(2);
+
+      const edited = await service.save(odsAdmin, ky.id, unitA, {
+        rowVersion: 1,
+        sharedContributions: [entry(5, [unitC], 'corrected')],
+      });
+      expect(edited).toMatchObject({ status: 'SUBMITTED', value: 5 });
+      const history = await historyOf(ky.id, unitA);
+      expect(history.map((h) => h.action)).toEqual(['SUBMIT', 'ADMIN_EDIT']);
+      expect(history[1].changes.sharedContributions.new).toEqual([
+        { value: 5, description: 'corrected', orgUnitIds: [unitC] },
+      ]);
+    });
+
+    it('all or nothing: a failing entry-unit insert rolls back the report, the history and the entries', async () => {
+      const ky = await kpiYear({ joint: true });
+      const original = EntityManager.prototype.insert;
+      const spy = jest
+        .spyOn(EntityManager.prototype, 'insert')
+        .mockImplementation(function (
+          this: EntityManager,
+          target: any,
+          values: any,
+        ) {
+          if (target === KpiSharedContributionUnit)
+            throw new Error('injected unit failure');
+          return original.call(this, target, values);
+        });
+      try {
+        await expect(
+          service.save(dirA, ky.id, unitA, {
+            rowVersion: null,
+            sharedContributions: [entry(1, [unitC])],
+          }),
+        ).rejects.toThrow('injected unit failure');
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await reportCount(ky.id)).toBe(0);
+      expect(await countFor(ky.id)).toBe(0);
+      expect(await historyOf(ky.id, unitA)).toHaveLength(0);
+    });
+
+    it('R-RPT-022 AC.2: reciprocal submitted entries (A: 4 naming B + 3 naming C = 7; B: 4 naming A) calculate to 11, nothing is subtracted', async () => {
+      const ky = await kpiYear({ joint: true });
+      await service.submit(dirA, ky.id, unitA, {
+        rowVersion: null,
+        description: 'A',
+        sharedContributions: [entry(4, [unitB]), entry(3, [unitC])],
+      });
+      await service.submit(dirB, ky.id, unitB, {
+        rowVersion: null,
+        description: 'B',
+        sharedContributions: [entry(4, [unitA])],
+      });
+      const rows: Row[] = await dataSource.query(
+        `SELECT r.org_unit_id, r.status, r.value, s.value AS entry_value
+           FROM institutional_kpi_reports r
+           LEFT JOIN institutional_kpi_shared_contributions s ON s.report_id = r.id
+          WHERE r.kpi_year_id = ?`,
+        [ky.id],
+      );
+      const byUnit = new Map<number, Row[]>();
+      for (const row of rows) {
+        const list = byUnit.get(Number(row.org_unit_id)) ?? [];
+        list.push(row);
+        byUnit.set(Number(row.org_unit_id), list);
+      }
+      const reports = [...byUnit.values()].map((list) => ({
+        orgUnitId: Number(list[0].org_unit_id),
+        status: list[0].status,
+        value: Number(list[0].value),
+        entries: list.map((row) => ({
+          value: Number(row.entry_value),
+          orgUnitIds: [],
+        })),
+      }));
+      const out = new KpiReportCalculator().compute(
+        {
+          target: null,
+          targetMode: KpiTargetMode.ORGANIZATION,
+          units: [unitA, unitB].map((orgUnitId) => ({
+            orgUnitId,
+            unitTarget: null,
+          })),
+          unitOfMeasure: { label: 'Count', code: 'COUNT', aggregation: 'SUM' },
+          direction: {
+            label: 'Increase',
+            code: 'INCREASE',
+            lowerIsBetter: false,
+          },
+          starValue: null,
+          isStar: false,
+        },
+        reports,
+      );
+      expect(out.value).toBe(11);
+    });
+
+    it('R-RPT-017 AC.1 / R-KPI-012 / falsifier c: turning joint reporting OFF with one entry is 409 naming the count; after the entry is removed it succeeds', async () => {
+      const ky = await kpiYear({ joint: true });
+      await service.save(dirA, ky.id, unitA, {
+        rowVersion: null,
+        sharedContributions: [entry(1, [unitC])],
+      });
+      // child 4 refuses a joint-off edit with the real provider's count. The
+      // refusal is asserted on the Published year (the state reports exist in).
+      const toDraft = () =>
+        dataSource.query(
+          `UPDATE institutional_kpi_years SET status = 'DRAFT' WHERE id = ?`,
+          [ky.id],
+        );
+      const versionOf = async (): Promise<number> =>
+        Number(
+          (
+            await dataSource.query(
+              'SELECT row_version FROM institutional_kpi_years WHERE id = ?',
+              [ky.id],
+            )
+          )[0].row_version,
+        );
+      const jointOff = async () =>
+        kpiWrite.update(ky.id, {
+          rowVersion: await versionOf(),
+          jointReporting: false,
+        } as unknown as UpdateKpiDto);
+      const jointOf = async (): Promise<number> =>
+        Number(
+          (
+            await dataSource.query(
+              'SELECT joint_reporting FROM institutional_kpi_years WHERE id = ?',
+              [ky.id],
+            )
+          )[0].joint_reporting,
+        );
+
+      const refused = await refusal(jointOff());
+      expect(refused.status).toBe(409);
+      expect(refused.message).toMatchObject({
+        field: 'jointReporting',
+        sharedContributions: 1,
+      });
+      expect(await jointOf()).toBe(1);
+
+      await service.save(dirA, ky.id, unitA, {
+        rowVersion: 1,
+        sharedContributions: [],
+      });
+      expect(await countFor(ky.id)).toBe(0);
+      // Observed: with no entries left, the same edit on the Published year is
+      // still refused, now for `published_incomplete` (this minimal fixture is
+      // not complete), so the success half runs on the year turned Draft by SQL.
+      const incomplete = await refusal(jointOff());
+      expect(incomplete.message).toMatchObject({
+        rule: 'published_incomplete',
+      });
+      expect(await jointOf()).toBe(1);
+      await toDraft();
+      await jointOff();
+      expect(await jointOf()).toBe(0);
     });
   });
 });

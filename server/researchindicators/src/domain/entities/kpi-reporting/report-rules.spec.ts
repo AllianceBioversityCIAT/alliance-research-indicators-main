@@ -4,6 +4,7 @@ import {
   ReportRuleCode,
   ReportSnapshot,
   SubmitMissingKey,
+  sumOfEntries,
 } from './report-rules';
 
 /**
@@ -13,6 +14,8 @@ import {
  */
 
 type Meta = ReportSnapshot['unitMetadata'];
+
+const OWN = 41;
 
 const PERCENT: Meta = { value_type: 'percent', min: 0, max: 100, decimals: 1 };
 const COUNT: Meta = { value_type: 'integer', min: 0, max: null, decimals: 0 };
@@ -32,6 +35,9 @@ const snap = (
 ): ReportSnapshot => ({
   unitMetadata,
   isStar,
+  jointReporting: false,
+  ownUnitId: OWN,
+  structureUnitIds: [],
   unitLabel: label,
   unitCode: code,
 });
@@ -219,6 +225,237 @@ describe('ReportRules (R-RPT-006, R-RPT-007)', () => {
           star,
         ),
       ).toStrictEqual(['description']);
+    });
+  });
+});
+
+/**
+ * Shared contribution entries (R-RPT-020, design 5.1 step 4, A-7, B-7). Expected
+ * rules are literals from the requirement text; the fixtures use values 1 and 3
+ * so a count-instead-of-sum bug cannot hide (task disqualifier).
+ */
+describe('ReportRules shared contributions (R-RPT-020)', () => {
+  const rules = new ReportRules();
+  const DMOS = 51;
+  const DT = 52;
+  const ADG = 53;
+
+  const joint = (
+    meta: Meta,
+    tweak: (s: ReportSnapshot) => ReportSnapshot,
+    over: Partial<ReportSnapshot> = {},
+  ): ReportSnapshot =>
+    tweak({
+      ...snap(meta),
+      jointReporting: true,
+      structureUnitIds: [OWN, DMOS, DT, ADG],
+      ...over,
+    });
+  const entry = (
+    value: number | null,
+    orgUnitIds: number[],
+    description: string | null = 'shared work',
+  ) => ({ value, description, orgUnitIds });
+  const rulesOf = (
+    errors: ReturnType<ReportRules['validate']>,
+  ): Array<[string, string, number | undefined]> =>
+    errors.map((e) => [e.field, e.rule, e.index]);
+
+  describe.each(passes)('validate with entries (%s)', (_n, tweak) => {
+    it('accepts the two-entry scenario (DMOS + DT value 1, ADG value 1)', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rules.validate(s, {
+          sharedContributions: [entry(1, [DMOS, DT]), entry(1, [ADG])],
+        }),
+      ).toStrictEqual([]);
+    });
+
+    it('refuses the own unit with its entry index (scenario BUT: PISA cannot be picked)', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            sharedContributions: [entry(1, [DMOS]), entry(1, [DT, OWN])],
+          }),
+        ),
+      ).toStrictEqual([['sharedContributions', 'own_unit', 1]]);
+    });
+
+    it('refuses an entry with no unit', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(rules.validate(s, { sharedContributions: [entry(1, [])] })),
+      ).toStrictEqual([['sharedContributions', 'unit_required', 0]]);
+    });
+
+    it('refuses a unit that is not in the reporting year structure (B-7)', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, { sharedContributions: [entry(1, [DMOS, 999])] }),
+        ),
+      ).toStrictEqual([['sharedContributions', 'unit_not_in_structure', 0]]);
+    });
+
+    it('refuses the same unit twice in one entry', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            sharedContributions: [entry(1, [DMOS, DMOS])],
+          }),
+        ),
+      ).toStrictEqual([['sharedContributions', 'duplicate_unit', 0]]);
+    });
+
+    it.each([[''], ['   '], [null]])(
+      'refuses a blank description (%j)',
+      (description) => {
+        const s = joint(COUNT, tweak);
+        expect(
+          rulesOf(
+            rules.validate(s, {
+              sharedContributions: [entry(1, [DMOS], description)],
+            }),
+          ),
+        ).toStrictEqual([['sharedContributions', 'description_required', 0]]);
+      },
+    );
+
+    it('refuses an entry without a value', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, { sharedContributions: [entry(null, [DMOS])] }),
+        ),
+      ).toStrictEqual([['sharedContributions', 'entry_value_required', 0]]);
+    });
+
+    it('applies the unit-of-measure rules to each entry value (Count: no decimals)', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            sharedContributions: [entry(1, [DMOS]), entry(1.5, [DT])],
+          }),
+        ),
+      ).toStrictEqual([['sharedContributions', 'too_many_decimals', 1]]);
+    });
+
+    it('refuses a typed value while entries exist (R-RPT-020)', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            value: 5,
+            sharedContributions: [entry(1, [DMOS])],
+          }),
+        ),
+      ).toStrictEqual([['value', 'value_with_entries', undefined]]);
+    });
+
+    it('treats a null value with entries as not typed', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rules.validate(s, {
+          value: null,
+          sharedContributions: [entry(1, [DMOS])],
+        }),
+      ).toStrictEqual([]);
+    });
+
+    it('refuses entries on a KPI without joint reporting, and reports only that (B-7)', () => {
+      const s = joint(COUNT, tweak, { jointReporting: false });
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            value: 5,
+            sharedContributions: [entry(1, [OWN])],
+          }),
+        ),
+      ).toStrictEqual([
+        ['sharedContributions', 'entries_not_joint', undefined],
+      ]);
+    });
+
+    it('validates the SUM against the unit rules: 60 + 60 on a 0-100 percentage (A-7)', () => {
+      const s = joint(PERCENT, tweak);
+      const errors = rules.validate(s, {
+        sharedContributions: [entry(60, [DMOS]), entry(60, [DT])],
+      });
+      expect(rulesOf(errors)).toStrictEqual([
+        ['value', 'above_max', undefined],
+      ]);
+      expect(errors[0].ofSum).toBe(true);
+    });
+
+    it('accepts entries whose sum is exactly the maximum: 60 + 40', () => {
+      const s = joint(PERCENT, tweak);
+      expect(
+        rules.validate(s, {
+          sharedContributions: [entry(60, [DMOS]), entry(40, [DT])],
+        }),
+      ).toStrictEqual([]);
+    });
+
+    it('refuses a Yes/No sum of 2 (1 + 1): the sum is not Yes or No', () => {
+      const s = joint(YESNO, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            sharedContributions: [entry(1, [DMOS]), entry(1, [DT])],
+          }),
+        ),
+      ).toStrictEqual([['value', 'not_yes_no', undefined]]);
+    });
+
+    it('refuses a sum that does not fit the storage column', () => {
+      const s = joint(USD, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            sharedContributions: [
+              entry(99999999999999, [DMOS]),
+              entry(99999999999999, [DT]),
+            ],
+          }),
+        ),
+      ).toStrictEqual([['value', 'out_of_range', undefined]]);
+    });
+
+    it('returns every failing entry, not only the first', () => {
+      const s = joint(COUNT, tweak);
+      expect(
+        rulesOf(
+          rules.validate(s, {
+            sharedContributions: [entry(1, []), entry(1, [OWN], '')],
+          }),
+        ),
+      ).toStrictEqual([
+        ['sharedContributions', 'unit_required', 0],
+        ['sharedContributions', 'own_unit', 1],
+        ['sharedContributions', 'description_required', 1],
+      ]);
+    });
+
+    it('an empty list is no entries: the typed value is validated as before', () => {
+      const s = joint(PERCENT, tweak);
+      expect(
+        rulesOf(rules.validate(s, { value: 101, sharedContributions: [] })),
+      ).toStrictEqual([['value', 'above_max', undefined]]);
+      expect(
+        rules.validate(s, { value: 5, sharedContributions: [] }),
+      ).toStrictEqual([]);
+    });
+  });
+
+  describe('sumOfEntries', () => {
+    it('adds the values (1 and 3 give 4, never the count 2)', () => {
+      expect(sumOfEntries([entry(1, [DMOS]), entry(3, [DT])])).toBe(4);
+    });
+    it('adds in decimal, not binary floating point (0.1 + 0.2 = 0.3)', () => {
+      expect(sumOfEntries([entry(0.1, [DMOS]), entry(0.2, [DT])])).toBe(0.3);
     });
   });
 });

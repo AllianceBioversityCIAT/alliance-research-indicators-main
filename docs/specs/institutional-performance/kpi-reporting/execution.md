@@ -1274,3 +1274,116 @@
   1. KPI setup *Data* column: "2 missing" wraps as "missin / g", and the *Objective* header wraps, at 1512 px. This started with T-12's Status column.
   2. S1 subtitle reads "deadline deadline end of February 2027…". The stored deadline text already starts with "deadline". The client must not repeat the word.
 - **I3 and I4:** the owner has neither SharePoint prerequisites (P-18) nor the Q-13 answer. The plan for Friday is I1 + I2. I3 (T-21…T-24) and I4 (T-25, T-26) stay blocked and are documented as such.
+
+### Owner-requested client fixes (2026-12-14) — PASS, awaiting owner visual approval before commit
+
+- **Scope:** Fix 1, the KPI setup table (T-12 surface): the Data column broke "missin/g" mid-word and the Objective header wrapped badly. Fix 2, the Report KPIs home (T-14 surface): the subtitle read "deadline deadline …" because the stored deadline text already starts with that word.
+- **Attempts:** 1 (akili-implementer, sonnet, medium). **Reviewer:** akili-reviewer (opus): **PASS**, no issues.
+- **Files changed:**
+  - `kpi-setup/components/kpi-table/kpi-table.component.{html,scss}`
+  - `kpi-setup/kpi-setup-list.component.spec.ts`
+  - `report-kpis/report-home.util{,.spec}.ts`
+  - `report-kpis/report-kpis.component.{ts,html,spec.ts}`
+- **Change:**
+  - Fix 1: `overflow-wrap: anywhere` → `break-word`; `kpi-col--objective|data|status` min-widths; Data `nowrap`; table min-width 72rem.
+  - Fix 2: pure `normalizeDeadline` strips a leading whole word "deadline"; one `deadline()` computed feeds both the subtitle and the tile.
+- **Red observed (Implementer):** removing the strip regex failed 4 tests (3 helper cases, plus the page spec counting "deadline" 2 vs 1).
+- **Evidence re-run (Leader, non-author):** **VERIFIED**
+  - jest on report-kpis + kpi-setup: 20 suites / 680 tests passed.
+  - `npx eslint` on both folders: clean.
+  - Implementer full suite: 10354 passed. One SIGSEGV runner flake was re-run green.
+  - `ng build`: no new budget warning.
+  - The full client suite re-measure is deferred until the T-17 server worker reports (concurrency rule).
+- **Leader visual check (Chrome, 1512 px, live Dev data):**
+  - The subtitle reads "Annual report · deadline end of February 2027 (to be confirmed) · …", with one "deadline".
+  - KPI setup: "2 missing", "3 missing" and "4 missing" each sit on one line; the Objective header is on one line; the Status chip fits.
+  - Not checked at 1024 px: the window resize did not apply.
+  - Not checked: dark theme.
+- **ADVISORY (reviewer, recorded only):**
+  - (1) "deadline-driven …" would lose "deadline-".
+  - (2) `overflow-wrap: break-word` applies to every resizable cell, so a long unbroken token can widen the table instead of wrapping.
+  - (3) The repeated `:host ::ng-deep` selectors follow the file's existing pattern.
+- spawns: implementer 13 calls, 100451 tokens, ended complete; reviewer 7 calls, 52950 tokens, ended complete.
+- **Full client suite re-measure (Leader, after the T-17 worker finished):**
+  - 434 of 436 suites passed, 10319 tests passed, 0 failed.
+  - The 2 failed suites were `person-name.util`, `date-format.util`. They are runner flakes, with zero failed tests. Re-run alone, 49/49 passed.
+  - Total 10368, which is the Implementer's 10354 plus the 14 `custom-tag` tests its run lost to a SIGSEGV. **VERIFIED.**
+
+## T-17 — Shared contributions: schema, rules, write, provider count (2026-12-14) — PASS
+
+- **Order deviation:** T-17 was started before T-16, at the owner's decision on 2026-12-14 (Friday deadline; T-16 waits on the owner's SSO sign-in and a published KPI-year).
+- **Attempt 1:** akili-implementer (sonnet, effort high). No client files were touched.
+- **Files:**
+  - New: `db/migrations/1797000000005-createKpiSharedContributions.ts` and its spec in `db/migration-specs/`; `entities/kpi-shared-contribution.entity.ts`; `entities/kpi-shared-contribution-unit.entity.ts`.
+  - Modified: `report-rules{,.spec}.ts`, `report-write.service{,.spec}.ts`, `dto/save-report.dto.ts`, `dto/report-write.dto.spec.ts`, `kpi-report-count.provider.ts`, `kpi-report.calculator{,.spec}.ts`, `entities/kpi-reporting.entities.spec.ts`, `test/kpi-reporting-write.integration-spec.ts`, `test/kpi-reporting-providers.integration-spec.ts`.
+- **P-8 settle check:**
+  - `origin/dev` latest migration: `1797000000004`.
+  - `origin/staging` and `origin/main` latest migration: `1796915981034`.
+  - So `…005` is newest.
+- **Migration:** run on the scratch DB only (`ari_scratch_test`, 127.0.0.1:3307): up, then down, then up again.
+  - FK `report_id` CASCADE, `contribution_id` CASCADE, `org_unit_id` RESTRICT.
+  - Scratch DB is left with `…005` applied.
+- **Reds observed (K-004):**
+  - Rules spec: stub ignoring entries; expected `value_with_entries`, received `[]`.
+  - Service spec: 16 new tests red.
+  - Integration falsifiers on scratch MySQL, each restored after:
+    - (a) `value_with_entries` dropped → 200 instead of 400.
+    - (b) own-unit check dropped → 200.
+    - (c) provider returns 0 → child-4 update 200 instead of 409.
+  - Calculator mutation: 7 + 4 → 10 instead of 11.
+- **Disqualifier:** met. Fixture values 1 and 3 assert 4, never 2.
+- **Evidence re-run (Leader, non-author): VERIFIED.**
+  - Server `npm test -- --silent`: 560 suites / 7365 tests passed.
+  - `npm run test:integration -- kpi-reporting institutional-kpis`: 12 suites / 169 tests passed.
+  - `npx eslint`: clean on all 16 touched files.
+  - `npm run build`: OK.
+  - The Implementer's full integration run had 9 failing non-KPI suites, all pre-existing. Eight are the known `result_id` drift list. `org-structure-lifecycle` was reproduced failing on a clean `7e003a636`.
+- **Reviewers (parallel lens mode, migration surface, akili-reviewer opus ×2):**
+  - Lens A (conformance + reliability + risk): **PASS**.
+  - Lens B (conformance + resilience/data integrity): **PASS**.
+- **Judgment calls, accepted by both reviewers:**
+  - `duplicate_unit`: otherwise the composite primary key gives a 500.
+  - `out_of_range` for a sum ≥ 1e14: protects `decimal(18,4)`.
+  - Missing entry value or description: refused with a 400 at the DTO.
+  - `[]` with no typed value: the derived value is nulled.
+  - Migration `down` refuses while entries exist.
+  - 4 orphan scratch change-log rows deleted; the `afterAll` now cleans up.
+- **Assumptions (Implementer, verbatim summary):**
+  - The R3/R4 response does not carry entries.
+  - The joint-off test turns the KPI-year Draft by SQL.
+  - `test:e2e` was not run (T-17 adds no HTTP surface).
+- **Execute-time spec edit (Leader, 2026-12-14):**
+  - Lens B found that no task returns a unit's own stored entries. T-18's scope had only `sharedWithMe[]`. Without the entries, T-19's editor cannot show saved entries after a reload, and the *Shared with …* card text (R-RPT-015) has no data.
+  - Amended `design.md` §4 R2 row and `tasks.md` T-18 Scope: R2 `reports[].sharedContributions[]`. This fulfils R-RPT-020 and R-RPT-015 and does not change their meaning.
+  - Correction-closure sweep: `reports[]` and `KpiReportPage` appear nowhere else in the spec.
+  - To be carried as a named conformance check into the T-18 Reviewer brief.
+- **Leader-directed fix (KZ-014):**
+  - Lens A showed that the joint-off test comment claims Draft is needed "so completeness does not answer first". In `kpi-write.service.ts` the joint-off check runs first, so the claim is unseen and wrong.
+  - Sent back to the same Implementer: assert the 409 on Published, correct the comments, re-run falsifier (c). Spy restore moved to `try/finally` [advisory-grade].
+  - This is not a FAIL, so no attempt is consumed. Recorded as a continuation.
+- **ADVISORY (recorded only):**
+  - A3: `loadEntries` INNER JOIN hides an entry that has no units. Unreachable, because `unit_required` refuses it.
+  - A4 / B3: float summation drifts near 1e14. No new exposure.
+  - A5: re-ordered entries count as a change; T-19 should send entries in a stable order.
+  - B2: design §5.8 says "one grouped query"; the code runs two queries.
+  - B4: T-20 HITL should cover joint-off on a real Published KPI-year.
+  - B5: `replaceEntries` hard-deletes and does not write `updated_by`. Accepted: the history row's whole-list snapshot is the audit record.
+  - B6: carried-over entries are not re-checked against the year structure. Note for I4 or any future structure-edit path.
+- **continuations: 1** (KZ-014 comment fix + `try/finally` spy restore):
+  - The Implementer observed the ordering: on the **Published** year, 409 `{field:'jointReporting', sharedContributions:1}` with no SQL status change.
+  - With the entry removed, Published is still refused with `published_incomplete`, so only the success half turns the year Draft by SQL, after the Published assertions.
+  - Falsifier (c) re-run against the new assertion: red on `expect(refused.message).toMatchObject({ field: 'jointReporting', sharedContributions: 1 })`. With the count at 0 the response is a 409 `published_incomplete`, so the shape check is the discriminator.
+  - Comments now state only observed behaviour.
+  - Leader re-run: integration on kpi-reporting + institutional-kpis 12 suites / 169 tests passed; eslint clean; the false wording is gone (`grep` returns 0). **VERIFIED.**
+- **spawns:**
+  - implementer 92 calls, 281950 tokens, ended partial (assumptions only);
+  - implementer continuation 5 calls, ended complete (cumulative 293583 tokens);
+  - reviewer lens A 16 calls, 124322 tokens, ended complete;
+  - reviewer lens B 17 calls, 130639 tokens, ended complete.
+- **Requirements covered:** R-RPT-020 server half (AC.1, AC.2), R-RPT-017 AC.1, R-KPI-012 (joint-off fires), A-7, B-7, R-RPT-009 (whole-list history).
+- **Budget running totals:**
+  - Tasks: 16 of 27 (T-17 done; T-16 still owed).
+  - LOC: about 21,100 (the client fixes are about +70; T-17 is about +2,550).
+  - Review rounds: 25 (client fixes 1, T-17 two lenses).
+  - The proportional allowance at 16/27 is about 14,220 LOC and 23.1 rounds, so LOC is about **+48%** and rounds about +8%.
+  - Projection for the in-scope remainder (T-16, T-18, T-19, T-20) is about 7,000 LOC, so about 28,000 for I1+I2 alone against the 24,000 budgeted for all four increments. **Budget tripwire reached — escalated to the owner (not auto-approved).**

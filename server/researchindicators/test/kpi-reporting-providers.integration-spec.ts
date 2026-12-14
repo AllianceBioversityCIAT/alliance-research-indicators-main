@@ -25,8 +25,8 @@ import {
  *
  * KZ-017, what this file cannot reach: no controller or HTTP stack, so "409"
  * is the `ConflictException` the service throws (T-10/T-11 own the status
- * mapping); the joint-off block cannot fire (sharedContributions is 0 until I2,
- * T-17); the caller is not authenticated.
+ * mapping); the joint-off block is proven with real entries in
+ * `kpi-reporting-write.integration-spec.ts` (T-17); the caller is not authenticated.
  *
  * Isolation: own portfolio, KPIs, KPI-years, units, one sec_user (prefix
  * `__KR8_`, sec_users 9_108_000_001); deletes exactly those ids in afterAll.

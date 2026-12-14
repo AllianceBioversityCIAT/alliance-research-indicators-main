@@ -371,7 +371,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 ### Increment 2 — Shared contributions
 
 ### T-17 — Shared contributions: schema, rules, save, counts
-- **Status:** todo · **Size:** L · **Depends:** T-16
+- **Status:** done (2026-12-14; started before T-16 by owner decision) · **Size:** L · **Depends:** T-16
 - **Requirements:** R-RPT-020 Details (section only for joint-reporting KPI-years; each entry ≥ 1 unit, value by unit-of-measure rules, description required; saved with the report in draft/submit/admin edit; value = sum, read-only; typed value with entries → `400`; locked on submit), scenario *Two shared entries* incl. BUT must NOT allow PISA to be picked, AC.1 server half (own unit `400`), AC.2 server half (sum; removing all entries makes the value typeable); R-RPT-017 AC.1 second clause (joint off with one entry → `409`); R-RPT-022 AC.2 (plain sum with reciprocal entries — calculator test with entries); R-RPT-009 (entries in history snapshots)
 - **Design:** §3.2 (two tables), §3.5 (`1797000000005`), §5.1 steps 4 and 6, §5.8 (`sharedContributions` count); §17 A-7, A-16, B-7
 - **Scope:** migration + entities; `ReportRules` entry rules incl. non-joint KPI → `400` (B-7), unit ids that do not exist in the reporting year's structure → `400` (B-7), sum validated against the unit-of-measure rules (A-7); write pipeline replaces entries; provider counts entries.
@@ -388,7 +388,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Status:** todo · **Size:** M · **Depends:** T-17
 - **Requirements:** R-RPT-021 Details (other units' entries naming the unit or a sub-unit, any status incl. Draft, with the status chip; never added to the value; receiving unit need not contribute), AC.1, AC.2 server half; R-RPT-022 Details (non-blocking warning when a reciprocal entry exists, any status, sub-units included; the save succeeds), scenario *Africa sees what SPEC reported with it* incl. AND IT MUST NOT add 4 to Africa's value, scenario *Warning on a reciprocal entry* incl. BUT must NOT reduce the KPI value, AC.1
 - **Design:** §5.6 (reciprocal warnings), §5.7, §7.1 (`descendants`); P-12; §17 B-4, B-6
-- **Scope:** `OrgStructureReadService.descendants(unitId, year)` over versions active in that year (B-4); R2 `sharedWithMe[]`; `ReportRules.reciprocalWarnings` on R3 **and** R4 (B-6).
+- **Scope:** `OrgStructureReadService.descendants(unitId, year)` over versions active in that year (B-4); R2 `sharedWithMe[]`; R2 `reports[].sharedContributions[]` — each report's own stored entries, needed by T-19's editor and the *Shared with …* card text (execute-time amendment 2026-12-14, T-17 lens-B review); `ReportRules.reciprocalWarnings` on R3 **and** R4 (B-6).
 - **Tests:** integration: sub-unit inactivated mid-year still counted for that year; *Shared with* lists a Draft entry with its chip; Africa's value unchanged; warning present on save and on submit, absent without a reciprocal entry.
 - **Falsifier:** use `findActiveChildren(versions, unitId, fromYear)` unchanged → the mid-year-inactivated sub-unit case differs → red; return warnings from R3 only → the submit case has none → red.
 - **Red run:** observed at baseline — `grep -c 'descendants(' …/org-structure-read.service.ts` → `0` (`94aedd940`). Behavioral red predicted — greenfield artifact (observed in T-18).

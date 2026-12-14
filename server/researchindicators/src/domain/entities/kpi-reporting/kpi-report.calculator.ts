@@ -18,6 +18,12 @@ export interface CalcReport {
   orgUnitId: number;
   status: KpiReportStatus;
   value: number | null;
+  /**
+   * Shared contribution entries of the report (R-RPT-020). Carried for
+   * traceability only: `value` already IS their sum, and the calculator never
+   * pairs, subtracts or re-adds entries (R-RPT-022, design 5.6).
+   */
+  entries?: ReadonlyArray<{ value: number; orgUnitIds: number[] }>;
 }
 
 export interface UnitProgress {

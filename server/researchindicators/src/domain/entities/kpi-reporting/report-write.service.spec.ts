@@ -27,6 +27,12 @@ const KPI_YEAR_ID = 500;
 const UNIT = 41;
 const OTHER_UNIT = 42;
 const OUTSIDE_UNIT = 99;
+// Units that entries may name (R-RPT-020 scenario: PISA is the report's own unit).
+const DMOS = 51;
+const DT = 52;
+const ADG = 53;
+const NOT_IN_STRUCTURE = 999; // `resolve` answers { missing: true }
+const ENDED_UNIT = 998; // exists, no version covers the year
 
 const COUNT_META = { value_type: 'integer', min: 0, max: null, decimals: 0 };
 const PERCENT_META = {
@@ -46,6 +52,14 @@ interface Scenario {
   editor: boolean;
   capacity: { allowed: boolean; capacity: string | null };
   metadata: Record<string, boolean | number | string | null>;
+  /** Entries already stored on `report` (R-RPT-020), seeded into the fake store. */
+  storedEntries: StoredEntry[];
+}
+
+interface StoredEntry {
+  value: string;
+  description: string;
+  units: number[];
 }
 
 const base = (): Scenario => ({
@@ -55,6 +69,7 @@ const base = (): Scenario => ({
     year: YEAR,
     status: 'PUBLISHED',
     unit_value_id: 2,
+    joint_reporting: 0,
   },
   code: 'KPI-003',
   contributing: [UNIT, OTHER_UNIT],
@@ -64,6 +79,7 @@ const base = (): Scenario => ({
   editor: false,
   capacity: { allowed: true, capacity: 'BOF' },
   metadata: COUNT_META,
+  storedEntries: [],
 });
 
 const reportRow = (over: Row = {}): Row => ({
@@ -101,13 +117,25 @@ const UNIT_LABELS: Record<number, string> = {
   [UNIT]: 'BOF',
   [OTHER_UNIT]: 'PISA',
   [OUTSIDE_UNIT]: 'XYZ',
+  [DMOS]: 'DMOS',
+  [DT]: 'DT',
+  [ADG]: 'ADG',
 };
 
 const harness = (scenario: Scenario, failInsertInto?: string) => {
-  const store: { report: Row | null; history: Row[] } = {
+  const store: { report: Row | null; history: Row[]; entries: Row[] } = {
     report: scenario.report ? { ...scenario.report } : null,
     history: [],
+    entries: scenario.storedEntries.map((entry, index) => ({
+      id: 700 + index,
+      report_id: 100,
+      value: entry.value,
+      description: entry.description,
+      position: index + 1,
+      units: [...entry.units],
+    })),
   };
+  let nextEntryId = 800;
   const resolveValue = (key: string, value: unknown, current?: Row) => {
     if (typeof value !== 'function') return value;
     const text = String(value());
@@ -131,18 +159,66 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
       if (/FROM institutional_kpi_reports\b/.test(sql)) {
         return store.report ? [{ ...store.report }] : [];
       }
+      if (/FROM institutional_kpi_shared_contributions\b/.test(sql)) {
+        // One row per (entry, unit), ordered by position then unit, as the real join.
+        return [...store.entries]
+          .sort((a, b) => a.position - b.position)
+          .flatMap((entry) =>
+            [...entry.units]
+              .sort((a, b) => a - b)
+              .map((unit) => ({
+                id: entry.id,
+                value: entry.value,
+                description: entry.description,
+                position: entry.position,
+                org_unit_id: unit,
+              })),
+          );
+      }
       if (/FROM sec_users\b/.test(sql)) {
         const user = USERS[Number(params[0])];
         return user ? [user] : [];
       }
       throw new Error(`fake manager: unexpected SQL ${sql}`);
     }),
-    insert: jest.fn(async (target: { name: string }, values: Row) => {
+    delete: jest.fn(async (target: { name: string }, criteria: Row) => {
+      if (target.name !== 'KpiSharedContribution') {
+        throw new Error(`fake manager: delete from ${target.name}`);
+      }
+      store.entries = store.entries.filter(
+        (entry) => entry.report_id !== criteria.report_id,
+      );
+      return { affected: 1 };
+    }),
+    insert: jest.fn(async (target: { name: string }, values: Row | Row[]) => {
       if (target.name === failInsertInto) {
         throw new Error(`${failInsertInto} write failed`);
       }
+      if (target.name === 'KpiSharedContribution') {
+        const row = values as Row;
+        const id = nextEntryId++;
+        store.entries.push({
+          id,
+          report_id: row.report_id,
+          value: row.value,
+          description: row.description,
+          position: row.position,
+          units: [],
+        });
+        return { identifiers: [{ id }], generatedMaps: [], raw: {} };
+      }
+      if (target.name === 'KpiSharedContributionUnit') {
+        for (const row of values as Row[]) {
+          const entry = store.entries.find(
+            (e) => e.id === row.shared_contribution_id,
+          );
+          if (!entry) throw new Error('fake manager: unit of a missing entry');
+          entry.units.push(row.org_unit_id);
+        }
+        return { identifiers: [], generatedMaps: [], raw: {} };
+      }
       const resolved: Row = {};
-      for (const [key, value] of Object.entries(values)) {
+      for (const [key, value] of Object.entries(values as Row)) {
         resolved[key] = resolveValue(key, value);
       }
       if (target.name === 'KpiReport') {
@@ -180,12 +256,14 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
         const before = {
           report: store.report ? { ...store.report } : null,
           history: store.history.map((h) => ({ ...h })),
+          entries: store.entries.map((e) => ({ ...e, units: [...e.units] })),
         };
         try {
           return await work(manager);
         } catch (error) {
           store.report = before.report;
           store.history = before.history;
+          store.entries = before.entries;
           throw error;
         }
       },
@@ -216,12 +294,18 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
   };
   const orgStructure = {
     resolve: jest.fn(async (ids: number[]) =>
-      ids.map((id) => ({
-        id,
-        code: `ORG-${id}`,
-        year: YEAR,
-        version: { acronym: UNIT_LABELS[id], name: `Unit ${id}` },
-      })),
+      ids.map((id) =>
+        id === NOT_IN_STRUCTURE
+          ? { id, missing: true }
+          : id === ENDED_UNIT
+            ? { id, code: `ORG-${id}`, year: YEAR, version: null }
+            : {
+                id,
+                code: `ORG-${id}`,
+                year: YEAR,
+                version: { acronym: UNIT_LABELS[id], name: `Unit ${id}` },
+              },
+      ),
     ),
   };
   const service = new ReportWriteService(
@@ -232,7 +316,7 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
     controlLists as never,
     orgStructure as never,
   );
-  return { service, store, access, switchResolver, manager };
+  return { service, store, access, switchResolver, manager, orgStructure };
 };
 
 const unitUser: RequestUser = {
@@ -1083,6 +1167,430 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
       ).rejects.toThrow('KpiReport write failed');
       expect(store.report).toBeNull();
       expect(store.history).toEqual([]);
+    });
+  });
+
+  describe('shared contributions (R-RPT-020, design 5.1 steps 4 and 6, A-7, B-7)', () => {
+    const jointKpi = () => ({
+      ...base().kpiYear,
+      joint_reporting: 1,
+    });
+    const jointBase = (): Scenario => ({ ...base(), kpiYear: jointKpi() });
+    const entry = (
+      value: number,
+      orgUnitIds: number[],
+      description = 'Shared work',
+    ) => ({ value, description, orgUnitIds });
+    const stored = (e: Row) => ({
+      value: e.value,
+      description: e.description,
+      position: e.position,
+      units: [...e.units].sort((a: number, b: number) => a - b),
+    });
+
+    it('scenario Two shared entries: value is the SUM (1 + 3 = 4, not the count 2), entries are stored in order, history snapshots the whole list', async () => {
+      const { service, store } = harness(jointBase());
+      const view = await call(service, 'save', unitUser, {
+        rowVersion: null,
+        description: 'd',
+        sharedContributions: [
+          entry(1, [DMOS, DT], 'With DMOS and DT'),
+          entry(3, [ADG]),
+        ],
+      });
+      expect(view.value).toBe(4);
+      expect(store.report).toMatchObject({ value: '4.0000' });
+      expect(store.entries.map(stored)).toEqual([
+        {
+          value: '1.0000',
+          description: 'With DMOS and DT',
+          position: 1,
+          units: [DMOS, DT],
+        },
+        {
+          value: '3.0000',
+          description: 'Shared work',
+          position: 2,
+          units: [ADG],
+        },
+      ]);
+      expect(store.entries.every((e) => e.report_id === 100)).toBe(true);
+      expect(store.history).toHaveLength(1);
+      expect(store.history[0].changes).toEqual({
+        value: { old: null, new: 4 },
+        description: { old: null, new: 'd' },
+        status: { old: null, new: 'DRAFT' },
+        sharedContributions: {
+          old: [],
+          new: [
+            {
+              value: 1,
+              description: 'With DMOS and DT',
+              orgUnitIds: [DMOS, DT],
+            },
+            { value: 3, description: 'Shared work', orgUnitIds: [ADG] },
+          ],
+        },
+      });
+    });
+
+    it('scenario Two shared entries with value 1 and 1: the value is 2', async () => {
+      const { service } = harness(jointBase());
+      const view = await call(service, 'save', unitUser, {
+        rowVersion: null,
+        sharedContributions: [entry(1, [DMOS, DT]), entry(1, [ADG])],
+      });
+      expect(view.value).toBe(2);
+    });
+
+    it('a typed value together with entries -> 400 value_with_entries, nothing saved (falsifier a)', async () => {
+      const { service, store } = harness(jointBase());
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: null,
+          value: 9,
+          sharedContributions: [entry(1, [DMOS])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message).toMatchObject({
+        field: 'value',
+        errors: [{ field: 'value', rule: 'value_with_entries' }],
+      });
+      expect(store.report).toBeNull();
+      expect(store.entries).toEqual([]);
+      expect(store.history).toEqual([]);
+    });
+
+    it('a typed value while STORED entries exist and none are sent -> 400 too', async () => {
+      const { service, store } = harness({
+        ...jointBase(),
+        report: reportRow({ value: '4.0000', description: 'd' }),
+        storedEntries: [{ value: '4.0000', description: 'x', units: [DMOS] }],
+      });
+      const refused = await refusal(
+        call(service, 'save', unitUser, { rowVersion: 1, value: 9 }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message).toMatchObject({
+        errors: [{ rule: 'value_with_entries' }],
+      });
+      expect(store.report).toMatchObject({ value: '4.0000', row_version: 1 });
+    });
+
+    it("the report's own unit in an entry -> 400 own_unit at that entry; nothing saved (falsifier b, scenario BUT)", async () => {
+      const { service, store } = harness(jointBase());
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: null,
+          sharedContributions: [entry(1, [DMOS]), entry(1, [DT, UNIT])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message).toMatchObject({
+        field: 'sharedContributions[1].orgUnitIds',
+        errors: [
+          {
+            field: 'sharedContributions[1].orgUnitIds',
+            rule: 'own_unit',
+            index: 1,
+          },
+        ],
+      });
+      expect(store.report).toBeNull();
+      expect(store.entries).toEqual([]);
+    });
+
+    it('entries on a KPI-year without joint reporting -> 400 entries_not_joint (B-7)', async () => {
+      const { service, store } = harness(base());
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: null,
+          sharedContributions: [entry(1, [DMOS])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message).toMatchObject({
+        field: 'sharedContributions',
+        errors: [{ field: 'sharedContributions', rule: 'entries_not_joint' }],
+      });
+      expect(store.report).toBeNull();
+    });
+
+    it.each([
+      ['a unit that does not exist', NOT_IN_STRUCTURE],
+      ['a unit with no version covering the reporting year', ENDED_UNIT],
+    ])(
+      '%s -> 400 unit_not_in_structure (B-7); the structure is read for the KPI-year',
+      async (_name, unit) => {
+        const { service, store, orgStructure } = harness(jointBase());
+        const refused = await refusal(
+          call(service, 'save', unitUser, {
+            rowVersion: null,
+            sharedContributions: [entry(1, [DMOS, unit])],
+          }),
+        );
+        expect(refused.message).toMatchObject({
+          errors: [
+            {
+              field: 'sharedContributions[0].orgUnitIds',
+              rule: 'unit_not_in_structure',
+            },
+          ],
+        });
+        expect(orgStructure.resolve).toHaveBeenCalledWith(
+          expect.arrayContaining([DMOS, unit]),
+          YEAR,
+        );
+        expect(store.report).toBeNull();
+      },
+    );
+
+    it('the SUM follows the unit rules (A-7): 60 + 60 on a 0-100 percentage -> 400 naming the sum', async () => {
+      const { service, store } = harness({
+        ...jointBase(),
+        metadata: PERCENT_META,
+      });
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: null,
+          sharedContributions: [entry(60, [DMOS]), entry(60, [DT])],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message).toMatchObject({
+        field: 'value',
+        errors: [
+          {
+            field: 'value',
+            rule: 'above_max',
+            message: 'the sum of the shared contributions must be at most 100',
+          },
+        ],
+      });
+      expect(store.report).toBeNull();
+    });
+
+    it('an entry value follows the unit rules and names its entry (Count with a decimal)', async () => {
+      const { service } = harness(jointBase());
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: null,
+          sharedContributions: [entry(1, [DMOS]), entry(1.5, [DT])],
+        }),
+      );
+      expect(refused.message).toMatchObject({
+        errors: [
+          {
+            field: 'sharedContributions[1].value',
+            rule: 'too_many_decimals',
+            index: 1,
+            message: 'shared contribution 2: value must be a whole number',
+          },
+        ],
+      });
+    });
+
+    it('a blank description -> 400 description_required at that entry', async () => {
+      const { service } = harness(jointBase());
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: null,
+          sharedContributions: [entry(1, [DMOS], '   ')],
+        }),
+      );
+      expect(refused.message).toMatchObject({
+        errors: [
+          {
+            field: 'sharedContributions[0].description',
+            rule: 'description_required',
+          },
+        ],
+      });
+    });
+
+    it('sending different entries REPLACES the stored set, bumps the version and records old and new lists', async () => {
+      const { service, store } = harness({
+        ...jointBase(),
+        report: reportRow({ value: '4.0000', description: 'd' }),
+        storedEntries: [
+          { value: '1.0000', description: 'first', units: [DMOS] },
+          { value: '3.0000', description: 'second', units: [ADG, DT] },
+        ],
+      });
+      const view = await call(service, 'save', unitUser, {
+        rowVersion: 1,
+        sharedContributions: [entry(2, [DT], 'only one now')],
+      });
+      expect(view.value).toBe(2);
+      expect(view.rowVersion).toBe(2);
+      expect(store.entries.map(stored)).toEqual([
+        {
+          value: '2.0000',
+          description: 'only one now',
+          position: 1,
+          units: [DT],
+        },
+      ]);
+      expect(store.history).toHaveLength(1);
+      expect(store.history[0]).toMatchObject({ action: 'SAVE_DRAFT' });
+      expect(store.history[0].changes).toEqual({
+        value: { old: 4, new: 2 },
+        sharedContributions: {
+          old: [
+            { value: 1, description: 'first', orgUnitIds: [DMOS] },
+            { value: 3, description: 'second', orgUnitIds: [DT, ADG] },
+          ],
+          new: [{ value: 2, description: 'only one now', orgUnitIds: [DT] }],
+        },
+      });
+    });
+
+    it('re-sending the identical entries changes nothing: no write, no history, no version bump (R-RPT-009 AC.1)', async () => {
+      const { service, store, manager } = harness({
+        ...jointBase(),
+        report: reportRow({ value: '4.0000', description: 'd' }),
+        storedEntries: [
+          { value: '1.0000', description: 'first', units: [DMOS] },
+          { value: '3.0000', description: 'second', units: [ADG, DT] },
+        ],
+      });
+      const view = await call(service, 'save', unitUser, {
+        rowVersion: 1,
+        sharedContributions: [
+          entry(1, [DMOS], 'first'),
+          entry(3, [DT, ADG], 'second'),
+        ],
+      });
+      expect(view.rowVersion).toBe(1);
+      expect(store.history).toEqual([]);
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(store.entries).toHaveLength(2);
+    });
+
+    it('omitting sharedContributions keeps the stored entries and their sum (only the description changes)', async () => {
+      const { service, store } = harness({
+        ...jointBase(),
+        report: reportRow({ value: '4.0000', description: 'd' }),
+        storedEntries: [
+          { value: '1.0000', description: 'first', units: [DMOS] },
+          { value: '3.0000', description: 'second', units: [ADG] },
+        ],
+      });
+      const view = await call(service, 'save', unitUser, {
+        rowVersion: 1,
+        description: 'new text',
+      });
+      expect(view.value).toBe(4);
+      expect(store.entries).toHaveLength(2);
+      expect(Object.keys(store.history[0].changes)).toEqual(['description']);
+    });
+
+    it('removing all entries makes the value typeable again (AC.2): [] clears the sum, then a typed value is accepted', async () => {
+      const first = harness({
+        ...jointBase(),
+        report: reportRow({ value: '4.0000', description: 'd' }),
+        storedEntries: [
+          { value: '1.0000', description: 'first', units: [DMOS] },
+          { value: '3.0000', description: 'second', units: [ADG] },
+        ],
+      });
+      const removed = await call(first.service, 'save', unitUser, {
+        rowVersion: 1,
+        sharedContributions: [],
+      });
+      expect(removed.value).toBeNull();
+      expect(first.store.entries).toEqual([]);
+      expect(first.store.history[0].changes).toMatchObject({
+        value: { old: 4, new: null },
+        sharedContributions: {
+          new: [],
+          old: [
+            { value: 1, description: 'first', orgUnitIds: [DMOS] },
+            { value: 3, description: 'second', orgUnitIds: [ADG] },
+          ],
+        },
+      });
+
+      const second = harness({
+        ...jointBase(),
+        report: reportRow({ value: '4.0000', description: 'd' }),
+        storedEntries: [{ value: '4.0000', description: 'x', units: [DMOS] }],
+      });
+      const typed = await call(second.service, 'save', unitUser, {
+        rowVersion: 1,
+        value: 7,
+        sharedContributions: [],
+      });
+      expect(typed.value).toBe(7);
+      expect(second.store.entries).toEqual([]);
+    });
+
+    it('submit: entries satisfy the value requirement, the report becomes Submitted and then the unit cannot change its entries (locked, R-RPT-008)', async () => {
+      const { service, store } = harness(jointBase());
+      const submitted = await call(service, 'submit', unitUser, {
+        rowVersion: null,
+        description: 'd',
+        sharedContributions: [entry(1, [DMOS]), entry(3, [ADG])],
+      });
+      expect(submitted).toMatchObject({ status: 'SUBMITTED', value: 4 });
+      expect(store.history[0]).toMatchObject({ action: 'SUBMIT' });
+      const locked = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: 1,
+          sharedContributions: [entry(9, [DT])],
+        }),
+      );
+      expect(locked.status).toBe(409);
+      expect(store.entries.map(stored).map((e) => e.value)).toEqual([
+        '1.0000',
+        '3.0000',
+      ]);
+    });
+
+    it('an ODS editor edits the entries of a Submitted report: stays Submitted, ADMIN_EDIT, sum recomputed', async () => {
+      const { service, store } = harness({
+        ...jointBase(),
+        editor: true,
+        capacity: { allowed: true, capacity: 'Admin' },
+        report: reportRow({
+          status: 'SUBMITTED',
+          value: '1.0000',
+          description: 'd',
+          submitted_by: 7,
+          submitted_at: new Date('2026-03-02T09:00:00'),
+        }),
+        storedEntries: [{ value: '1.0000', description: 'x', units: [DMOS] }],
+      });
+      const view = await call(service, 'save', adminUser, {
+        rowVersion: 1,
+        sharedContributions: [entry(1, [DMOS], 'x'), entry(3, [DT], 'y')],
+      });
+      expect(view).toMatchObject({ status: 'SUBMITTED', value: 4 });
+      expect(store.history[0]).toMatchObject({ action: 'ADMIN_EDIT' });
+      expect(store.entries).toHaveLength(2);
+    });
+
+    it('all or nothing: a failing entry insert rolls back the report, the history and the entries', async () => {
+      const { service, store } = harness(
+        {
+          ...jointBase(),
+          report: reportRow({ value: '1.0000', description: 'd' }),
+          storedEntries: [{ value: '1.0000', description: 'x', units: [DMOS] }],
+        },
+        'KpiSharedContributionUnit',
+      );
+      await expect(
+        call(service, 'save', unitUser, {
+          rowVersion: 1,
+          sharedContributions: [entry(2, [DT])],
+        }),
+      ).rejects.toThrow('KpiSharedContributionUnit write failed');
+      expect(store.report).toMatchObject({ value: '1.0000', row_version: 1 });
+      expect(store.history).toEqual([]);
+      expect(store.entries.map(stored)).toEqual([
+        { value: '1.0000', description: 'x', position: 1, units: [DMOS] },
+      ]);
     });
   });
 });
