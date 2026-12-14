@@ -8,6 +8,7 @@ import { StrategyFrameworkModule } from '../strategy-framework/strategy-framewor
 import { InstitutionalKpisModule } from './institutional-kpis.module';
 import { InstitutionalKpisController } from './institutional-kpis.controller';
 import { KpiReadService } from './kpi-read.service';
+import { KpiReportLookup } from './kpi-report-lookup';
 import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 
 /**
@@ -70,6 +71,15 @@ describe('InstitutionalKpisModule wiring (T-05, KZ-017)', () => {
   it('declares the controller, so the route node has handlers to mount (T-11)', () => {
     expect(Reflect.getMetadata('controllers', InstitutionalKpisModule)).toEqual(
       [InstitutionalKpisController],
+    );
+  });
+
+  it('provides and exports the singleton report-lookup port, so the reporting module can register into it (kpi-reporting T-07)', () => {
+    expect(Reflect.getMetadata('providers', InstitutionalKpisModule)).toContain(
+      KpiReportLookup,
+    );
+    expect(Reflect.getMetadata('exports', InstitutionalKpisModule)).toContain(
+      KpiReportLookup,
     );
   });
 });

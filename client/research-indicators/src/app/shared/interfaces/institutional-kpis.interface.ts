@@ -24,6 +24,9 @@ export interface KpiContext {
 
 export type KpiTargetMode = 'ORGANIZATION' | 'BY_UNIT';
 
+/** Publication status of a KPI year (R-RPT-001). Only PUBLISHED ones are reportable; the client never derives it. */
+export type KpiYearStatus = 'DRAFT' | 'PUBLISHED';
+
 /** A control-list value with its typed metadata (`unit.metadata.value_type`, `level.metadata.allows_smt`). */
 export interface KpiValueView {
   id: number;
@@ -77,6 +80,7 @@ export interface KpiListRow {
   units: KpiUnitView[];
   /** Ordered labels of every missing item. */
   completeness: string[];
+  status: KpiYearStatus;
 }
 
 export interface KpiIndicatorView {
@@ -122,6 +126,7 @@ export interface KpiYearDetail {
   units: KpiUnitView[];
   /** Ordered labels of every missing item. */
   completeness: string[];
+  status: KpiYearStatus;
   rowVersion: number;
   lastUpdated: { by: string | null; at: string | null };
   reports: number;
@@ -197,6 +202,10 @@ export interface KpiConflictPayload {
   changedAt?: string | null;
   rowVersion?: number;
   retryable?: boolean;
+  /** R-RPT-001: the 409 of Publish and of an edit to a Published KPI year lists the labels of every missing item. */
+  missing?: string[];
+  /** R-RPT-001: the 409 of Back to draft carries the blocking report count. */
+  reports?: number;
 }
 
 /** The three summary cards of the selected YEAR (R-KPI-018). */
@@ -244,7 +253,7 @@ export interface KpiCarryForwardResult {
   withoutObjective: number;
 }
 
-export type KpiChangeAction = 'seed' | 'create' | 'update' | 'move' | 'delete' | 'carry_forward' | 'deadline';
+export type KpiChangeAction = 'seed' | 'create' | 'update' | 'move' | 'delete' | 'carry_forward' | 'deadline' | 'publish' | 'unpublish';
 
 /**
  * K8. One audit entry. `changes` is what the server stored, passed through untouched: field entries are `{ old, new }`,

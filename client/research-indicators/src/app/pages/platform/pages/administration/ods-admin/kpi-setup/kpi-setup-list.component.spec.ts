@@ -61,14 +61,16 @@ const buildRows = () => [
     level: KPI_LEVEL_TACTICAL,
     presentToSmt: false,
     units: [u2],
-    completeness: ['Owner']
+    completeness: ['Owner'],
+    status: 'PUBLISHED'
   }),
   kpiRow({
     code: 'KPI-9',
     indicator: { id: 201, code: '2.1', name: 'Indicator twenty-one' },
     level: KPI_LEVEL_STRATEGIC,
     presentToSmt: null,
-    units: [u1, u2]
+    units: [u1, u2],
+    status: 'PUBLISHED'
   }),
   kpiRow({
     code: 'KPI-4',
@@ -219,6 +221,16 @@ describe('KpiSetupComponent list (T-15)', () => {
     expect(second.querySelector('[data-testid="cell-data"]')?.textContent?.trim()).toBe('Complete');
   });
 
+  it('shows the status as a column with a chip per row (R-RPT-001 AC.4)', async () => {
+    await mount(viewOf([kpiRow({ code: 'KPI-1', status: 'DRAFT' }), kpiRow({ code: 'KPI-2', status: 'PUBLISHED' })]));
+    expect(el('column-header-status')?.textContent?.trim()).toBe('Status');
+    const chips = all('kpi-row').map(row => row.querySelector('[data-testid="cell-status"] [data-testid="kpi-status-chip"]') as HTMLElement);
+    expect(chips.map(chip => chip.textContent?.trim())).toEqual(['Draft', 'Published']);
+    expect(chips.map(chip => chip.dataset['status'])).toEqual(['DRAFT', 'PUBLISHED']);
+    expect(chips[1].classList.contains('kpi-status-chip--published')).toBe(true);
+    expect(chips[0].classList.contains('kpi-status-chip--published')).toBe(false);
+  });
+
   it('draws the level badge by tone, the amber Joint badge and the 2-line statement', async () => {
     const rows = [
       kpiRow({ code: 'KPI-1', level: KPI_LEVEL_STRATEGIC, jointReporting: true }),
@@ -332,6 +344,13 @@ describe('KpiSetupComponent list (T-15)', () => {
       await choose('filter-data', 'complete');
       expect(rowCodes()).toEqual(['KPI-10', 'KPI-9']);
       await choose('filter-data', 'any');
+      // R-RPT-001: Published {2, 9}, Draft {10, 4}; the fixture mixes both, so a broken filter shows.
+      await choose('filter-status', 'PUBLISHED');
+      expect(rowCodes()).toEqual(['KPI-2', 'KPI-9']);
+      await choose('filter-status', 'DRAFT');
+      expect(rowCodes()).toEqual(['KPI-10', 'KPI-4']);
+      await choose('filter-status', 'any');
+      expect(rowCodes()).toHaveLength(4);
       await type('americas');
       expect(rowCodes()).toEqual(['KPI-2', 'KPI-9']);
     });

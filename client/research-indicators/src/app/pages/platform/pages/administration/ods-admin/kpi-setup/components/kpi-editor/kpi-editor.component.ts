@@ -39,6 +39,7 @@ import {
   preselectObjective,
   ruleMessage,
   saveErrorOf,
+  statusConflictText,
   targetDisplay,
   toValueRefs,
   versionConflictText
@@ -47,6 +48,7 @@ import { isByUnitAvailable, kpiCompleteness, resolveKpiRules, sumUnitTargets } f
 import { KpiRulesState, KpiValueRef } from '../../kpi-rules.types';
 import { KpiSetupStateService, isYearReadOnlyConflict } from '../../kpi-setup-state.service';
 import { KpiHistoryDialogComponent, KpiHistoryRequest } from '../kpi-history-dialog/kpi-history-dialog.component';
+import { KpiYearStatusChipComponent } from '../kpi-year-status-chip/kpi-year-status-chip.component';
 import { KpiSegmentedComponent, KpiSegmentedOption } from '../kpi-segmented/kpi-segmented.component';
 import { KpiTargetRow, KpiTargetSectionComponent } from '../kpi-target-section/kpi-target-section.component';
 import { KpiUnitPickerComponent } from '../kpi-unit-picker/kpi-unit-picker.component';
@@ -83,7 +85,8 @@ interface UnitInfo {
     StaffPickerComponent,
     KpiTargetSectionComponent,
     KpiUnitPickerComponent,
-    KpiHistoryDialogComponent
+    KpiHistoryDialogComponent,
+    KpiYearStatusChipComponent
   ],
   templateUrl: './kpi-editor.component.html',
   styleUrl: './kpi-editor.component.scss',
@@ -123,6 +126,8 @@ export class KpiEditorComponent implements OnInit {
   /** R-KPI-012: the joint-reporting 409 (shared contributions), shown at the control. */
   readonly jointError = signal<string | null>(null);
   readonly deleting = signal(false);
+  /** R-RPT-001: Publish or Back to draft is in flight. */
+  readonly changingStatus = signal(false);
   /** The History dialog's request while it is open (R-KPI-014). */
   readonly historyRequest = signal<KpiHistoryRequest | null>(null);
 
@@ -405,6 +410,22 @@ export class KpiEditorComponent implements OnInit {
   /** R-KPI-013: the seam reports reports for this KPI year, so Delete is disabled (the server refuses it too). */
   readonly deleteBlocked = computed(() => (this.detail()?.reports ?? 0) > 0);
   readonly deleteBlockedText = 'Reports exist. Delete is not possible for this year.';
+
+  /**
+   * R-RPT-001: Publish is offered only when the client's completeness check finds nothing missing, on a saved Draft KPI year with
+   * no unsaved edit (the server publishes the STORED state, and it decides: a 409 lists what it finds).
+   */
+  readonly canPublish = computed(
+    () =>
+      this.detail()?.status === 'DRAFT' &&
+      this.yearId() !== null &&
+      !this.state.readOnly() &&
+      this.hasStatement() &&
+      this.missing().length === 0 &&
+      !this.dirty()
+  );
+  /** R-RPT-001: Back to draft is offered on a saved Published KPI year (the server refuses it when reports exist). */
+  readonly canUnpublish = computed(() => this.detail()?.status === 'PUBLISHED' && this.yearId() !== null && !this.state.readOnly());
 
   ngOnInit(): void {
     this.yearId.set(this.state.editorTarget()?.kpiYearId ?? null);
@@ -724,6 +745,57 @@ export class KpiEditorComponent implements OnInit {
       return;
     }
     this.formError.set(saveErrorOf(response?.errorDetail));
+  }
+
+  // ---- publish and back to draft (R-RPT-001) ----
+
+  publish(): Promise<void> {
+    return this.changeStatus('publish');
+  }
+
+  unpublish(): Promise<void> {
+    return this.changeStatus('unpublish');
+  }
+
+  private async changeStatus(action: 'publish' | 'unpublish'): Promise<void> {
+    const detail = this.detail();
+    const allowed = action === 'publish' ? this.canPublish() : this.canUnpublish();
+    if (!detail || !allowed || this.changingStatus() || this.saving()) return;
+    this.changingStatus.set(true);
+    this.formError.set(null);
+    try {
+      const response =
+        action === 'publish'
+          ? await this.api.POST_KpiPublish(detail.id, detail.rowVersion)
+          : await this.api.POST_KpiUnpublish(detail.id, detail.rowVersion);
+      if (!response?.successfulRequest || !response.data) {
+        if (response?.status !== 401) this.onStatusFailure(response, action === 'publish' ? 'Cannot publish' : 'Cannot move back to draft');
+        return;
+      }
+      const saved = response.data;
+      this.detail.set(saved);
+      this.fill(saved);
+      this.actions.showToast({
+        severity: 'success',
+        summary: action === 'publish' ? 'Published' : 'Back to draft',
+        detail: action === 'publish' ? `${saved.code} is published for ${this.year()}` : `${saved.code} is a draft again for ${this.year()}`
+      });
+      void this.state.reloadYear();
+    } catch (error) {
+      this.formError.set(frameworkErrorOf(error));
+    } finally {
+      this.changingStatus.set(false);
+    }
+  }
+
+  /** A rule 409 (items missing, reports exist) opens the shared alert; a stale version, a lock or a closed year go the save way. */
+  private onStatusFailure(response: MainResponse<unknown> | undefined, summary: string): void {
+    const conflict = response?.status === 409 ? conflictOf(response.errorDetail) : null;
+    if (conflict && conflict.field !== 'rowVersion' && !conflict.retryable && !isYearReadOnlyConflict(response)) {
+      this.actions.showGlobalAlert({ severity: 'warning', summary, detail: escapeHtml(statusConflictText(conflict)), hideCloseButton: false });
+      return;
+    }
+    this.onSaveFailure(response);
   }
 
   // ---- history and delete (R-KPI-013, 014) ----

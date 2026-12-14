@@ -145,6 +145,19 @@ describe('Institutional KPIs mounted by the real AppModule (KZ-017)', () => {
     expect(write.status).toBe(400);
   });
 
+  it('kpi-reporting T-07: K12 publish and K13 unpublish are mounted (400 from the real pipe without a row version, 404 from the service for an unknown KPI year)', async () => {
+    for (const action of ['publish', 'unpublish']) {
+      const url = `/api/institutional-kpis/999999999/${action}`;
+      const noBody = await request(app.getHttpServer()).post(url).send({});
+      expect(noBody.status).toBe(400);
+      expect(JSON.stringify(noBody.body.errors)).toContain('rowVersion');
+      const unknown = await request(app.getHttpServer())
+        .post(url)
+        .send({ rowVersion: 1 });
+      expect(unknown.status).toBe(404);
+    }
+  });
+
   // Attempt 2 (integrity lens): a malformed portfolioId must be the controller's
   // own 400 (design section 4), never a 500 from a shared per-request interceptor
   // that runs before the ValidationPipe.

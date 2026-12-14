@@ -6,6 +6,7 @@ import { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { CreateKpiDto } from '../src/domain/entities/institutional-kpis/dto/create-kpi.dto';
 import { UpdateKpiDto } from '../src/domain/entities/institutional-kpis/dto/update-kpi.dto';
+import { KpiYearStatus } from '../src/domain/entities/institutional-kpis/institutional-kpis.types';
 import { KpiReadService } from '../src/domain/entities/institutional-kpis/kpi-read.service';
 import { KpiReportCountRegistry } from '../src/domain/entities/institutional-kpis/kpi-report-count.registry';
 import { KpiWriteService } from '../src/domain/entities/institutional-kpis/kpi-write.service';
@@ -790,5 +791,51 @@ describe('KPI read service on the scratch schema (T-09)', () => {
       'Feb 28',
     );
     expect(await reader.getReportingDeadline(w.portfolioId, 2027)).toBeNull();
+  });
+
+  it('R-RPT-001 / R-RPT-003: K1, K2 and K11 carry the stored status; the K1 status filter narrows the rows and leaves the cards and the SMT count at the whole year', async () => {
+    const w = await createKpiWorld(dataSource, fixtures, 'STATUS');
+    const published = await fullKpi(w);
+    const draft = await create(w, { statement: 'Still a draft' });
+    await writer.publish(published.kpiYearId, 1);
+    // By SELECT: the stored column, not what the write returned.
+    const stored = (await dataSource.query(
+      'SELECT id, status FROM institutional_kpi_years WHERE portfolio_id = ? ORDER BY id',
+      [w.portfolioId],
+    )) as Array<{ id: number; status: string }>;
+    expect(stored.map((r) => [Number(r.id), r.status])).toEqual([
+      [published.kpiYearId, 'PUBLISHED'],
+      [draft.kpiYearId, 'DRAFT'],
+    ]);
+
+    const all = await reader.getYearList(w.portfolioId, 2026);
+    expect(all.rows.map((r) => [r.id, r.status])).toEqual([
+      [published.kpiYearId, 'PUBLISHED'],
+      [draft.kpiYearId, 'DRAFT'],
+    ]);
+    const onlyPublished = await reader.getYearList(
+      w.portfolioId,
+      2026,
+      KpiYearStatus.PUBLISHED,
+    );
+    const onlyDraft = await reader.getYearList(
+      w.portfolioId,
+      2026,
+      KpiYearStatus.DRAFT,
+    );
+    expect(onlyPublished.rows.map((r) => r.id)).toEqual([published.kpiYearId]);
+    expect(onlyDraft.rows.map((r) => r.id)).toEqual([draft.kpiYearId]);
+    expect(onlyPublished.cards).toEqual(all.cards);
+    expect(onlyPublished.cards.kpisDefined.count).toBe(2);
+    expect(onlyPublished.indicatorSmt).toEqual(all.indicatorSmt);
+
+    expect((await reader.getDetail(published.kpiYearId)).status).toBe(
+      'PUBLISHED',
+    );
+    const k11 = await reader.readYear(w.portfolioId, 2026);
+    expect(k11.map((d) => [d.id, d.status])).toEqual([
+      [published.kpiYearId, 'PUBLISHED'],
+      [draft.kpiYearId, 'DRAFT'],
+    ]);
   });
 });

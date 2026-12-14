@@ -68,6 +68,7 @@ export const kpiRow = (overrides: Partial<KpiListRow> & { code: string }): KpiLi
     custodians: [],
     units: [],
     completeness: [],
+    status: 'DRAFT',
     ...overrides
   };
 };

@@ -94,8 +94,8 @@ describe('KpiSetupComponent', () => {
 
   it('shows the portfolio and year selectors on their defaults, the year labelled "<Y> · <n> KPIs"', () => {
     const selects = fixture.debugElement.queryAll(By.directive(Select)).map(debug => debug.componentInstance as Select);
-    // Portfolio and Year are projected first onto the find row; the seven filter selects follow (T-15).
-    expect(selects).toHaveLength(9);
+    // Portfolio and Year are projected first onto the find row; the eight filter selects follow (T-15, T-12 adds Status).
+    expect(selects).toHaveLength(10);
     const labels = Array.from(fixture.nativeElement.querySelectorAll('.p-select-label'))
       .slice(0, 2)
       .map(node => (node as HTMLElement).textContent?.trim());

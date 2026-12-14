@@ -5,7 +5,9 @@ export type KpiChangeAction =
   | 'move'
   | 'delete'
   | 'carry_forward'
-  | 'deadline';
+  | 'deadline'
+  | 'publish'
+  | 'unpublish';
 
 export enum KpiTargetMode {
   ORGANIZATION = 'ORGANIZATION',
@@ -15,4 +17,9 @@ export enum KpiTargetMode {
 export enum KpiPersonRole {
   OWNER = 'OWNER',
   CUSTODIAN = 'CUSTODIAN',
+}
+
+export enum KpiYearStatus {
+  DRAFT = 'DRAFT',
+  PUBLISHED = 'PUBLISHED',
 }

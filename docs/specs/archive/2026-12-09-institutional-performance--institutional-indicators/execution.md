@@ -726,3 +726,125 @@ Findings, classification and owner decisions: [`visual-review-2026-12-02.md`](vi
   - KPI-111 (indicator 4.4.1) lists only IOB-28, plus its stored IOB-25 marked "(not linked to 4.4.1)".
   - A new KPI shows the picker disabled with "Select an indicator first".
 - requirements.md R-KPI-007 Details amended. A small, single-purpose UI change: no Reviewer spawned. Waiting for the owner's look.
+
+### T-18 — Baseline docs, Dev checks and the owner's visual pass — in progress (2026-12-09)
+
+- **Trigger:** the owner reported on 2026-12-09 that QA and the product side gave the green light to archive all the KPI work. The owner asked that everything still owed be validated before the archive, so T-18 is being closed in full first.
+- **Owner/QA human pass:** QA approved on 2026-12-09, relayed by the owner. The QA sign-off quote and what was shown on screen are still to be recorded here (Disqualifier: a "looks good" covers only what was on screen).
+
+#### Docs half — PASS (attempt 1)
+
+- **Implementer:** `akili-implementer` (sonnet), effort medium, docs only, no commands run.
+- **Files:**
+  - `docs/ux-ui/design.md` (+9): two 2026-12-09 decisions-log entries, KPI setup page and Control Lists metadata form.
+  - `docs/trd/trd.md` (+20): §4.1 Institutional KPIs module plus Control Lists metadata block; §4.2 ODS Admin client row.
+- **Deliberately left out:**
+  - the KPI reporting year (separate spec `changes/kpi-reporting-year`)
+  - migration `1795100000004`
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `git diff --stat` shows the 2 docs files only.
+  - The KPI controller has no `@Version` decorator (the single grep hit is a comment at line 66).
+  - `main.routes.ts:290` reads `path: 'institutional-kpis'`.
+- **Reviewer:** `akili-reviewer` (opus), **PASS**. Every claim was checked against code; the format matches the neighbouring entries; no `/v1`; no reporting-year content.
+- **ADVISORY (recorded, not applied):**
+  1. The TRD concurrency row omits that `PUT deadline` also locks the `portfolios` row.
+  2. The design.md entry cites R-KPI-014 in a bullet but not in its heading.
+  3. The by-key read answers 404 for an unknown portfolio; the write side answers 400. The doc is correct; the difference is only noted.
+- **spawns:**
+  - implementer: 19 calls, 121,997 tokens, ended complete
+  - reviewer: not reported by host, ended complete
+
+#### Full suites (Leader, 2026-12-09, no worker active)
+
+| Suite | Result |
+| --- | --- |
+| Server `npm test` | 542 suites / 6860 tests passed |
+| Client `npm test` | 430 suites / 10218 tests passed |
+| Server `npm run test:integration` | 520 failed — **environmental**: the local scratch DB `127.0.0.1:3307` was down (`CannotExecuteNotConnectedError`; `nc -z 127.0.0.1 3307` failed before the run) |
+| Server `npm run test:e2e` | 27 failed — same cause (`ECONNREFUSED 127.0.0.1:3307`) |
+
+The integration and e2e suites are inconclusive, not red. They will be re-run once the scratch DB is up.
+
+#### Rendered and timing checks (Leader, Chrome, 2026-12-09, no worker active)
+
+**Environment.** The owner's local client `http://localhost:4200/administration/ods-admin/kpi-setup` was served by the owner's local server `localhost:3001`. The owner reported it running against Dev and had the SSO session open; the Leader entered no credentials. The data was live: Portfolio 2, 2026, 72 seeded KPIs, and an edit by Manuel dated 2026-12-09 was visible in History.
+
+**K1 timing (NFR-KPI-001).**
+- Method: `GET /api/institutional-kpis?portfolioId=2&year=2026`, triggered 3 times by switching Year 2027 → 2026. Durations come from Resource Timing.
+- 2026 (72 KPIs): **466 / 434 / 382 ms**. The spread is 22 %, under 30 %, so the result is conclusive. Each run includes the network, so the server read alone was at most these figures.
+- Against the target (≤ 500 ms server read, ≤ 2 s page): **pass**.
+- For reference, the empty year 2027 took 150 / 243 / 202 ms.
+- **Not covered:** a 300-row year (only 72 exist), and a p95 (3 runs give no p95).
+
+**Width 1 — 1728 px** (the window is maximized and the extension could not resize it):
+- header, reporting-year strip, deadline row, 3 cards, filters and table fit with no page overflow (`scrollWidth = innerWidth`).
+
+**Width 2 — 1024 px** (the same page loaded in a 1024 px same-origin iframe):
+- the header actions wrap under the title and the 3 cards stack vertically.
+- the table (960 px) scrolls horizontally inside its own `p-datatable-table-container` (`overflow-x: auto`, container 866 px); the page itself does not overflow.
+- Target values wrap ("90 / %") and the "n missing" text in the Data column sits partly off the scrolled edge.
+- The global top bar's avatar overflows at this width; that is shared layout, not this spec.
+- **Gap noted:** no mock exists at 1024 px, so this is an observation, not a defect.
+
+**Keyboard pass (NFR-KPI-004):**
+
+| Area | Result |
+| --- | --- |
+| List | Tab order: Search → Portfolio → Year → 7 filter selects → 7 sortable headers → rows. Rows show a 2 px outline; headers a 1 px outline. **Not checked:** the selects' visible focus ring (they focus the inner span, and its computed outline is `none`). |
+| History dialog | Enter on the focused History button opens it. `role=dialog`, `aria-modal=true`, label "History · 2026". Focus lands on Close and stays inside after 15 Tabs. Esc closes and returns focus to History. |
+| Editor | Enter on the focused KPI-001 row opens the editor. Every input and combobox has a label. The 10 segmented buttons expose `aria-pressed`, in 4 labelled groups: "Direction", "KPI level", "To present to SMT", "Joint reporting between units". |
+| Browse dialog | Opens with Enter, label "Alliance structure". Focus is trapped (20 Tabs). Esc closes and returns focus to Browse. |
+| Data column | Carries text ("n missing"), so colour is not the only cue. |
+
+The editor was left with Cancel and nothing was saved. The tab was closed.
+
+#### Integration and e2e re-run (Leader, 2026-12-09, scratch DB container `research_indicators_server_test_mysql` started; no worker active)
+
+| Suite | Result |
+| --- | --- |
+| `npm run test:integration` | 31 suites passed, 10 failed: 415 tests passed, 105 failed |
+| `npm run test:e2e` | 5 suites passed, 4 failed: 47 tests passed, 32 failed |
+
+**This spec's suites all pass:**
+- KPI integration suites:
+  - `institutional-kpis-write`
+  - `institutional-kpis-read`
+  - `institutional-kpis-read-timing`
+  - `institutional-kpis-delete-carry-forward`
+  - `institutional-kpis-usage`
+  - `institutional-kpis-seed`
+  - `kpi-list-attributes-seed`
+- the 9 `control-lists-*` suites
+- the 9 `strategy-framework-*` suites (child 3, consumer)
+- e2e `institutional-kpis.app-boot`
+
+**The failing suites belong to other modules:**
+- integration: bilateral-primary-contributing-sp, org-structure-lifecycle/save, pi-delegates-auth-sql, pool-funding-contributor-year, pooled-funding-monitor, reporting-year-sql, result-prms-sync-claim-concurrency/log-outcome, tip-versioning
+- e2e: pooled-funding-monitor (×2), prms-sync, results-ai-formalize-bulk
+
+**Their causes are environmental:**
+- `PID_MYSQL_PASSWORD is not set` (the suite refuses to run without it)
+- scratch-schema drift: `Unknown column 'result_id'`
+- connection-less fixtures: `Cannot read properties of undefined (reading 'query')`
+
+The branch changes nothing under `server/researchindicators/test` relative to the merge base with `origin/dev` (`git diff --name-only` is empty).
+
+**What this cannot reach (KZ-017):** whether those foreign suites pass in a fully provisioned environment. Their state is pre-existing and not owned by this spec.
+
+#### Human pass (owner/QA)
+
+- The owner relayed on 2026-12-09: *"nos dieron luz verde para comenzar el proceso de archivar el spec de kpi"* and *"hasta ahora todo lo de kpi esta en luz verde para archivar"*.
+- No direct QA quote or screenshot was provided. The approval is recorded as relayed by the owner.
+- Coverage of this relay (Disqualifier): it is an approval of the KPI work QA tested on Dev; it does not say which screens were shown. The Leader's own rendered and keyboard checks above cover the list, the editor, History and Browse.
+
+#### T-18 — closing: **PASS**
+
+- **Docs half:** Reviewer PASS (above).
+- **Measurements, keyboard pass and suites:** recorded above, with what each one cannot reach.
+- **Open gaps:**
+  1. NFR-KPI-001 is not measured at 300 rows and has no p95.
+  2. Not checked: the filter selects' visible focus ring.
+  3. Layout at 1024 px: Target values wrap and the Data column needs horizontal scroll (no mock exists at that width).
+  4. Foreign integration and e2e suites fail on environment (listed above).
+  5. Docs ADVISORY 1–3.
+- **Budget:** no code in T-18; docs +29 lines; review rounds +1.

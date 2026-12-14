@@ -12,7 +12,7 @@ import { Portfolio } from '../../portfolios/entities/portfolio.entity';
 import { ControlListValue } from '../../control-lists/entities/control-list-value.entity';
 import { FrameworkElement } from '../../strategy-framework/entities/framework-element.entity';
 import { InstitutionalObjective } from '../../strategy-framework/entities/institutional-objective.entity';
-import { KpiTargetMode } from '../institutional-kpis.types';
+import { KpiTargetMode, KpiYearStatus } from '../institutional-kpis.types';
 import { InstitutionalKpi } from './institutional-kpi.entity';
 
 /**
@@ -24,6 +24,7 @@ import { InstitutionalKpi } from './institutional-kpi.entity';
 @Index('uq_ikpiy_kpi_year', ['kpi_id', 'year'], { unique: true })
 @Index('idx_ikpiy_portfolio_year', ['portfolio_id', 'year'])
 @Index('idx_ikpiy_indicator_year', ['indicator_element_id', 'year'])
+@Index('idx_ikpiy_portfolio_year_status', ['portfolio_id', 'year', 'status'])
 export class InstitutionalKpiYear extends AuditableEntity {
   @ApiProperty({ type: Number, name: 'id' })
   @PrimaryGeneratedColumn({ name: 'id', type: 'bigint' })
@@ -138,6 +139,15 @@ export class InstitutionalKpiYear extends AuditableEntity {
     nullable: true,
   })
   legacy_owner_text?: string | null;
+
+  @ApiProperty({ enum: KpiYearStatus, name: 'status' })
+  @Column({
+    name: 'status',
+    type: 'enum',
+    enum: KpiYearStatus,
+    default: KpiYearStatus.DRAFT,
+  })
+  status: KpiYearStatus;
 
   @ApiProperty({ type: Number, name: 'row_version' })
   @Column({ name: 'row_version', type: 'int', default: 1 })

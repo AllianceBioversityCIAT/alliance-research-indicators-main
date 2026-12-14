@@ -19,6 +19,7 @@ import {
 } from './kpi-exception.filter';
 import { KpiReadService } from './kpi-read.service';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiReportLookup } from './kpi-report-lookup';
 import { KpiRulesService } from './kpi-rules.service';
 import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 import { KpiWriteService } from './kpi-write.service';
@@ -71,6 +72,8 @@ describe('InstitutionalKpisController (T-11)', () => {
     delete: jest.fn(),
     carryForward: jest.fn(),
     setReportingDeadline: jest.fn(),
+    publish: jest.fn(),
+    unpublish: jest.fn(),
   };
   const actor: { roles: number[]; credential: string; noUser?: boolean } = {
     roles: [SecRolesEnum.ODS_ADMIN],
@@ -189,6 +192,26 @@ describe('InstitutionalKpisController (T-11)', () => {
       touch: () => write.update,
     },
     {
+      id: 'K12',
+      method: 'post',
+      url: `${BASE}/14/publish`,
+      audience: 'admin',
+      write: true,
+      body: { rowVersion: 1 },
+      status: 200,
+      touch: () => write.publish,
+    },
+    {
+      id: 'K13',
+      method: 'post',
+      url: `${BASE}/14/unpublish`,
+      audience: 'admin',
+      write: true,
+      body: { rowVersion: 1 },
+      status: 200,
+      touch: () => write.unpublish,
+    },
+    {
       id: 'K6',
       method: 'delete',
       url: `${BASE}/14?rowVersion=1`,
@@ -292,6 +315,8 @@ describe('InstitutionalKpisController (T-11)', () => {
       copied: 4,
       withoutObjective: 1,
     });
+    write.publish.mockResolvedValue({ kpiYearId: 14, changed: true });
+    write.unpublish.mockResolvedValue({ kpiYearId: 14, changed: true });
     write.setReportingDeadline.mockResolvedValue({
       portfolioId: 2,
       year: 2026,
@@ -301,7 +326,7 @@ describe('InstitutionalKpisController (T-11)', () => {
   });
 
   describe('roles over HTTP, per handler (R-KPI-023 AC.1, NFR-KPI-003)', () => {
-    it('covers all twelve operations K0-K11', () => {
+    it('covers all fourteen operations K0-K13', () => {
       expect(routes.map((route) => route.id).sort()).toEqual(
         [
           'K0',
@@ -316,6 +341,8 @@ describe('InstitutionalKpisController (T-11)', () => {
           'K9',
           'K10',
           'K11',
+          'K12',
+          'K13',
         ].sort(),
       );
     });
@@ -352,8 +379,10 @@ describe('InstitutionalKpisController (T-11)', () => {
   describe('machine credentials (R-KPI-023: writes reject machine tokens)', () => {
     const writes = routes.filter((route) => route.write);
 
-    it('there are five writes: K4, K5, K6, K7, K9', () => {
+    it('there are seven writes: K4, K5, K6, K7, K9, K12, K13', () => {
       expect(writes.map((route) => route.id).sort()).toEqual([
+        'K12',
+        'K13',
         'K4',
         'K5',
         'K6',
@@ -444,6 +473,58 @@ describe('InstitutionalKpisController (T-11)', () => {
       );
       expect(read.getDetail).toHaveBeenCalledWith(14);
       expect(res.body.data).toEqual({ id: 14, rowVersion: 3 });
+    });
+
+    it.each([
+      ['K12', 'publish', 'KPI published'],
+      ['K13', 'unpublish', 'KPI moved back to draft'],
+    ] as const)(
+      '%s POST /:kpiYearId/%s passes the id and the row version and returns the detail',
+      async (_id, action, description) => {
+        const res = await request(app.getHttpServer())
+          .post(`${BASE}/14/${action}`)
+          .send({ rowVersion: 3 });
+        expect(res.status).toBe(200);
+        expect(write[action]).toHaveBeenCalledWith(14, 3);
+        expect(read.getDetail).toHaveBeenCalledWith(14);
+        expect(res.body.data).toEqual({ id: 14, rowVersion: 3 });
+        expect(res.body.description).toBe(description);
+      },
+    );
+
+    it.each(['publish', 'unpublish'] as const)(
+      '%s rejects a body without a numeric row version with 400 before the service',
+      async (action) => {
+        for (const body of [{}, { rowVersion: '3' }, { rowVersion: 0 }]) {
+          const res = await request(app.getHttpServer())
+            .post(`${BASE}/14/${action}`)
+            .send(body);
+          expect(res.status).toBe(400);
+        }
+        expect(write[action]).not.toHaveBeenCalled();
+      },
+    );
+
+    it('K1 passes the status filter to the read; without it the filter is undefined', async () => {
+      await request(app.getHttpServer()).get(
+        `${BASE}?portfolioId=2&year=2026&status=PUBLISHED`,
+      );
+      expect(read.getYearList).toHaveBeenLastCalledWith(2, 2026, 'PUBLISHED');
+      await request(app.getHttpServer()).get(`${BASE}?portfolioId=2&year=2026`);
+      expect(read.getYearList).toHaveBeenLastCalledWith(2, 2026, undefined);
+    });
+
+    it('K1 with an unknown status is 400, and K11 still refuses a status query (whitelist)', async () => {
+      const bad = await request(app.getHttpServer()).get(
+        `${BASE}?portfolioId=2&year=2026&status=OPEN`,
+      );
+      expect(bad.status).toBe(400);
+      expect(read.getYearList).not.toHaveBeenCalled();
+      const k11 = await request(app.getHttpServer()).get(
+        `${BASE}/read?portfolioId=2&year=2026&status=PUBLISHED`,
+      );
+      expect(k11.status).toBe(400);
+      expect(read.readYear).not.toHaveBeenCalled();
     });
 
     it('K5 returns the detail, also on a no-op update', async () => {
@@ -678,6 +759,8 @@ describe('InstitutionalKpisController (T-11)', () => {
     const writeCalls = [
       ['K5 update', 'patch', `${BASE}/14`, { rowVersion: 1, comments: 'x' }],
       ['K6 delete', 'delete', `${BASE}/14?rowVersion=1`, undefined],
+      ['K12 publish', 'post', `${BASE}/14/publish`, { rowVersion: 1 }],
+      ['K13 unpublish', 'post', `${BASE}/14/unpublish`, { rowVersion: 1 }],
       [
         'K7 carry forward',
         'post',
@@ -694,6 +777,8 @@ describe('InstitutionalKpisController (T-11)', () => {
           write.update.mockRejectedValue(error);
           write.delete.mockRejectedValue(error);
           write.carryForward.mockRejectedValue(error);
+          write.publish.mockRejectedValue(error);
+          write.unpublish.mockRejectedValue(error);
           const res = await send({
             method,
             url,
@@ -778,6 +863,7 @@ describe('InstitutionalKpisController audit user (T-11 pointer 9)', () => {
         { provide: OrgStructureReadService, useValue: {} },
         { provide: KpiReportCountRegistry, useValue: {} },
         { provide: KpiReportingYearResolver, useValue: {} },
+        { provide: KpiReportLookup, useValue: {} },
         {
           provide: KpiReadService,
           useValue: { getDetail: jest.fn().mockResolvedValue({ id: 14 }) },

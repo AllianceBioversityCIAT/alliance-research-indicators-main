@@ -1,4 +1,5 @@
 import { getMetadataArgsStorage } from 'typeorm';
+import { KpiYearStatus } from '../institutional-kpis.types';
 import { InstitutionalKpi } from './institutional-kpi.entity';
 import { InstitutionalKpiChangeLog } from './institutional-kpi-change-log.entity';
 import { InstitutionalKpiYear } from './institutional-kpi-year.entity';
@@ -66,6 +67,7 @@ describe('Institutional KPI entity metadata (design 3.1)', () => {
         'uq_ikpiy_kpi_year',
         'idx_ikpiy_portfolio_year',
         'idx_ikpiy_indicator_year',
+        'idx_ikpiy_portfolio_year_status',
       ]),
     );
     expect(
@@ -119,6 +121,21 @@ describe('Institutional KPI entity metadata (design 3.1)', () => {
     expect(col(InstitutionalKpiYear, 'joint_reporting')).toMatchObject({
       default: false,
     });
+    expect(col(InstitutionalKpiYear, 'status')).toMatchObject({
+      type: 'enum',
+      enum: KpiYearStatus,
+      default: 'DRAFT',
+    });
+    expect(Object.values(KpiYearStatus)).toEqual(['DRAFT', 'PUBLISHED']);
+    expect(
+      index(InstitutionalKpiYear, 'idx_ikpiy_portfolio_year_status'),
+    ).toMatchObject({
+      unique: false,
+      columns: ['portfolio_id', 'year', 'status'],
+    });
+    expect(
+      (col(InstitutionalKpiChangeLog, 'action') as { enum: string[] }).enum,
+    ).toEqual(expect.arrayContaining(['publish', 'unpublish']));
     expect(col(InstitutionalKpiYear, 'row_version')).toMatchObject({
       type: 'int',
       default: 1,

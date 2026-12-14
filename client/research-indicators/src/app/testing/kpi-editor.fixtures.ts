@@ -126,6 +126,7 @@ export const kpiDetail = (overrides: Partial<KpiYearDetail> = {}): KpiYearDetail
   custodians: [person('C2', 'Luis Gomez')],
   units: [unitView(1, 'Africa')],
   completeness: [],
+  status: 'DRAFT',
   rowVersion: 3,
   lastUpdated: { by: 'Ana Perez', at: '2026-11-30T10:00:00.000Z' },
   reports: 0,

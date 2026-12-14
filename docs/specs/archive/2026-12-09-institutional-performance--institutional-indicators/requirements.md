@@ -13,7 +13,7 @@
 - **Linked tickets:** none known (proposal R-7); [PARI-258](https://cgiarmel.atlassian.net/browse/PARI-258) covers children 1–3
 - **Proposal:** [`proposal.md`](proposal.md) — rev 4 (2026-12-01). Source spec: [`source/KPI-Setup-Specification.md`](source/KPI-Setup-Specification.md) v0.2, amended by the proposal; source rule IDs (R-ID-1, R-TGT-2, …) are cited as `src R-…`
 - **Visual reference:** [`mockup/kpi-setup-list.png`](mockup/kpi-setup-list.png), [`mockup/kpi-setup-editor.png`](mockup/kpi-setup-editor.png) (Claude Design v89, *ODS Admin › KPI setup*). Known drift, decided: no *Import from Excel*, no *Indicators ready for review* card, no *Open · reporting* badge or open-year banner, *Prepare 2027 KPIs* → *Carry forward to 2027*, a portfolio selector added, the menu has three items (proposal §8)
-- **Last updated:** 2026-12-01
+- **Last updated:** 2026-12-09 — validation corrections: R-KPI-018 loading state, R-KPI-022 AC.1 seed exceptions, C-11 resolved. Previous: 2026-12-01
 
 ## 1. Executive summary
 
@@ -63,7 +63,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 | C-10 | Role `ODS_ADMIN = 11` exists | `server/…/domain/shared/enum/sec_role.enum.ts:12` |
 | C-12 | The four KPI vocabularies **already exist** in Control Lists, seeded with fixed ids: category 1 *Key Performance Indicators (KPIs)*; lists 1 `kpi.unit_of_measure` (UOM), 2 `kpi.direction` (DIR), 3 `kpi.measurement_frequency` (FRQ), 4 `kpi.level` (KLV), 5 `kpi.type` (KTY); values 1–17 hold the 17 labels of R-KPI-004, 18–19 are `kpi.type`. Proposal fact 3.7 said no KPI list existed (corrected by Judgment Day JD-1) | `server/…/src/db/seeds/control-lists.seed.ts:40-46,87-127,165-330` |
 | C-13 | Framework elements and control-list values are deleted **physically** by their modules; org units too when the entry's first version starts at or after the current year | `strategy-framework.service.ts:334`; `control-lists.service.ts:591-603`; `organizational-structure.service.ts:600-665` |
-| C-11 | Seed workbook counts (67 KPIs, 31 indicators, 26 objectives) come from the source spec | `UNVERIFIED — confirm at source before relying on it` — the workbook is on SharePoint (proposal R-2) |
+| C-11 | Seed workbook counts (67 KPIs, 31 indicators, 26 objectives) come from the source spec. **Resolved at T-12:** 72 KPIs seeded (execution.md T-12) | `UNVERIFIED — confirm at source before relying on it` — the workbook is on SharePoint (proposal R-2) |
 
 **Affected surface (what renders on the routes):** the shared sidebar (*ODS Admin* group gains a third item), the new KPI setup page (list + editor + unit *Browse* dialog), the shared `DataTable` (F-7), the shared modal/alert host, the shared staff picker of child 3, **and the Control Lists page** (its value form and values table gain metadata), and the Strategy Framework page (indicator rows show KPI counts and block deletes through the registry).
 
@@ -439,7 +439,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - Filters, combined with AND: search (Id, statement, owner and unit names), performance area, indicator, level, department/unit, objective, SMT (any/Yes/No), Data (any/Complete/Missing fields); **Clear filters**. Filters persist while moving between list and editor in the session.
 - Table (F-7): KPI (Id, level badge, *Joint*, *Target by unit* badges; statement below; *"Missing: …"* in amber when incomplete), Indicator (code + name), Objective, Departments and units, Target (value, or *"by unit"*), SMT, Data (✓ or *"<n> missing"*). A left colour bar per row: SMT, complete, missing (src L-2, discontinued state removed). Default sort indicator code, then KPI Id (natural); headers sort; 10/25/50/100 per page.
 - Clicking a row opens the editor; **+ Add KPI** opens a blank editor whose indicator is the indicator filter when one is set.
-- States: loading skeleton; error with retry; empty year (*"No KPIs for <Y> yet."* + **Add KPI**, and **Carry forward** from the previous year when allowed); no match (*"No KPIs match these filters."* + **Clear filters**).
+- States: loading bar (amended 2026-12-09 at validation; owner: the code that passed QA wins); error with retry; empty year (*"No KPIs for <Y> yet."* + **Add KPI**, and **Carry forward** from the previous year when allowed); no match (*"No KPIs match these filters."* + **Clear filters**).
 - Export: the filtered and sorted rows of the selected year, tracking-tool column order first (source §4.2 Excel columns; the per-department "X" group is one column per org unit used in the selected year's KPIs, header = unit name, ordered by name — amended 2026-12-01, owner), then KPI custodian, Target mode, Target by unit (`Africa=4; Americas=3; …`) (src EXP-1, F-7).
 
 **Acceptance criteria**
@@ -504,7 +504,7 @@ The Control Lists module gains **per-value metadata**: a list declares typed att
 - Re-running the migration changes nothing. The file date and sha256 of the workbook used are recorded.
 
 **Acceptance criteria**
-- [ ] AC.1 — After the seed, the KPI count equals the sheet's row count (recorded at generation), KPI-017/018 have the marked units and no target (owner decision 2026-12-03, execution.md T-12), every KPI year references an existing indicator and IOB of 2026.
+- [ ] AC.1 — After the seed, the KPI count equals the sheet's row count (recorded at generation), KPI-017/018 have the marked units and no target (owner decision 2026-12-03, execution.md T-12), every KPI year references an existing indicator and IOB of 2026 — except KPI-035, KPI-036 and KPI-037, seeded without an objective by owner decision (execution.md T-12; amended 2026-12-09 at validation).
 - [ ] AC.2 — Second run → zero changes; generator with an unknown code → fails with the row named.
 
 ### R-KPI-023 — Access control (F-1 exception, src P-1, P-2, Q-11)

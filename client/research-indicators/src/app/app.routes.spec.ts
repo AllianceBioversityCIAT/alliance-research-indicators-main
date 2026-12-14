@@ -307,3 +307,58 @@ describe('app.routes — oicr download', () => {
     expect(guardedIndex).toBeLessThan(legacyIndex);
   });
 });
+
+/**
+ * @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019 AC.1, D-RPT-9, P-14.
+ * Report KPIs is open to every signed-in user: both routes declare NO guard, and the real router admits a
+ * user holding no admin role (a Contributor only) to the exact sidebar link and to the page route.
+ */
+describe('app.routes — Report KPIs routes (every signed-in user)', () => {
+  const SIDEBAR_LINK = '/institutional-indicators/report-kpis';
+  const PAGE_URL = '/institutional-indicators/report-kpis/2026/5';
+
+  const navigateAsContributor = async (url: string) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideLocationMocks(),
+        {
+          provide: CacheService,
+          useValue: {
+            isLoggedIn: signal(true),
+            isValidatingToken: signal(false),
+            dataCache: signal({ user: { user_role_list: [{ role_id: 2 }] } })
+          }
+        },
+        { provide: CreateResultManagementService, useValue: { editingOicr: () => false } }
+      ]
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(url).catch(() => undefined);
+    return router.url;
+  };
+
+  it.each(['institutional-indicators/report-kpis', 'institutional-indicators/report-kpis/:year/:kpiYearId'])(
+    'declares %s lazily with no guard of any kind',
+    path => {
+      const route = findRouteByPath(routes, path);
+      expect(route).toBeTruthy();
+      expect(route?.loadComponent).toEqual(expect.any(Function));
+      expect(route?.canMatch).toBeUndefined();
+      expect(route?.canActivate).toBeUndefined();
+      expect(route?.canActivateChild).toBeUndefined();
+    }
+  );
+
+  it('keeps the sidebar link equal to the declared route path', () => {
+    expect(SIDEBAR_LINK).toBe(`/${findRouteByPath(routes, 'institutional-indicators/report-kpis')?.path}`);
+  });
+
+  it('admits a user with no admin role to the sidebar link and to the KPI page url', async () => {
+    await expect(navigateAsContributor(SIDEBAR_LINK)).resolves.toBe(SIDEBAR_LINK);
+    await expect(navigateAsContributor(PAGE_URL)).resolves.toBe(PAGE_URL);
+  });
+});

@@ -2,6 +2,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
@@ -9,6 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { KpiYearStatus } from '../institutional-kpis.types';
 
 /**
  * Edge shapes of the KPI endpoints other than K4/K5 (design §4). The
@@ -34,6 +36,19 @@ export class KpiYearQueryDto extends KpiPortfolioQueryDto {
   @Min(2000)
   @Max(2100)
   year!: number;
+}
+
+/** K1: the year query plus the optional status filter (R-RPT-001). K11 keeps the plain year query. */
+export class KpiYearListQueryDto extends KpiYearQueryDto {
+  @ApiPropertyOptional({
+    enum: KpiYearStatus,
+    enumName: 'KpiYearStatus',
+    description:
+      'Only the rows with this status. The cards and the SMT count stay those of the whole year',
+  })
+  @IsOptional()
+  @IsEnum(KpiYearStatus)
+  status?: KpiYearStatus;
 }
 
 /** K8: `kpiId` is the KPI identity id, optional. */
@@ -72,6 +87,17 @@ export class KpiYearIdParamDto {
 export class DeleteKpiQueryDto {
   @ApiProperty({ type: Number, description: 'The row version the client read' })
   @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  rowVersion!: number;
+}
+
+/**
+ * K12 and K13 body: the row version the client read. Strict JSON, as K7: a
+ * string or boolean is a 400, never coerced.
+ */
+export class KpiStatusChangeDto {
+  @ApiProperty({ type: Number, description: 'The row version the client read' })
   @IsInt()
   @Min(1)
   rowVersion!: number;

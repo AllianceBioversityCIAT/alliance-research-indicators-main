@@ -19,6 +19,7 @@ describe('OrgStructureReadService', () => {
   const unitRepo = {
     findYearViewRows: jest.fn(),
     findVersionStartBounds: jest.fn(),
+    findManagedByCarnet: jest.fn(),
     findOne: jest.fn(),
     find: jest.fn(),
   };
@@ -834,6 +835,38 @@ describe('OrgStructureReadService', () => {
         await expect(service.assertExists([1, 2, 3])).rejects.toThrow(
           new NotFoundException('Organizational units 2, 3 not found'),
         );
+      });
+    });
+
+    describe('unitsManagedBy (kpi-reporting T-05)', () => {
+      it('maps rows to numeric ids and a null acronym, trimming the carnet', async () => {
+        unitRepo.findManagedByCarnet.mockResolvedValue([
+          { id: '41', code: 'ORG-41', acronym: 'BOF' },
+          { id: '43', code: 'ORG-43', acronym: undefined },
+        ]);
+
+        const units = await service.unitsManagedBy(' C123 ', 2026);
+
+        expect(units).toEqual([
+          { id: 41, code: 'ORG-41', acronym: 'BOF' },
+          { id: 43, code: 'ORG-43', acronym: null },
+        ]);
+        expect(unitRepo.findManagedByCarnet).toHaveBeenCalledWith('C123', 2026);
+      });
+
+      it.each([null, undefined, '', '   '])(
+        'manages nothing for carnet %p and runs no query',
+        async (carnet) => {
+          expect(await service.unitsManagedBy(carnet, 2026)).toEqual([]);
+          expect(unitRepo.findManagedByCarnet).not.toHaveBeenCalled();
+        },
+      );
+
+      it('rejects a year outside the accepted range with a 400 naming `year`', async () => {
+        await expect(service.unitsManagedBy('C1', 1999)).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        expect(unitRepo.findManagedByCarnet).not.toHaveBeenCalled();
       });
     });
 

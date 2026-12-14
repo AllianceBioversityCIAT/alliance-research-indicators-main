@@ -41,6 +41,8 @@ export class InstitutionalKpiChangeLog extends AuditableEntity {
       'delete',
       'carry_forward',
       'deadline',
+      'publish',
+      'unpublish',
     ],
   })
   action: KpiChangeAction;

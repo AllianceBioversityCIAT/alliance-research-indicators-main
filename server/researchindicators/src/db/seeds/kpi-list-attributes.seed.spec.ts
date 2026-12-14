@@ -2,6 +2,9 @@
 import { QueryRunner } from 'typeorm';
 import {
   KPI_ATTRIBUTES,
+  KPI_REPORTING_ATTRIBUTES,
+  removeKpiReportingAttributesSeed,
+  seedKpiReportingAttributes,
   KPI_LISTS,
   KPI_VALUE_LIST,
   removeKpiListAttributesSeed,
@@ -187,5 +190,105 @@ describe('removeKpiListAttributesSeed', () => {
       expect(sql).toMatch(/is_system` = 1/);
       expect(sql).not.toMatch(/control_lists`|control_list_values`/);
     }
+  });
+});
+
+// @akili-spec institutional-performance/kpi-reporting (T-03, design 3.3, JD-W5)
+describe('KPI reporting attributes seed data (aggregation, lower_is_better)', () => {
+  const find = (key: string) =>
+    KPI_REPORTING_ATTRIBUTES.find((a) => a.attrKey === key)!;
+
+  it('declares 2 system attributes and 10 value rows, and leaves child 4 at 9', () => {
+    expect(KPI_REPORTING_ATTRIBUTES).toHaveLength(2);
+    const rows = KPI_REPORTING_ATTRIBUTES.reduce(
+      (n, a) => n + Object.keys(a.values).length,
+      0,
+    );
+    expect(rows).toBe(10);
+    expect(KPI_ATTRIBUTES).toHaveLength(9);
+  });
+
+  it('aggregation: CHOICE SUM/AVERAGE/ALL_YES, required, default SUM', () => {
+    const a = find('aggregation');
+    expect([a.listKey, a.dataType, a.required, a.defaultValue]).toEqual([
+      'kpi.unit_of_measure',
+      'CHOICE',
+      true,
+      'SUM',
+    ]);
+    expect(a.choices).toEqual(['SUM', 'AVERAGE', 'ALL_YES']);
+  });
+
+  it('aggregation per value id: its own expected cell (not one shared value)', () => {
+    // Percentage, Count, Days, Score, USD, Ratio, Yes/No
+    expect(find('aggregation').values).toEqual({
+      1: 'AVERAGE',
+      2: 'SUM',
+      3: 'AVERAGE',
+      4: 'AVERAGE',
+      5: 'SUM',
+      6: 'AVERAGE',
+      7: 'ALL_YES',
+    });
+  });
+
+  it('lower_is_better: BOOLEAN required default false; Decrease -> true only', () => {
+    const a = find('lower_is_better');
+    expect([a.listKey, a.dataType, a.required, a.defaultValue]).toEqual([
+      'kpi.direction',
+      'BOOLEAN',
+      true,
+      'false',
+    ]);
+    expect(a.values).toEqual({ 8: 'false', 9: 'true', 10: 'false' });
+  });
+
+  it('every value id of an attribute belongs to its list (design 3.3)', () => {
+    for (const attr of KPI_REPORTING_ATTRIBUTES) {
+      for (const id of Object.keys(attr.values)) {
+        expect(KPI_VALUE_LIST[Number(id)]).toBe(attr.listKey);
+      }
+    }
+  });
+});
+
+describe('seedKpiReportingAttributes / removeKpiReportingAttributesSeed', () => {
+  const runnerWith = (queries: string[]) =>
+    ({
+      query: jest.fn(async (sql: string) => {
+        queries.push(sql);
+        if (/FROM `control_lists`/.test(sql)) {
+          return KPI_LISTS.map((l) => ({ id: l.id, list_key: l.listKey }));
+        }
+        if (/FROM `control_list_values`/.test(sql)) {
+          return Object.entries(KPI_VALUE_LIST).map(([id, key]) => ({
+            id: Number(id),
+            list_id: KPI_LISTS.find((l) => l.listKey === key)!.id,
+          }));
+        }
+        return { affectedRows: 1 };
+      }),
+    }) as unknown as QueryRunner;
+
+  it('inserts 2 attributes and 10 rows, resolving by value id', async () => {
+    const queries: string[] = [];
+    await expect(
+      seedKpiReportingAttributes(runnerWith(queries)),
+    ).resolves.toEqual({
+      attributes: 2,
+      valueRows: 10,
+    });
+    const days = queries.filter((q) => /SELECT 3, a\.`id`, 'AVERAGE'/.test(q));
+    expect(days).toHaveLength(1);
+    expect(queries.every((q) => !/\bcode\b/.test(q))).toBe(true);
+  });
+
+  it('remove deletes only the two keys', async () => {
+    const queries: string[] = [];
+    await removeKpiReportingAttributesSeed(runnerWith(queries));
+    const text = queries.join('\n');
+    expect(text).toContain("'aggregation'");
+    expect(text).toContain("'lower_is_better'");
+    expect(text).not.toContain("'value_type'");
   });
 });

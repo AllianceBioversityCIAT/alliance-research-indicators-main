@@ -197,6 +197,16 @@ export function conflictOf(errorDetail: unknown): KpiConflictPayload | null {
   return typeof body['description'] === 'string' ? (body as unknown as KpiConflictPayload) : null;
 }
 
+/**
+ * R-RPT-001: the message of a Publish / Back to draft 409. The server's description already names the missing items or the report
+ * count; the `missing` list is appended only when the description does not carry it, so the items are always shown.
+ */
+export function statusConflictText(conflict: KpiConflictPayload): string {
+  const missing = Array.isArray(conflict.missing) ? conflict.missing : [];
+  if (missing.length === 0 || missing.every(item => conflict.description.includes(item))) return conflict.description;
+  return `${conflict.description} Missing: ${missing.join(', ')}.`;
+}
+
 /** `hh:mm` in the browser's zone from the response's ISO `changedAt` (design §6.4). Null when absent or unparseable. */
 export function clockOf(iso: string | null | undefined): string | null {
   if (!iso) return null;

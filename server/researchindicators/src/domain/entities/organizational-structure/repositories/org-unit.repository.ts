@@ -29,6 +29,13 @@ export interface YearViewRawRow {
   scheduled_from_year: number | null;
 }
 
+/** Raw row of the units-managed-by query. */
+export interface ManagedUnitRawRow {
+  id: number | string;
+  code: string;
+  acronym: string | null;
+}
+
 @Injectable()
 export class OrgUnitRepository extends Repository<OrgUnit> {
   constructor(dataSource: DataSource) {
@@ -90,5 +97,32 @@ export class OrgUnitRepository extends Repository<OrgUnit> {
         `SELECT MIN(valid_from_year) AS min_year, MAX(valid_from_year) AS max_year FROM org_unit_versions`,
       );
     return rows[0] ?? { min_year: null, max_year: null };
+  }
+
+  /**
+   * kpi-reporting design 6 / 7.1: the entries whose version COVERING `year`
+   * has `carnet` as director, or as a delegate OF THAT SAME VERSION. One query,
+   * exact membership: only the entry itself, never its sub-units. Uncached.
+   *
+   * @akili-spec institutional-performance/kpi-reporting
+   */
+  async findManagedByCarnet(
+    carnet: string,
+    year: number,
+  ): Promise<ManagedUnitRawRow[]> {
+    const sql = `
+      SELECT DISTINCT u.id, u.code, v.acronym
+        FROM org_unit_versions v
+        JOIN org_units u ON u.id = v.org_unit_id
+       WHERE ${yearCoverageSql('v', '?')}
+         AND (v.director_carnet = ?
+              OR EXISTS (SELECT 1
+                           FROM org_unit_delegates dl
+                          WHERE dl.org_unit_version_id = v.id
+                            AND dl.staff_carnet = ?))
+       ORDER BY u.id
+    `;
+    // yearCoverageSql reads the year twice, hence two year placeholders.
+    return this.query(sql, [year, year, carnet, carnet]);
   }
 }

@@ -129,7 +129,7 @@ describe('Institutional KPIs OpenAPI document (T-11, NFR-KPI-005)', () => {
     return found;
   };
 
-  it('documents exactly K0-K11, unversioned, all tagged Institutional KPIs and bearer-protected', () => {
+  it('documents exactly K0-K13, unversioned, all tagged Institutional KPIs and bearer-protected', () => {
     const expected = [
       'GET /api/institutional-kpis/context', // K0
       'GET /api/institutional-kpis', // K1
@@ -143,9 +143,11 @@ describe('Institutional KPIs OpenAPI document (T-11, NFR-KPI-005)', () => {
       'PUT /api/institutional-kpis/deadline', // K9
       'GET /api/institutional-kpis/units', // K10
       'GET /api/institutional-kpis/read', // K11
+      'POST /api/institutional-kpis/{kpiYearId}/publish', // K12
+      'POST /api/institutional-kpis/{kpiYearId}/unpublish', // K13
     ];
     const found = operations();
-    expect(found).toHaveLength(12);
+    expect(found).toHaveLength(14);
     expect(new Set(found.map((op) => op.key))).toEqual(new Set(expected));
     expect(found.some((op) => op.key.includes('/v1/'))).toBe(false);
     for (const { key, operation } of found) {
@@ -176,6 +178,7 @@ describe('Institutional KPIs OpenAPI document (T-11, NFR-KPI-005)', () => {
     ]);
     expect(queryNames('GET /api/institutional-kpis')).toEqual([
       'portfolioId',
+      'status',
       'year',
     ]);
     expect(queryNames('GET /api/institutional-kpis/next-code')).toEqual([
@@ -198,6 +201,8 @@ describe('Institutional KPIs OpenAPI document (T-11, NFR-KPI-005)', () => {
       'GET /api/institutional-kpis/{kpiYearId}',
       'PATCH /api/institutional-kpis/{kpiYearId}',
       'DELETE /api/institutional-kpis/{kpiYearId}',
+      'POST /api/institutional-kpis/{kpiYearId}/publish',
+      'POST /api/institutional-kpis/{kpiYearId}/unpublish',
     ]) {
       expect(
         (byKey.get(key)?.parameters ?? []).some(
@@ -210,6 +215,8 @@ describe('Institutional KPIs OpenAPI document (T-11, NFR-KPI-005)', () => {
       'PATCH /api/institutional-kpis/{kpiYearId}',
       'POST /api/institutional-kpis/carry-forward',
       'PUT /api/institutional-kpis/deadline',
+      'POST /api/institutional-kpis/{kpiYearId}/publish',
+      'POST /api/institutional-kpis/{kpiYearId}/unpublish',
     ]) {
       expect(byKey.get(key)?.requestBody).toBeDefined();
     }
@@ -262,5 +269,36 @@ describe('Institutional KPIs OpenAPI document (T-11, NFR-KPI-005)', () => {
     expect(schemas['KpiListRowDto'].properties?.owners?.items?.$ref).toBe(
       '#/components/schemas/KpiPersonDto',
     );
+  });
+
+  it('R-RPT-001: the status is documented on the K1 row and on the K2/K4/K5/K11 detail, as an enum of DRAFT and PUBLISHED; K1 takes an optional status filter; K12 and K13 return the detail', () => {
+    const schemas = (document.components?.schemas ?? {}) as Record<
+      string,
+      {
+        properties?: Record<string, { allOf?: Array<{ $ref?: string }> }>;
+        enum?: string[];
+      }
+    >;
+    for (const name of ['KpiYearDetailDto', 'KpiListRowDto']) {
+      expect({
+        name,
+        ref: schemas[name].properties?.status?.allOf?.[0]?.$ref,
+      }).toEqual({ name, ref: '#/components/schemas/KpiYearStatus' });
+    }
+    expect(schemas['KpiYearStatus'].enum).toEqual(['DRAFT', 'PUBLISHED']);
+    const byKey = new Map(operations().map((op) => [op.key, op.operation]));
+    const list = byKey.get('GET /api/institutional-kpis');
+    expect(list?.parameters?.find((p) => p.name === 'status')?.required).toBe(
+      false,
+    );
+    for (const action of ['publish', 'unpublish']) {
+      const ok = byKey.get(`POST /api/institutional-kpis/{kpiYearId}/${action}`)
+        ?.responses['200'] as {
+        content: { 'application/json': { schema: { $ref: string } } };
+      };
+      expect(ok.content['application/json'].schema.$ref).toBe(
+        '#/components/schemas/KpiYearDetailDto',
+      );
+    }
   });
 });

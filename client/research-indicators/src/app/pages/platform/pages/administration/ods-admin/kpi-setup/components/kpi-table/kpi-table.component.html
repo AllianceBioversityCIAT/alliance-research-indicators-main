@@ -23,6 +23,7 @@
         <th pSortableColumn="target" pResizableColumn data-testid="column-header-target">Target <p-sortIcon field="target" /></th>
         <th pSortableColumn="smt" pResizableColumn data-testid="column-header-smt">SMT <p-sortIcon field="smt" /></th>
         <th pSortableColumn="data" pResizableColumn data-testid="column-header-data">Data <p-sortIcon field="data" /></th>
+        <th pSortableColumn="status" pResizableColumn data-testid="column-header-status">Status <p-sortIcon field="status" /></th>
         <th class="kpi-table__open" aria-hidden="true"></th>
       </tr>
     </ng-template>
@@ -95,6 +96,7 @@
             <span class="kpi-data kpi-data--complete"><i class="pi pi-check" aria-hidden="true"></i> {{ dataText(row) }}</span>
           }
         </td>
+        <td data-testid="cell-status"><app-kpi-year-status-chip [status]="row.status" /></td>
         <td class="kpi-table__open" aria-hidden="true"><i class="pi pi-angle-right"></i></td>
       </tr>
     </ng-template>

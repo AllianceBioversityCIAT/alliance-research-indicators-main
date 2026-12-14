@@ -205,6 +205,14 @@ import {
   KpiYearView,
   UpdateKpiPayload
 } from '@shared/interfaces/institutional-kpis.interface';
+import {
+  KpiReport,
+  KpiReportPage,
+  ReopenReportPayload,
+  ReportContext,
+  ReportHome,
+  SaveReportPayload
+} from '@shared/interfaces/kpi-reporting.interface';
 import { InteractionFeedbackPayload } from '@shared/interfaces/feedback-interaction.interface';
 import { ImpactArea } from '@shared/interfaces/impact-area.interface';
 import { LinkResultsResponse } from '@shared/interfaces/link-results.interface';
@@ -1944,5 +1952,52 @@ export class ApiService {
   /** K9. An empty `text` clears the deadline; the response `text` is then null. */
   PUT_InstitutionalKpiDeadline = (body: KpiDeadlinePayload): Promise<MainResponse<KpiDeadlineResult>> => {
     return this.TP.put('institutional-kpis/deadline', body, {});
+  };
+
+  /** K12 (R-RPT-001). Publishes a complete KPI year; the server decides completeness (409 with the missing items). */
+  POST_KpiPublish = (kpiYearId: number, rowVersion: number): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.post(`institutional-kpis/${kpiYearId}/publish`, { rowVersion }, {});
+  };
+
+  /** K13 (R-RPT-001). Back to draft; a 409 names the reports that block it. */
+  POST_KpiUnpublish = (kpiYearId: number, rowVersion: number): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.post(`institutional-kpis/${kpiYearId}/unpublish`, { rowVersion }, {});
+  };
+
+  // @akili-spec institutional-performance/kpi-reporting T-13 — design §4 (R0-R5).
+  // Unversioned `/api/kpi-reporting/...` (no `/v1`). The dashboard read (R6, `/read`) is a later task's.
+
+  /** R0. The reporting year, the switch, the deadline and the caller's units (any signed-in user). */
+  GET_KpiReportingContext = (): Promise<MainResponse<ReportContext>> => {
+    return this.TP.get('kpi-reporting/context');
+  };
+
+  /** R1. Tiles, selector units and one row per KPI-year; `unitId` absent = all departments. */
+  GET_KpiReportingHome = (year: number, unitId?: number | null): Promise<MainResponse<ReportHome>> => {
+    let params = new HttpParams().set('year', String(year));
+    if (unitId !== undefined && unitId !== null) params = params.set('unitId', String(unitId));
+    return this.TP.get('kpi-reporting', { params });
+  };
+
+  /** R2. One KPI-year with its reports; `unitId` absent = the caller's first contributing unit. */
+  GET_KpiReportPage = (kpiYearId: number, unitId?: number | null): Promise<MainResponse<KpiReportPage>> => {
+    let params = new HttpParams();
+    if (unitId !== undefined && unitId !== null) params = params.set('unitId', String(unitId));
+    return this.TP.get(`kpi-reporting/${kpiYearId}`, { params });
+  };
+
+  /** R3. Save draft / Save changes. `rowVersion: null` = "I expect no report yet". */
+  PUT_KpiReport = (kpiYearId: number, orgUnitId: number, body: SaveReportPayload): Promise<MainResponse<KpiReport>> => {
+    return this.TP.put(`kpi-reporting/${kpiYearId}/units/${orgUnitId}`, body, {});
+  };
+
+  /** R4. Same body as R3; a 400 carries `{ missing: [...] }`. */
+  POST_KpiReportSubmit = (kpiYearId: number, orgUnitId: number, body: SaveReportPayload): Promise<MainResponse<KpiReport>> => {
+    return this.TP.post(`kpi-reporting/${kpiYearId}/units/${orgUnitId}/submit`, body, {});
+  };
+
+  /** R5. Back to Draft; only the version read. */
+  POST_KpiReportReopen = (kpiYearId: number, orgUnitId: number, body: ReopenReportPayload): Promise<MainResponse<KpiReport>> => {
+    return this.TP.post(`kpi-reporting/${kpiYearId}/units/${orgUnitId}/reopen`, body, {});
   };
 }

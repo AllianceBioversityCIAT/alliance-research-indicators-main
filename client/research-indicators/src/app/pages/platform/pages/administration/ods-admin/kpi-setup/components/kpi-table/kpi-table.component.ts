@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { TableModule } from 'primeng/table';
+import { KpiYearStatusChipComponent } from '../kpi-year-status-chip/kpi-year-status-chip.component';
 import { KpiListRow } from '@shared/interfaces/institutional-kpis.interface';
 import {
   KPI_UNIT_CHIPS_MAX,
@@ -24,7 +25,7 @@ import {
 @Component({
   selector: 'app-kpi-table',
   standalone: true,
-  imports: [NgClass, TableModule],
+  imports: [NgClass, TableModule, KpiYearStatusChipComponent],
   templateUrl: './kpi-table.component.html',
   styleUrl: './kpi-table.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

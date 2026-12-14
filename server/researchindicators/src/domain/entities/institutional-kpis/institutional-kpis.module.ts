@@ -13,6 +13,7 @@ import { InstitutionalKpiYearUnitRepository } from './repositories/institutional
 import { KpiReadService } from './kpi-read.service';
 import { KpiReportingYearResolver } from './kpi-reporting-year.resolver';
 import { KpiReportCountRegistry } from './kpi-report-count.registry';
+import { KpiReportLookup } from './kpi-report-lookup';
 import { KpiRulesService } from './kpi-rules.service';
 import { KpiWriteService } from './kpi-write.service';
 import { KpiControlListUsageProvider } from './usage/kpi-control-list-usage.provider';
@@ -44,6 +45,7 @@ import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
     InstitutionalKpiYearSettingRepository,
     KpiRulesService,
     KpiReportCountRegistry,
+    KpiReportLookup,
     KpiWriteService,
     KpiReadService,
     KpiReportingYearResolver,
@@ -57,6 +59,7 @@ import { KpiOrgUnitUsageProvider } from './usage/kpi-org-unit-usage.provider';
     InstitutionalKpiChangeLogRepository,
     InstitutionalKpiYearSettingRepository,
     KpiReportCountRegistry,
+    KpiReportLookup,
     KpiWriteService,
     KpiReadService,
     KpiReportingYearResolver,

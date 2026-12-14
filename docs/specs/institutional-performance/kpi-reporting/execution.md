@@ -1,0 +1,1024 @@
+# Execution Log — Institutional Performance / KPI reporting
+
+## Document Control
+
+| Field | Value |
+| --- | --- |
+| Spec | `docs/specs/institutional-performance/kpi-reporting` (2026-12-kpi-reporting) |
+| Branch | `institutional-kpis` |
+| Started | 2026-12-10 |
+| Approval mode | `gated` in the proposal. The owner's standing rule is to keep executing task after task and stop only on FATAL_FAIL, HALT, Pivot or budget tripwire (memory `execute-autonomously-until-fatal-fail`). Visual-approval stops (T-12…T-15, T-19, T-23) still wait for the owner |
+| Leader | Claude Opus 5.5 (T1) |
+| Implementer | `akili-implementer` wrapper (sonnet, T2). Grok/Cursor is paused since 2026-12-10, owner: "no tenemos grok aun hazlo tu" |
+| Reviewer | `akili-reviewer` wrapper (opus, T3, read-only) |
+| Budget (design §14) | 26 tasks · ≈ 24,000 LOC · ≈ 39 review rounds; checks after T-06, T-16, T-20, T-24 |
+| Environment | Local scratch DB `ARI_TEST_MYSQL_*` (127.0.0.1:3307, `ari_scratch_test`), up, holding the child 4 seed (72 KPI-years). It carries `CreatePiDigestDelivery1796400219042` from another branch, and its schema has drifted from the entities (9 non-KPI integration suites fail on `Unknown column 'result_id'` and fixture setup) |
+
+## Task Execution History
+
+### T-01 — KPI-year status column and change-log actions — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:**
+  - New:
+    - `server/researchindicators/src/db/migrations/1797000000000-addKpiYearStatus.ts`
+    - `server/researchindicators/src/db/migrations/1797000000001-extendKpiChangeLogActions.ts`
+    - `server/researchindicators/src/db/migration-specs/1797000000000-addKpiYearStatus.spec.ts`
+  - Modified (server, under `src/domain/entities/institutional-kpis/`):
+    - `institutional-kpis.types.ts`
+    - `entities/institutional-kpi-year.entity.ts`
+    - `entities/institutional-kpi-change-log.entity.ts`
+    - `entities/institutional-kpi.entities.spec.ts`
+    - `dto/kpi-swagger.dto.ts`
+  - Modified (client):
+    - `shared/interfaces/institutional-kpis.interface.ts`
+    - `kpi-setup/kpi-history.util.ts`
+    - `kpi-setup/kpi-history.util.spec.ts`
+- **P-8 settling check:** after `git fetch`, `origin/dev`, `origin/staging` and `origin/main` all end at `1796915981034-addOrcidIdToAllianceUserStaff.ts`. `17970…` is newer, so nothing was renumbered.
+- **Red run (observed):**
+  - The swagger spec failed to compile once `KpiChangeAction` gained `publish`: `TS2322: Type 'true' is not assignable to type 'false'`. Fixing the DTO enum turned it green.
+  - The baseline greps from `tasks.md` read `0`.
+- **Implementer verification:**
+  - Migrations on scratch:
+    - `migration:test:execute` ran both, printing `... DEFAULT 'DRAFT'`, `CREATE INDEX idx_ikpiy_portfolio_year_status`, `MODIFY action enum (..., 'publish','unpublish')`.
+    - Two `migration:test:revert` runs reverted both.
+    - The `down` refusal with one `publish` row: `Error: Cannot revert 1797000000001: 1 institutional_kpi_change_log row(s) use action 'publish' or 'unpublish'. Delete them first.`
+  - Draft/total after `up`: `[{"draft":72,"total":72}]`.
+  - Falsifiers, both executed and both red:
+    1. Default `'PUBLISHED'` gave `[{"draft":0,"total":72}]`.
+    2. Dropping `'publish'` made `INSERT ... 'publish'` fail with `WARN_DATA_TRUNCATED Data truncated for column 'action' at row 1`.
+
+    Both files were restored and checked with `diff`.
+  - No-diff `migration:generate` on `orm.test.config.ts`: 152 statements, 0 mention `institutional_kpi` or `ikpi`. They are unrelated scratch drift, and the file was discarded.
+  - Server results:
+    - `npm test`: 543/543 suites, 6865 tests. The first run had a transient 400≠403 in `institutional-kpis.controller.spec.ts` that passed on re-run with no code change.
+    - `npm run build`: exit 0.
+    - `npx eslint`: exit 0.
+  - `npm run test:integration`: every KPI integration spec passes. 9 non-KPI suites fail (see Issues).
+  - Client lint passes. The client suite had 1 runner SIGSEGV with 0 failed tests, which passed on re-run.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - `npx jest src/domain/entities/institutional-kpis src/db/migration-specs/1797000000000 --silent`: 17 suites / 630 tests pass.
+  - `npx eslint` on the touched server paths: exit 0.
+  - Scratch DB:
+    - `[{"draft":"72","total":72}]`.
+    - The top migrations are `ExtendKpiChangeLogActions1797000000001`, `AddKpiYearStatus1797000000000`.
+    - The `action` column reads `enum('seed','create','update','move','delete','carry_forward','deadline','publish','unpublish')`.
+  - The 9 failing integration suites, re-run: 76 failed / 32 passed. Their errors are `Unknown column 'result_id'` and fixture setup errors, with zero mentions of `institutional_kpi`, `kpi_year`, `publish` or the status enum. This was not confirmed on a pre-change tree; they touch no table this task changed.
+  - Client:
+    - `npm test`, first run: 429/430 suites, 10167 tests, 0 failed tests. Runner flake (memory `client-jest-flaky-suites`).
+    - Re-run: **430/430 suites, 10219 tests**.
+    - `npm run lint -- --quiet`: All files pass linting.
+- **Reviewer verdict:** **PASS**, opus, lens checklist. The diff matches T-01 scope, design §3.1, §3.5 and JD-N5:
+  - The enum order is preserved against `1795100000001:148`.
+  - The out-of-brief DTO change is required by the Swagger contract.
+  - The index name follows `idx_ikpiy_*`.
+- **ADVISORY (advisory, no rework):**
+  - *Risk:* the `down` of `1797000000000` drops `status` without refusing when PUBLISHED rows exist, unlike `1797000000001`. The spec says "`down` drops both", so this is not a violation. Candidate for a design §3.5 note before T-07 ships publish.
+  - *Reliability:* the count-then-MODIFY in the `down` of `1797000000001` is not atomic. Strict mode would still fail the MODIFY on a stray row, and reverts are offline owner operations.
+  - *Readability:* the migration-spec test of `down` asserts only that `publish` is absent, not the full original seven values.
+  - *Resilience/perf:* the new index makes `idx_ikpiy_portfolio_year` redundant by prefix; it may back an FK. Record for later cleanup.
+- **Not Done / Assumptions (verbatim from the Implementer, resolved by the Leader):** "I did not re-run the full client suite after the re-run of the SIGSEGV suite, and did not run a client `npm run build` (the brief asked for the server build only)."
+  - Resolution: the Leader re-ran the full client suite (430/430).
+  - A client build is not in T-01's done criteria. No owed item remains.
+- **Decisions:**
+  - Index name `idx_ikpiy_portfolio_year_status`.
+  - `kpi-swagger.dto.ts` was brought into scope because the Swagger contract must match the stored enum.
+- **Issues:**
+  - The scratch DB has schema drift unrelated to this spec. It makes 9 non-KPI integration suites fail, and `migration:generate` emits 152 unrelated statements.
+  - Interleaved backgrounded migration commands once tried to revert the foreign `CreatePiDigestDelivery1796400219042`. When reverting on scratch, never revert more times than the number of applied `1797…` migrations.
+- **Scratch DB state at close:** both migrations applied, 72/72 Draft, no `publish` rows.
+- **Requirements covered:**
+  - R-RPT-001 Details (every KPI-year Draft/Published; seeded rows become Draft).
+  - R-RPT-001 AC.1 third clause.
+  - R-RPT-001 AC.4 first clause (column default).
+  - DC-7.
+- **checkpoints / continuations:** none.
+- **spawns:**
+  - implementer: 47 calls, 146,176 tokens, ended partial (Not Done field, resolved by the Leader).
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 1/26 · LOC ≈ 330 (diff) / 24,000 · review rounds 1/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule, see Document Control).
+
+### T-02 — Reports and history tables, entities, module shell, route registration — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:**
+  - New:
+    - `server/researchindicators/src/db/migrations/1797000000002-createKpiReports.ts`
+    - `server/researchindicators/src/db/migration-specs/1797000000002-createKpiReports.spec.ts`
+    - `server/researchindicators/src/domain/entities/kpi-reporting/`:
+      - `kpi-reporting.module.ts`
+      - `kpi-reporting.errors.ts`
+      - `kpi-reporting.types.ts`
+      - `entities/kpi-report.entity.ts`
+      - `entities/kpi-report-history.entity.ts`
+      - `entities/kpi-reporting.entities.spec.ts`
+    - `server/researchindicators/test/kpi-reporting-schema.integration-spec.ts`
+  - Modified:
+    - `src/domain/routes/main.routes.ts`
+    - `src/domain/entities/entities.module.ts`
+- **Red run (observed, greenfield):**
+  - Falsifier A: `last_saved_by` as `int`, with `@@foreign_key_checks`=1. Result: `ER_FK_INCOMPATIBLE_COLUMNS` on `FK_ikpir_last_saved_by`.
+  - Falsifier B: a plain INDEX instead of UNIQUE. Result: `✕ refuses a second report for the same KPI-year and unit with ER_DUP_ENTRY — Received promise resolved instead of rejected`, `Tests: 2 failed, 6 passed`.
+
+  Both files were restored and checked with `diff` against the backup.
+- **Implementer verification:**
+  - Up on scratch: `Migration CreateKpiReports1797000000002 has been executed successfully.`
+  - Down refusal with 1 report: `Error: Cannot revert 1797000000002: 1 institutional_kpi_reports row(s) exist. Dropping the table would lose report data; delete them deliberately first.`
+  - Revert with 0 rows: tables gone. Then re-applied.
+  - No-diff `migration:generate` on the test datasource: 8 lines mention the new tables. All 8 drop and re-add FKs on `sec_users(sec_user_id)`, which comes from existing drift: `sec_user_id` is AUTO_INCREMENT in the DB but not in the entity, and `pi_delegates` is affected the same way. There are no CREATE, column, index or unique changes.
+  - `npm run test:e2e -- app.e2e-spec`: 1/1.
+  - The partial table left by falsifier A was dropped by hand on scratch.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - `npx jest src/domain/entities/kpi-reporting src/db/migration-specs src/domain/entities/entities.module src/domain/routes --silent`: 38 suites / 319 tests.
+  - `npm run test:integration -- kpi-reporting-schema`: 8/8.
+  - Full server `npm test`: **545/545 suites, 6875 tests**.
+  - `npm run build`: exit 0.
+  - `npx eslint` on all touched paths: exit 0.
+- **Reviewer verdict:** **PASS** (opus, lens checklist).
+  - The columns and types match design §3.2, and all user columns are `bigint`.
+  - The unique key and the 5 RESTRICT FKs are present.
+  - `recorded_at` is used rather than `created_at` (A-9), and `carnet` is nullable (B-5).
+  - The module is registered in both `main.routes.ts` and `EntitiesModule` (KZ-017).
+  - The `down` refusal follows §11.
+  - All of the Implementer's assumptions agree with §3.2.
+- **ADVISORY (advisory, no rework):**
+  - *Reliability:* the "unknown user FK" integration test uses an invalid unit and an invalid user at once, so either FK can satisfy the regex. The user FK is still proven by the 5-RESTRICT-FK count and by falsifier A.
+  - *Risk:* `afterAll` in `kpi-reporting-schema.integration-spec.ts` deletes every report and history row for the first two KPI-year ids, not only the rows it created. Later report-writing integration specs (T-05, T-06, T-09) could lose rows if suites run concurrently. **Forward pointer:** carry this into the T-06 and T-09 briefs. Those specs must scope their fixtures and cleanup to their own ids, and the conflict must be watched when the full integration suite runs.
+  - *Readability:* the `idx_ikpir_*` and `idx_ikpirh_*` names abbreviate the table name. They are consistent with the FK names.
+  - *Readability:* the history test selects `created_at` but never asserts on it.
+  - *Resilience:* in `down`, the count and the DROP are not atomic. Reverts are offline.
+- **Not Done / Assumptions (verbatim summary from the Implementer):**
+  - Scope notes only: the full integration set was not re-run (the 9 non-KPI drift suites), and route reachability is not proven because there is no controller until T-10.
+  - Assumptions:
+    - `submitted_by` is bigint NULL with no FK.
+    - `carnet` is varchar(10) NULL.
+    - `last_saved_at` is NOT NULL.
+    - `recorded_at` defaults to CURRENT_TIMESTAMP(3).
+    - Each FK column has an explicit index.
+
+  No owed item, and the Reviewer confirmed all of these against §3.2.
+- **Decisions:**
+  - HTTP reachability is deferred to T-10, where an e2e request must prove it.
+- **Issues:**
+  - The scratch `sec_users.sec_user_id` drift makes `migration:generate` drop and re-add every FK to it.
+- **Scratch DB state at close:** `1797000000002` applied; 0 report rows, 0 history rows.
+- **Requirements covered:**
+  - R-RPT-005 Details, and the storage half of AC.1 (the unique key).
+  - R-RPT-009 Details (the entry fields and the append-only table).
+  - NFR-RPT-003.
+- **spawns:**
+  - implementer: 31 calls, 154,666 tokens, ended complete.
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 2/26 · LOC ≈ 1,160 / 24,000 · review rounds 2/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).
+
+### T-03 — Control-list attributes seed, reporting-switch seed and resolver — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:**
+  - New:
+    - `src/db/migrations/1797000000003-seedKpiReportingAttributes.ts`
+    - `src/db/migrations/1797000000004-seedKpiReportingOpen.ts`
+    - `src/db/migration-specs/1797000000003-seedKpiReportingAttributes.spec.ts`
+    - `src/db/migration-specs/1797000000004-seedKpiReportingOpen.spec.ts`
+    - `src/domain/entities/kpi-reporting/reporting-switch.resolver.ts` and its `.spec.ts`
+    - `test/kpi-reporting-attributes-switch.integration-spec.ts`
+  - Modified:
+    - `src/db/seeds/kpi-list-attributes.seed.ts` and its `.spec.ts`
+    - `src/domain/entities/app-config/enum/app-config-key.enum.ts`
+    - `src/domain/entities/kpi-reporting/kpi-reporting.module.ts`
+    - `test/kpi-list-attributes-seed.integration-spec.ts`
+  - All paths are under `server/researchindicators/`.
+- **Red run (observed):**
+  - Baseline: `grep -c REPORTING_OPEN` returned `0`; after the change it returns `1`.
+  - Falsifiers, each executed against the post-change code and then restored:
+    - **(a) Resolve by code.** The renamed-code fixture fails: `✕ still gives Days its aggregation when its code was renamed`, with `QueryFailedError: Column 'value_id' cannot be null`.
+    - **(b) 5-minute cache.** The unit test fails with `Expected: true / Received: false`. The integration flip test expects `[false, true, false, false]` and receives `[false, false, …]`.
+    - **(c) Unparseable value treated as true.** 8 unit cases fail with `Expected: false / Received: true`, and the flip test goes red.
+  - The Implementer wrote the code before the specs, so this was not strict TDD.
+- **Implementer verification:**
+  - Seed runs: `first run {"attributes":2,"valueRows":10}, second run {"attributes":0,"valueRows":0}`. These counts come from the seed function in a rolled-back transaction, because the migration classes do not log counts.
+  - `down` ×2: afterwards 9 system attributes and 48 rows remain, so child 4 is intact.
+  - Re-execute: 11 attributes and 58 rows, with the switch `false` and active.
+  - B-11 check: `[{"value_id":"676","attr_key":"aggregation","value":"SUM"},{"value_id":"677","attr_key":"lower_is_better","value":"false"}]`, run through `ControlListsService.createValue` and cleaned up afterwards.
+  - `tsc --noEmit`: clean.
+  - Full integration run: the 9 pre-existing drift suites fail. In one run `org-structure-consumers` also failed; it passed in isolation and on the next full run.
+- **Consumer K-018:** `test/kpi-list-attributes-seed.integration-spec.ts` failed 4/4 after the change, because it counted every system attribute (9/48 became 11/58). It is now scoped to child 4's 9 keys (`CHILD4_KEYS`), as the task's clause provides.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Full server `npm test`: **548/548 suites, 6906 tests**.
+  - Integration `kpi-reporting-attributes-switch kpi-list-attributes-seed kpi-reporting-schema tip-prms-push institutional-kpis`: 10 suites / 94 tests pass.
+  - `npx eslint` on all 12 changed paths: exit 0.
+  - Scratch: `KPI.REPORTING_OPEN` is `false` and active, and the top migrations are `SeedKpiReportingOpen1797000000004` and `SeedKpiReportingAttributes1797000000003`.
+  - My own query of the attribute rows used a wrong column name. The integration spec asserts those rows by id.
+- **Reviewer verdict:** **PASS** (opus, full review, lens checklist).
+  - The values match design §3.3 cell by cell. Only id 9 (Decrease) has `lower_is_better = true`.
+  - Values resolve by fixed id after the membership assertion, and inserts use `WHERE NOT EXISTS`.
+  - `down` removes only the two keys, and only where `is_system = 1`.
+  - The resolver matches §3.4.
+  - The child 4 refactor really leaves behaviour unchanged: same SQL, same assertions, and the revert scope is intact.
+  - The display orders do not collide with child 4's.
+- **ADVISORY (advisory, no rework):**
+  - *Readability:* the `1797000000004` migration spec asserts that a comment string exists in the source.
+  - *Reliability:* the B-11 and switch fixtures are written outside the transaction. They are cleaned up in `afterAll`/`finally` and carry a `__T03_` prefix.
+  - *Risk:* `AppConfigService` or the client may cache the switch under K-016. **Forward pointer for the T-06, T-08, T-09 and T-10 briefs:** every read of the switch must go through `ReportingSwitchResolver`, never `AppConfigService`.
+  - *Resilience:* if an admin hand-added an `aggregation` attribute before the migration, the seeded values would attach to that non-system attribute. This has the same shape as child 4.
+- **Decisions:**
+  - `lower_is_better` values follow design §3.3: only Decrease is `true`.
+  - Child 4's seed loops were extracted into shared helpers.
+- **Scratch DB state at close:** `1797000000003` and `1797000000004` applied; switch `'false'`.
+- **Requirements covered:**
+  - R-RPT-010 AC.4, data half.
+  - R-RPT-002 Details, AC.2 and AC.3.
+  - DC-8.
+- **spawns:**
+  - implementer: 35 calls, 166,358 tokens, ended complete.
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 3/26 · LOC ≈ 2,200 / 24,000 · review rounds 3/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).
+
+### T-04 — Calculator and report rules (pure) — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Files changed:** all new, in `server/researchindicators/src/domain/entities/kpi-reporting/`:
+  - `kpi-report.calculator.ts` and its `.spec.ts` (79 tests)
+  - `report-rules.ts` and its `.spec.ts` (66 tests)
+- **Red run (observed, test-first against an inert stub):**
+  - Calculator: `Tests: 71 failed, 8 passed, 79 total`. For example, `SUM adds submitted values` expected `"value": 14` and received `null`.
+  - Rules: `38 failed, 28 passed, 66 total`. For example, `percent 101 refused` expected `above_max` and received `[]`.
+- **Falsifiers (each executed against the post-change code, then restored and checked with `diff`):**
+  - **(a) No SUBMITTED filter.** *Drafts never count* fails with `- "value": 10 / + "value": 15`. The chip reads `2 of 3` where `1 of 3` is expected. `Tests: 10 failed`.
+  - **(b) No `min(100, …)`.** The capped row fails with `- 100 / + 120`.
+  - **(c) value ÷ target for Decrease.** The row with value 20 fails with `- 50 / + 100`.
+  - **(d) Aggregation read from the label.** `6 failed`, all in the renamed run or the AC.4 test. The original-label run stays green.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - `npx jest src/domain/entities/kpi-reporting --coverage`: 4 suites / 168 tests.
+  - Coverage:
+    - Calculator: 100 / 100 / 100 / 100.
+    - `report-rules.ts`: 100 statements, 94.73 branches, 100 lines (floor: 90% lines).
+  - `npx eslint`: exit 0.
+  - Full server `npm test`: **550/550 suites, 7051 tests**. The Implementer's single failure in `control-lists.validation.spec.ts` did not reproduce; it was transient.
+- **Reviewer verdict:** **PASS** (opus, full review, lens checklist). No spec tension.
+  - §5.5 steps 1–6 hold in order, and all six method lines are covered.
+  - The calculator honours Q-20 (target 0 → 100), B-8, A-6, the cap, K-005 and the AC.4 flip.
+  - The fixture disqualifiers hold.
+  - The rules use child 4's metadata keys and rule codes.
+  - `missingForSubmit` returns `value, description, evidence`, and evidence is skipped before I3.
+- **ADVISORY (advisory, no rework):**
+  - *Risk:* `percent()` has no lower bound. Increase with target 10 and value −5 gives −50%. A seeded unit cannot reach this, because every seeded unit has min 0 or is boolean. It becomes reachable if an Admin adds a unit with `min` null. **Owner question** (see below).
+  - *Reliability:* lower-is-better with target 0 gives 0% for value > 0 and 100% for value 0. This follows the approved formula target ÷ value, and Q-20 covers only higher-is-better. **Owner question** (see below).
+  - *Reliability:* `decimalsOf` uses `toFixed(10)`, while child 4 reads the text. A value below 1e-10 is accepted and stored as 0, which is harmless.
+  - *Reliability:* the `submitted` and `draft` counts include every report row, not only contributing units. Unreachable today under §5.3 and the unique key.
+  - *Readability:* the files sit at the module root, while §2.1 draws a `services/` folder.
+- **Decisions:**
+  - **Placement convention:** new kpi-reporting providers go at the module root (T-03 and T-04 precedent), not under `services/`. Later tasks follow the same convention.
+  - The calculator input is nested: `unitOfMeasure: { label, code, aggregation }` and `direction: { label, code, lowerIsBetter }`. Only the metadata is read. T-09 and T-18 must pass this shape.
+  - `compute` takes no entries, because the stored value already includes the entries sum (§5.1 step 6).
+  - `validate` returns `{ field: 'value', rule }[]` using child 4's codes. T-06 maps them to 400.
+- **Open owner questions (recorded, no code change):**
+  - **OQ-T04-1:** should % of target be clamped at 0 for negative values?
+  - **OQ-T04-2:** is 0% the intended result for lower-is-better with target 0 and value > 0?
+- **Requirements covered:**
+  - R-RPT-010: Details, *Drafts never count*, AC.1, AC.2, and the calculation half of AC.4.
+  - R-RPT-011: Details and AC.1.
+  - R-RPT-006: Details and AC.1.
+  - R-RPT-007: Details.
+  - R-RPT-022 AC.2: calculation half.
+  - DC-1.
+- **spawns:**
+  - implementer: 24 calls, 137,113 tokens, ended complete.
+  - reviewer: not reported by host, ended complete.
+- **Running totals vs budget:** tasks 4/26 · LOC ≈ 3,150 / 24,000 · review rounds 4/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).
+
+### T-05 — Access: units a carnet manages, and the access service — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1. A reliability-lens FAIL, caused by the Leader's brief, was adjudicated without consuming an attempt; see the Reviewer verdicts below.
+- **P-19 settling check (Dev `ARI_MYSQL_*`, read-only through `SET SESSION TRANSACTION READ ONLY` + `START TRANSACTION READ ONLY` + `ROLLBACK`):**
+  - Coverage predicate for the 2026 versions: `valid_from_year <= 2026 AND (valid_to_year IS NULL OR valid_to_year > 2026)`.
+  - Implementer run:
+    - 117 versions.
+    - Directors 51 matched of 67.
+    - Delegates 0 matched of 1.
+  - **Leader re-run, independent: identical.**
+    - `versions [{"n":117}]`
+    - `directors [{"total":67,"matched":51}]`
+    - `delegates [{"total":1,"matched":0}]`
+    - `trimFixable [{"n":0}]`: none of the 16 unmatched directors would match after `TRIM`.
+  - **matched ≠ 0, so no escalation.** Directors can write. The 2026 Dev data has effectively no delegates (1, unmatched). The 16 unmatched directors have no STAR user with that carnet, and they cannot write until they have one. → owner note.
+- **Files changed:**
+  - Modified, under `src/domain/entities/organizational-structure/`:
+    - `organizational-structure.types.ts` (`OrgManagedUnit`)
+    - `repositories/org-unit.repository.ts` (`findManagedByCarnet`)
+    - `org-structure-read.service.ts` (`unitsManagedBy`) and its `.spec.ts`
+  - New, under `src/domain/entities/kpi-reporting/`:
+    - `reporting-access.service.ts` and its `.spec.ts`
+  - Modified: `kpi-reporting.module.ts` (provides and exports the service).
+  - New: `test/kpi-reporting-access.integration-spec.ts`.
+- **Generated SQL (quoted from the test run):**
+  `SELECT DISTINCT u.id, u.code, v.acronym FROM org_unit_versions v JOIN org_units u ON u.id = v.org_unit_id WHERE (v.valid_from_year <= ? AND (v.valid_to_year IS NULL OR v.valid_to_year > ?)) AND (v.director_carnet = ? OR EXISTS (SELECT 1 FROM org_unit_delegates dl WHERE dl.org_unit_version_id = v.id AND dl.staff_carnet = ?)) ORDER BY u.id`
+- **Fixtures:**
+  - Each persona has its own carnet (`__KR5_D/X/G/P/S/Y/R/Z/Q`).
+  - Each has its own unit (1126–1131, auto-increment).
+  - Users are 9105000001..9.
+  - UA has two versions: [2024,2026) with delegate Z, and [2026,open) with director D.
+  - UP has director P. CHILD (parent UP) has delegate S.
+  - UY has the version [2024,2026).
+  - UR has delegate R, whose row is deleted mid-test.
+  - User 7 has carnet NULL.
+  - Cleanup removes only these ids, and the run leaves 0 behind.
+- **Red run (observed):**
+  - A first integration run failed with a SQL syntax error: the params were one short. That was a setup failure, not a behavioural red, and it was fixed.
+  - Falsifiers, each executed against the post-change code and then restored and checked with `diff`:
+    - **(a) Sub-units included.** `✕ exact membership: the director of a parent does not gain the sub-unit`: the child came back. The SQL-text lock `not.toMatch(/parent_id/i)` also went red.
+    - **(b) Year ignored.** `✕ a user in another year's version only` and `✕ a delegate of an old version only…`: expected `[]`, received the unit.
+    - **(c) Memoized.** `✕ a delegate removed between two calls loses access on the next call (AC.3)`: the second call still returned `[ur]`.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Integration `kpi-reporting-access org-structure-module-wiring org-structure-consumers`: 3 suites / 43 tests.
+  - Full server `npm test`: **551/551 suites, 7068 tests**.
+  - `npx eslint` on all 8 touched paths: exit 0.
+  - P-19 re-run as above.
+  - The Implementer saw a one-off failure in `bilateral-project-mapping.controller.spec.ts:548`. It did not reproduce in 2 clean full runs.
+- **Reviewer verdicts (parallel lens reviewers, opus — security-critical task):**
+  - **Risk/security lens: PASS.**
+    - `writableUnits` being membership-only matches §6. Editors are a separate row in the caller table, and R0 returns `myUnits` and `isEditor` separately.
+    - Roles come only from `JwtMiddleware`, never from the request body or query.
+    - The carnet is looked up on the server, per call, by `sec_user_id`.
+    - The SQL is fully parameterized.
+    - The delegate is tied to the covering version.
+    - The "unit contributes to the KPI" check belongs to the caller, per §5.1.
+  - **Reliability/resilience lens: FAIL → adjudicated → PASS (re-verdict by the same Reviewer after the P-19 record: `STATUS: PASS — The one issue is closed`).**
+    - The single issue was "P-19 settling check has no recorded result": the Leader's brief to this lens omitted the P-19 numbers, which were in the Implementer report.
+    - The Leader ruled it out of scope for the code (no rework owed). The Leader re-ran P-19 independently and recorded it above, which is the Reviewer's own remediation ("No code change is needed … quote matched/total in `execution.md`").
+    - No attempt was consumed. The lens confirmed the code is sound:
+      - The half-open `[from, to)` coverage is tested at both boundaries on the real DB.
+      - The AC.3 test discriminates.
+      - Every AC.1 persona is covered, at the right layer.
+      - The fixtures are isolated.
+- **ADVISORY (advisory, no rework):**
+  - **Forward pointers for T-06 and T-10:**
+    - **Contribution gate.** `capacityFor` returns `allowed:true` for a member whether or not the unit contributes. The §5.1 "does not contribute → 403" gate must run in T-06's write pipeline. T-10's AC.1 "member of a non-contributing unit → 403" must be an HTTP integration test, not a mocked one.
+    - **Machine credentials.** A machine credential that carries `SYSTEM_ADMIN` or `ODS_ADMIN` would get `Admin` capacity. T-10 must put `HumanCredentialGuard` on every write handler and test that a machine token gets 403.
+    - **Year validation.** `capacityFor` with an out-of-range or non-integer year throws a 400 (`assertYearInRange`) instead of returning not-allowed. T-06 and T-10 must validate and coerce the KPI-year before calling it.
+    - **Impersonation.** An impersonating admin writes with the target's carnet and capacity. T-06's history snapshot must record which identity actually wrote.
+  - *Risk (low):* the carnet match uses the `utf8mb4_0900_ai_ci` collation (NO PAD). Whitespace fails closed. Leader check: `TRIM` fixes 0 of the 16 unmatched.
+  - *Resilience:* the fixtures do no pre-clean in `beforeAll`. A killed run leaves rows behind, which makes the next run fail loudly (a false red, never a false green).
+  - *Reliability:* the "quotes the generated SQL" test depends on earlier tests having run.
+  - *Readability:* the integration spec uses `console.log` as its evidence channel.
+  - *Resilience:* no filter on `org_units.status`. Version coverage already excludes deleted units; no leaking row could be constructed.
+- **Decisions:**
+  - Capacity falls back to the unit `code` when the covering version has no acronym.
+  - A denied result is `{ allowed: false, capacity: null }`.
+  - Editors return `Admin` before any carnet lookup.
+- **Requirements covered:**
+  - R-RPT-004: Details and AC.1, at the service layer. The HTTP 403 and "reads stay open" are deferred to T-10.
+  - R-RPT-004 AC.3.
+  - NFR-RPT-002: service half.
+  - DC-2, DC-3.
+- **spawns:**
+  - implementer: 26 calls, 147,959 tokens, ended complete.
+  - reviewer (security): 12 calls, 80,990 tokens, ended complete.
+  - reviewer (reliability): 17 calls, 88,599 tokens, ended FAIL (adjudicated).
+- **Running totals vs budget:** tasks 5/26 · LOC ≈ 3,850 / 24,000 · review rounds 6/39. Within budget.
+- **Approval gate:** auto-approved (owner standing rule).
+
+### T-06 — Write pipeline: save draft, submit, reopen, admin edit, history — PASS
+
+- **Date:** 2026-12-10
+- **Attempts:** 1
+- **Effort:** xhigh, because the task covers authorization, concurrency and integrity.
+- **JD-W3 premise readings (quoted by the Implementer; consistent with §5.1 and §6, so no Pivot):**
+  - **Child 4's KPI-year lock order** is portfolio first, then KPI-year:
+    - In `kpi-write.service.ts`, K5 does `lockPortfolio` at :280 and then `SELECT * FROM institutional_kpi_years WHERE id = ? FOR UPDATE` at :285.
+    - K6 does the same at :399 and :404.
+    - `lockPortfolio` is at :1081.
+  - **The new pipeline** locks only the KPI-year, as the first statement (`report-write.service.ts:190-193`, `lockKpiYear` at :391). That is a subsequence of child 4's order, so the two cannot form a cycle.
+  - **The `request.user` shape** is `RequestUser { sec_user_id: number; roles: number[] }` (`request-with-user.dto.ts:21-25`). It is the *effective* identity: while an admin simulates, the real admin is in `req.actor` (`jwr.middleware.ts:260-261`).
+  - **Request scope:** child 4's write service is request-scoped through `CurrentUserUtil`. The new `ReportWriteService` is a singleton that takes `user: RequestUser`, the same way T-05's access service does. The design does not mandate request scope.
+  - **The reporting year** is read by `KpiReportingYearResolver.resolve()` with no cache (`kpi-reporting-year.resolver.ts:21-24`).
+- **Files changed:**
+  - New, under `src/domain/entities/kpi-reporting/`:
+    - `report-write.service.ts` and its `.spec.ts` (49 tests)
+    - `dto/save-report.dto.ts`
+    - `dto/reopen-report.dto.ts`
+    - `dto/report-write.dto.spec.ts` (30 tests)
+  - New: `test/kpi-reporting-write.integration-spec.ts` (17 tests).
+  - Modified:
+    - `kpi-reporting.module.ts`
+    - `kpi-reporting.errors.ts` (adds `forbidden` and `notFound`)
+    - `kpi-reporting.types.ts` (adds `KpiReportView`)
+- **Red run (observed):**
+  - Before the service existed, the run failed with `TS2307 Cannot find module './report-write.service'`. That is greenfield, not a behavioural red.
+  - The behavioural reds are the falsifiers. Each was executed against the post-change code and then restored, and the md5 of the restored file matched the good copy:
+    - **(a) Switch checked for ODS too.** `✕ R-RPT-002 scenario "Closed reporting"`: the ODS edit got a `ConflictException`. Integration: 1 failed, 16 passed.
+    - **(b) Lock taken after loading the report.** `✕ leave exactly one report row, one winner and one version 409`. It expected a `ConflictException` and received `QueryFailedError: Deadlock found when trying to get lock`. Timing: `save-2: started +0ms, failed at +7ms`.
+    - **(c) History always written.** `✕ R-RPT-009 AC.1: a save that changes nothing writes nothing`: an extra `SAVE_DRAFT` row appeared with `changes: {}`.
+    - **(d) Year gate skipped for ODS.** `✕ R-RPT-003 AC.2: a past year is closed … ODS Admin and a System Admin alike`: `expected the write to be refused, but it succeeded`.
+    - **Extra mutations, all red:** contribution gate removed, submitted lock removed, version gate removed.
+- **Concurrency (disqualifier met):**
+  - The test fires both first saves with `Promise.all` on two connections.
+  - A barrier makes the lock holder poll `performance_schema.data_lock_waits` until it sees a waiter. If none appears within 2.5 s the test fails, so it can produce a false red but never a false green.
+  - Run on the correct code: `save-1: started +0ms, ok at +10ms, rowVersion=1 | save-2: started +0ms, failed at +13ms, ConflictException | barrier: arrivals=1, maxWaiters=1`.
+  - The assertions are SELECT counts: 1 report, 1 history row.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - The Implementer had not seen the totals of the full integration run. The Leader read them from its output file: `Test Suites: 9 failed, 1 skipped, 36 passed`. The only failures are the 9 pre-existing drift suites.
+  - `npm run test:integration -- kpi-reporting institutional-kpis`: 10 suites / 112 tests.
+  - Full server `npm test`:
+    - The first run had 1 failure, in `institutional-kpis.controller.spec.ts` ("K0 as ODS Admin -> allowed: true"). Run alone it passed 129/129.
+    - The re-run was **553/553 suites, 7147 tests**.
+    - This is the **second transient failure of this suite** (T-01 was the first). It is a flaky test in child 4, not caused by this spec.
+  - `npm run build`: exit 0. The Implementer had not run it.
+  - `npx eslint src/domain/entities/kpi-reporting test/kpi-reporting-write.integration-spec.ts`: exit 0. The Implementer also proved this gate can go red with a probe file.
+- **Reviewer verdicts (parallel lens reviewers, opus):**
+  - **Spec conformance + risk/security lens: PASS.**
+    - Gate order and texts match the §5.1 table exactly, and the order is pinned pair by pair in the unit spec.
+    - R3/R4/R5 match §4 and §5.4.
+    - The contribution gate applies to everyone.
+    - The switch applies to units only, read through `ReportingSwitchResolver`.
+    - The year gate applies to everyone and runs before `capacityFor`.
+    - History is insert-only.
+    - Judgment calls 1–8 are consistent with the spec or fall in gaps the spec leaves.
+  - **Reliability/concurrency lens: PASS.**
+    - The KPI-year lock is the first statement, and every report read comes after it.
+    - The version check happens inside the lock.
+    - A no-op returns before any write.
+    - All of it is one transaction; a fault in the history insert rolls back.
+    - The concurrency test really races.
+    - No deadlock with child 4 K5 or K6.
+- **ADVISORY (advisory, no rework):**
+  1. **Reliability, high — constructed, NOT observed. Owner decision needed: design §5.1 step 2.**
+     - *Mechanism:* under REPEATABLE READ, `loadReport`'s `SELECT … FOR UPDATE` on a missing key takes a gap lock on `uq_kpi_report_year_unit`. Two first saves on *different* KPI-years whose keys fall in the same gap each take the gap lock, then each INSERT is blocked by the other's lock, which ends in 1213.
+     - *When:* the empty table on opening day is the worst case.
+     - *Evidence so far:* falsifier (b) showed the same gap-lock deadlock is live on this DB, but for a single key.
+     - *Remediation:* either run the pipeline at `READ COMMITTED`, or drop `FOR UPDATE` on the report read, since the KPI-year lock already serializes writers. Then add a two-KPI-year concurrent first-save test and observe it red first (KZ-014).
+  2. **Spec gap — owner decision needed.** An ODS editor's R3 on a Submitted report can set `value: null`. The report stays Submitted but incomplete, and the chip can read "Complete · N of N". The §4 R3 table only says "stays Submitted". One option is to run `missingForSubmit` on `ADMIN_EDIT` of a Submitted report.
+  3. *Resilience, constructed, not observed:* the transaction borrows extra pooled connections while it holds the lock: the resolvers, `capacityFor` and the metadata read. With mysql2's default pool of 10 and 10 or more concurrent writers on one KPI-year, the pool could starve until `innodb_lock_wait_timeout` (50 s). Fix: pass `manager` to those reads, or read the config before step 0.
+  4. *Readability:* a reopen with no stored row gives a malformed message, `"…changed by another user at . Reload…"`.
+  5. *Readability:* the REOPEN `changes` records `status` only, not the cleared `submitted_by` and `submitted_at`.
+  6. *Readability:* `cleanText` trims non-blank descriptions, following child 4's convention.
+  7. *Reliability:* field rules re-check the stored value on every save, so tightening the metadata later can make a description-only save return 400. A unit test pins this behaviour.
+  8. *KZ-017:* the DB isolation level is not pinned in config. Advisory 1 depends on it.
+- **Forward pointers:**
+  - **T-08:** the report-count and lookup providers must not take locking reads on `institutional_kpi_reports` without first holding the KPI-year lock, so the KPI-year → report order is kept.
+  - **T-10:**
+    - Map raw MySQL 1213 and 1205 to a 409, which falsifier (b) shows would otherwise surface as 500.
+    - Put `HumanCredentialGuard` on every write handler, and test that a machine token gets 403.
+    - Test AC.1's "non-contributing unit → 403" over HTTP.
+- **Decisions:**
+  - **Identity in history:** the snapshot records the *effective* identity, `request.user`, which is the target user while an admin simulates. This follows profile-simulation R-IMP-003/R-IMP-004: domain audit rows must not carry the admin's id, and the real admin is recorded in `impersonation_actions`. This closes the T-05 forward pointer.
+  - An omitted field means unchanged, and `null` clears it.
+  - R4 by an ODS editor on a Submitted report re-runs the submit rules.
+  - An unset reporting year is treated as closed (409).
+  - `REPORT_DESCRIPTION_MAX` is 16000.
+  - Only the KPI-year is locked, per §5.1 step 0.
+  - The singleton service takes `RequestUser`.
+- **Requirements covered (service layer; HTTP is proven in T-10):**
+  - R-RPT-002: Details, *Closed reporting* including the BUT clause, AC.1.
+  - R-RPT-003: Details, write half of AC.1, write half of AC.2.
+  - R-RPT-004 AC.1, through the pipeline.
+  - R-RPT-005: Details, *Save an empty draft*, AC.1 including the concurrent first saves, AC.2.
+  - R-RPT-006 AC.1, server side.
+  - R-RPT-007: *Missing items*, AC.1, server half of AC.2.
+  - R-RPT-008: Details, *Admin edits a submitted report*, AC.1, server half of AC.2, AC.3.
+  - R-RPT-009: Details and AC.1.
+  - NFR-RPT-003.
+- **spawns:**
+  - implementer: 86 calls, 372,264 tokens, ended partial. Its Not Done items (the full integration totals and the build) were resolved by the Leader's re-run.
+  - reviewer (spec/security): 24 calls, 114,324 tokens, ended complete.
+  - reviewer (concurrency): not reported by host, ended complete.
+- **Budget check (design §14, the planned check after T-06):**
+  - Measured with `git diff --stat 94aedd940 -- server client`: **6,130 insertions, 18 deletions, 50 files**. Test files account for 4,418 lines (72%).
+  - Proportional allowance for 6 of 26 tasks: ≈ 5,540 LOC, out of ≈ 24,000. The overrun is about +11%, which is inside normal variance. I1's server tasks carry the integration suites.
+  - Review rounds: 9 Reviewer verdicts (6 tasks + 2 parallel-lens pairs + 1 adjudicated lens) against ≈ 9.0 proportional (1.5 × 6) and 39 for the whole spec.
+  - Tasks: 6/26.
+  - **Within budget. No tripwire.** This was reported to the owner at this gate, together with the two design decisions recorded under ADVISORY 1 and 2 above.
+- **Approval gate:** **STOPPED for the owner.** The planned budget check is reported, and advisories 1 and 2 need design decisions before T-07 and T-09 build on the pipeline.
+
+### Owner decisions on T-06 ADVISORY 1 and 2 (2026-12-11)
+
+- **ADVISORY 1 → drop `FOR UPDATE` on the report read** (option recommended by the Leader). Recorded as design D-RPT-13 and §5.1 step 2.
+- **ADVISORY 2 → validate on admin edit:** an ODS editor's R3 on a Submitted report re-runs `missingForSubmit`, and an incomplete result → `400 { missing }`. Recorded as design D-RPT-14, the §4 R3 table and requirements R-RPT-008 Details + AC.4.
+- Both are delivered by the new task **T-06a**, added to `tasks.md` by this decision. It must land before T-08 and T-09. The owner answered through the Leader's question at the start of the 2026-12-11 session.
+- **Approval mode for this run:** the owner's standing rule applies (memory `execute-autonomously-until-fatal-fail`).
+
+### T-06a — Pipeline fixes: report read without `FOR UPDATE`, admin edit keeps a submitted report complete — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** high (concurrency + integrity, size S)
+- **Files changed** (`server/researchindicators`): `src/domain/entities/kpi-reporting/report-write.service.ts`, `report-write.service.spec.ts`, `test/kpi-reporting-write.integration-spec.ts` (+211 / −7).
+- **Change:**
+  - `loadReport` (§5.1 step 2) is a plain read.
+  - The KPI-year `FOR UPDATE` is still the transaction's first statement: the transaction opens at :191, `lockKpiYear` runs at :194 with its SQL at :396-397, and the first plain read is at :198.
+  - `missingForSubmit` now runs when `kind === 'SUBMIT' || stored?.status === SUBMITTED`, inside `kind !== 'REOPEN'`. It checks the post-edit state, before the diff and before any write.
+- **Isolation (KZ-017):** the scratch DB (MySQL 8.0.46) runs at `REPEATABLE-READ`, and the test asserts it. Dev and Prod isolation are not reachable from these tests.
+- **Falsifiers (observed red by the Implementer):**
+  - **(a)** Before the fix: `save-A: failed at +35ms, QueryFailedError: Deadlock found when trying to get lock … | save-B ok | barrier: arrivals=2, bothArrived=true`, which fails `toEqual(['ok','ok'])` at integration-spec :1182.
+  - **(b)** With the admin-edit check removed: the clear-value integration test is red at :974 ("expected the write to be refused, but it succeeded"), and 3 service-spec cases are red.
+  - **(c)** With `FOR UPDATE` put back: the deadlock comes back, and the SQL service test is red (`Expected pattern: not /FOR UPDATE/`).
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Unit: 7 suites, 263 tests.
+  - `npm run test:integration -- kpi-reporting`: 4 suites, 44 tests. Timing line: `save-B ok +8ms, save-A ok +35ms, arrivals=2, bothArrived=true`.
+  - `npx eslint`: clean. `npm run build`: ok.
+  - Full server `npm test`: **553/553 suites, 7152 tests**.
+- **Reviewer (opus, lens checklist): PASS.** It confirmed:
+  - The check fires only for SUBMIT, or for an ODS R3 on a stored Submitted report.
+  - REOPEN and Draft saves are exempt.
+  - Same-KPI-year serialisation holds, because the read view opens after the lock.
+  - The two-KPI-year test meets the Disqualifier: one gap, `Promise.all`, a barrier after the report read, `bothArrived` asserted.
+  - Scope stayed within the three files.
+- **ADVISORY (advisory, no rework):**
+  1. The refusal text "A submitted report must keep <items>." was chosen by the Implementer; the spec fixes only `{ missing }`. If UX copy should own this string, add it there.
+  2. The check also blocks an ODS edit of a Submitted report that is *already* incomplete in the DB. No path to that state exists today. **Re-check when I3 lands** (`evidenceRequired: true` makes old Submitted reports lack evidence) → forward pointer to **T-22**.
+  3. A barrier timeout makes the test go red, never falsely green. This is correct.
+  4. `console.log` timing line in the test, same as the T-06 race test.
+- **Forward pointers:** **T-22**, from ADVISORY 2. When `evidenceRequired` becomes `true`, decide whether ODS admin edits of Submitted reports created before I3 (no evidence) are refused.
+- **Requirements covered:** R-RPT-005 AC.1 (still green), R-RPT-008 Details bullet + AC.4 (server), NFR-RPT-003, design D-RPT-13 and D-RPT-14.
+- **spawns:**
+  - implementer: 27 calls, 160,033 tokens, ended complete.
+  - reviewer: 8 calls, 75,310 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 7 of 27 (T-06a added by the owner).
+  - LOC: ≈ 6,350 (+211).
+  - Review rounds: 10.
+  - Within the proportional allowance.
+- **Approval gate:** auto-approved (owner's standing rule, memory `execute-autonomously-until-fatal-fail`).
+
+### T-07 — Child 4: publish, back to draft, published-stays-complete, unit-removal port, status in reads — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** high (L, reverts delivered child-4 behaviour)
+- **Files changed:**
+  - Server, under `src/domain/entities/institutional-kpis/`:
+    - Source: `institutional-kpis.controller.ts`, `institutional-kpis.module.ts`, `kpi-write.service.ts`, `kpi-read.service.ts`, `kpi-read.types.ts`, `dto/kpi-query.dto.ts`, `dto/kpi-swagger.dto.ts`.
+    - New: `kpi-report-lookup.ts`, `kpi-completeness.labels.ts`.
+    - Specs: `institutional-kpis.controller.spec.ts`, `.module.spec.ts`, `.swagger.spec.ts`, `kpi-read.service.spec.ts`, `kpi-write.service.spec.ts`, and new `kpi-report-lookup.spec.ts`.
+  - Server tests: `test/institutional-kpis-write|read|delete-carry-forward.integration-spec.ts`, `test/institutional-kpis.app-boot.e2e-spec.ts`.
+  - Client: `shared/interfaces/institutional-kpis.interface.ts`, `testing/kpi-list.fixtures.ts`, `testing/kpi-editor.fixtures.ts`.
+  - Size: 22 files, about +1,330 / −63.
+- **Change:**
+  - **K12/K13** `POST /api/institutional-kpis/:kpiYearId/publish|unpublish` take `{ rowVersion }`. They carry `@Roles(ODS_ADMIN, SYSTEM_ADMIN)`, `HumanCredentialGuard` and Swagger, and are unversioned.
+  - **Shared `changeStatus`.** Checks run in this order:
+    1. the year is writable;
+    2. the version matches;
+    3. the KPI-year is not already in the target status (409 `already_published` / `not_published`);
+    4. publish requires completeness on the stored state (409 `{ missing }`), and unpublish requires 0 reports through `KpiReportCountRegistry` (409 with the count).
+  - Each status change bumps `row_version` and writes a change-log row `publish` / `unpublish` `{ status: { old, new } }`. Both actions are logged with `LoggerUtil`.
+  - **K5:**
+    - `assertNoReportOnRemovedUnits` returns 409 `unit_has_report`, naming the unit and Draft/Submitted, for KPI-years in any status. It runs before the no-change return.
+    - On a Published KPI-year, any real change must leave the *new* state complete, else 409 `published_incomplete`.
+  - **`KpiReportLookup` port:** empty with no provider. T-08 provides it.
+  - **Reads:**
+    - `status` on K1/K2/K4/K5/K11.
+    - K1 `?status=` narrows `rows` only, because the cards are the whole year (R-KPI-018).
+    - K11 still refuses a `status` query.
+  - **Lock order:** portfolio first, then KPI-year — `kpi-write.service.ts:770` / `:775`, the same as K5 (:286/:291) and K6 (:419/:424).
+- **Baseline reds (observed):** `grep -c status kpi-read.types.ts` → 0; `KpiReportLookup` files → 0.
+- **Falsifiers (observed red, unit + integration):**
+  - (a) Skipping completeness: `Expected constructor: ConflictException  Received value: null`.
+  - (b) Counting `> 1`: unpublish with one report → `Received: null`.
+  - (c) Completeness checked on the old state: the Published edit clearing `baseline` saves. `statement` is required, not a completeness item, so `baseline` stood in for the task's example.
+  - (d) Disqualifier, wrong id counted: 4 unit tests red. The stub is keyed on the KPI-year id.
+  - (e) Reversed lock order: the publish-vs-PATCH race deadlocked 5/5. The correct order passes 5/5.
+  - (f) Carry forward copies the status: `- "DRAFT" + "PUBLISHED"`.
+- **Swagger (dumped):**
+  - K12 "Publish a KPI year (R-RPT-001)" and K13 "Move a published KPI year back to draft (R-RPT-001)": tag `Institutional KPIs`, bearer, body `KpiStatusChangeDto {rowVersion}`, responses 200/400/403/404/409.
+  - K1 query `portfolioId*, year*, status?`.
+  - `KpiYearStatus` enum `[DRAFT, PUBLISHED]` on `KpiYearDetailDto` and `KpiListRowDto`.
+- **Client gate:** `tsc -p tsconfig.spec.json` has no errors in the KPI files; 1,331 pre-existing errors elsewhere. Proven to fail: removing `status` from a fixture gives TS2322.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Server unit (institutional-kpis + kpi-reporting + entities.module): 25 suites / 956 tests.
+  - Integration `institutional-kpis|kpi-reporting`: 10 / 122.
+  - e2e app-boot: 9/9.
+  - eslint clean, build ok.
+  - Client kpi-setup: 14 suites / 549 tests.
+  - Full server `npm test` (Leader). The first run failed only in `institutional-kpis.controller.spec.ts` (the "roles over HTTP, per handler" K0/K3 cases). Run alone, that suite passed 153/153. A clean re-run gave **554/554 suites, 7213 tests**. This is the **third transient failure** of this child-4 suite under the full run (after T-01 and T-06). It is a pre-existing flake, not caused by this spec. Note that I first read that run through `head -10`, which hid the totals (K-014); the re-run saved the whole log.
+- **Reviewer (opus, lens checklist): PASS.**
+  - R-RPT-001 server half, R-RPT-016 AC.1 and R-RPT-003 status-in-reads are met.
+  - Publish cannot be forced by the client: `UpdateKpiDto` has no `status`, with `forbidNonWhitelisted`.
+  - A refused unpublish persists nothing.
+  - The Disqualifier is met.
+  - Reversion items 1–3 hold.
+  - Scope is clean: no T-08 provider, client changes limited to interface and fixtures, pipeline untouched.
+  - Judgment calls (409 for the same-status case, K1 filtering rows only, the Published check only on a real change, the unit-removal check for Draft KPI-years, `getYearView`) are each consistent with the spec or fill a gap it leaves.
+- **ADVISORY (advisory, no rework):**
+  1. **RISK — owner decision.** Reached by reasoning; nobody has run it. A Published KPI-year can get stuck, with no edit, unit removal or Back to draft possible:
+     - A unit has a Draft report on the KPI-year.
+     - Org-structure admin then ends that unit, so it is no longer in `getYearView(year)`.
+     - Every K5 edit then gets 409 `published_incomplete` ("X (not in the <Y> structure)").
+     - Removing the unit gets 409 `unit_has_report`.
+     - Unpublish gets 409 because reports exist.
+
+     This follows design §5.3 as written. Options: judge only the items the edit touched, or allow removing a unit that has left the structure. Raised to the owner at this gate.
+  2. `RawYearRow.status?` is optional, but the column is NOT NULL.
+  3. `@ApiConflictResponse` on K12/K13 describes only the version conflict.
+  4. The count seam and the lookup read on the provider's own connection, outside the transaction. This is safe only while every report writer takes the KPI-year lock → forward pointer to **T-08**.
+- **Forward pointers:** **T-08**, from ADVISORY 4 and the T-06 forward pointer. The providers must not take locking reads on `institutional_kpi_reports` without the KPI-year lock, and every report writer must keep the KPI-year lock as its first statement.
+- **Judgment calls recorded:**
+  - 409 `already_published` / `not_published` (the spec has no such case).
+  - Message texts for R-RPT-016 and unpublish (the spec elides them).
+  - Falsifier (c) used `baseline`.
+- **Requirements covered:** R-RPT-001 Details + both scenarios + AC.1–AC.3 + AC.4 server half; R-RPT-016 Details + AC.1; R-RPT-003 Details (status in reads).
+- **spawns:**
+  - implementer: 86 calls, 323,576 tokens, ended complete.
+  - reviewer: 21 calls, 132,781 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 8 of 27.
+  - LOC: ≈ 7,680.
+  - Review rounds: 11.
+  - Proportional allowance at 8/27 ≈ 7,100 LOC — about +8%, within variance; the next planned check is after T-16.
+- **Approval gate:** auto-approved (owner's standing rule). ADVISORY 1 was raised to the owner as information and does not stop the run.
+
+### T-08 — Report-count provider and report-lookup provider — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** medium
+- **Files changed** (`server/researchindicators`):
+  - New `src/domain/entities/kpi-reporting/kpi-report-count.provider.ts` (`KpiReportCountsProvider`).
+  - New `src/domain/entities/kpi-reporting/kpi-report-lookup.provider.ts` (`KpiReportLookupProviderImpl`).
+  - Modified `kpi-reporting.module.ts`.
+  - New `test/kpi-reporting-providers.integration-spec.ts` (9 tests).
+  - About +500 lines.
+- **Change:**
+  - **Count provider.** Registers in `onModuleInit` behind the `getConsumerNames()` guard. Runs one grouped `SELECT kpi_year_id, COUNT(*) … GROUP BY`. `reports` counts every row (Draft and Submitted); `sharedContributions` is 0 until I2.
+  - **Lookup provider.** Runs `SELECT org_unit_id, status … WHERE kpi_year_id = ? AND org_unit_id IN (…)`. No row means Not started.
+  - **How both read (forward pointers from T-06 and T-07 honoured):** `DataSource.query` with plain non-locking reads on their own pooled connection. No `FOR UPDATE`, no `LOCK IN SHARE MODE`, no transaction. This is safe because every report writer takes the KPI-year lock first (§5.1 step 0, D-RPT-13).
+- **Tests (real module graph, scratch DB — Disqualifier met):**
+  - Delete with one Draft report → `409 {reports:1}`, and the row stays.
+  - Back to draft with a Draft report → `409`, and with a Submitted report → `409`; the year stays PUBLISHED.
+  - Unit removal names *Draft* and *Submitted* (`rule: unit_has_report`).
+  - A Not-started unit is removable.
+  - With no reports, delete and Back to draft both succeed (controls).
+  - Registry counts are 0, 1 and 2 by `SELECT`.
+- **Falsifiers (observed red):**
+  - **F1 — count Submitted only:** 3 of 9 tests red.
+    - The count test fails on a diff.
+    - Back to draft with a Draft report fails.
+    - Delete with a Draft report fails with `QueryFailedError` where an `HttpException` was expected: the FK RESTRICT backstop caught the delete, not a `200` as the task predicted. The observed red is recorded as seen (KZ-014). The Reviewer judged it stronger evidence, since the test asserts `HttpException` + `409 {reports:1}`, which the FK alone cannot satisfy.
+  - **F2 — no registration:** 7 of 9 tests red ("expected the write to be refused, but it succeeded"; registry `Received array: []`). Only the two no-report controls stayed green.
+- **A-16 note (task scope):** child 4's *joint off* block fires for the first time at I2 (**T-17**), when entry rows exist. Before then `sharedContributions` is always 0, so joint off cannot be blocked by reports and is not tested here.
+- **Evidence re-run (Leader inline, non-author): VERIFIED**
+  - Unit (institutional-kpis + kpi-reporting): 24 suites / 949 tests.
+  - Integration `institutional-kpis|kpi-reporting`: 11 / 131.
+  - eslint clean; build ok.
+  - Full server `npm test`: 553/554 suites, 7212/7213 tests. The single failure is `institutional-kpis.controller.spec.ts` › "K10 as Contributor -> allowed: false" (`Expected: 403, Received: 404`). Run alone, that suite passed 153/153.
+  - This is the **fourth** transient failure of this child-4 suite under the full run (T-01, T-06, T-07, T-08), each time on a different role case. It is pre-existing and not caused by T-08, which does not touch the controller. Recorded as a known flake. Fixing it is outside this spec.
+- **Reviewer (opus, checklist with 4 lenses): PASS.** It confirmed:
+  - The Disqualifier: real `InstitutionalKpisModule` singletons, ports not stubbed.
+  - The three blocks end to end, each with a control.
+  - Both forward pointers.
+  - F1's foreign-key red is valid.
+  - Clean scope.
+- **ADVISORY (advisory, no rework):**
+  1. **Design names drifted.** Design §5.8 and §2.1 said `ReportCountProvider` / `report-count.provider.ts` / `'kpi-reporting'`; the code uses `KpiReportCountsProvider` / `kpi-report-count.provider.ts` / `'KPI reporting'`, matching the sibling registries. **Execute-time spec edit (Leader, 2026-12-11):** design §2.1 tree, §1 diagram and §5.8 now use the built names. This changes no meaning; it is carried to the next Reviewer as a named check.
+  2. The A-16 note was missing; it is added above.
+  3. The cast `row.status as KpiReportLookupStatus` trusts the DB enum. If I2 ever adds a third status, any status that is not `SUBMITTED` would read "Draft". Re-check at I2.
+  4. Each port call takes a second pooled connection while child 4 holds one. This is not reachable at the default pool size.
+- **Requirements covered:**
+  - R-RPT-017 Details + AC.1 first clause.
+  - R-RPT-001 AC.2 second clause, end to end.
+  - R-RPT-016 AC.1, end to end.
+  - Reversion challenge 3 (consumers re-run with real counts).
+- **spawns:**
+  - implementer: 13 calls, 121,649 tokens, ended complete.
+  - reviewer: 10 calls, 74,396 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 9 of 27.
+  - LOC: ≈ 8,180.
+  - Review rounds: 12.
+  - Proportional allowance at 9/27 is about 8,000 LOC, so about +2%. Within budget.
+- **Approval gate:** auto-approved (owner's standing rule).
+
+### T-09 — Read service: context, home, KPI page, dashboard read — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 2. Attempt 1 failed review; attempt 2 passed.
+- **Effort:** high on attempt 1, raised to xhigh for the rework.
+- **Files changed** (`server/researchindicators`), about +2,510:
+  - New:
+    - `src/domain/entities/kpi-reporting/report-read.service.ts` and `report-read.service.spec.ts`
+    - `dto/dashboard-kpi.dto.ts` and `dto/dashboard-kpi.dto.spec.ts`
+    - `test/kpi-reporting-read.integration-spec.ts` (27 tests)
+  - Modified: `kpi-reporting.types.ts` (read types, `DashboardKpi`) and `kpi-reporting.module.ts` (provider and export).
+- **JD-W3 readings (quoted):**
+  - **Deadline:** `institutional-kpi-year-setting.entity.ts:14` reads "Reporting deadline per portfolio and year (R-KPI-017), free text.", and `:31-38` declares `reporting_deadline` as nullable `varchar(200)`. It is read through child 4's `kpi-read.service.ts:561-571` `getReportingDeadline(portfolioId, year)`, which T-09 reuses. This matches the design.
+  - **Portfolio:** child 4 has **no** by-year selection. `requirePortfolio` (`kpi-read.service.ts:575`) takes an id. The design's rule ("the portfolio whose range contains the reporting year") is therefore new in this task. It matches the repo's three existing by-year selections:
+    - `portfolio.util.ts:33,39` (`is_active` and the range)
+    - `framework-read.service.ts:204-213`
+    - `get_portfolio_id_by_result`
+
+    A-11 replaces their tie-break with a `409`. This is not a Pivot: the design states the rule, and only the code source differs.
+- **Home query (KZ-017).** Captured from `DataSource.query`:
+  ```
+  SELECT r.kpi_year_id, r.org_unit_id, r.status, r.value, r.description, r.row_version, r.last_saved_at, r.last_saved_capacity, r.submitted_at, CONCAT_WS(' ', u.first_name, u.last_name) AS saved_by_name FROM institutional_kpi_reports r LEFT JOIN sec_users u ON u.sec_user_id = r.last_saved_by WHERE r.kpi_year_id IN (?, ?, ?, ?, ?, ?) ORDER BY r.kpi_year_id, r.org_unit_id
+  ```
+  It runs once, with 6 ids; the Draft KPI-year is absent from them.
+- **Attempt 1.**
+  - Falsifiers, each observed red:
+    - **(a)** Calculator counts drafts: 5 tests red. Tiles expected 3/1, got 5/3. KPI-001 expected 4 / 40% / "Partial · 1 of 3", got 13 / 100% / "2 of 3".
+    - **(b)** No Published filter: 9 tests red. KPI-003 appears, the dashboard returns 7 rows instead of 6, and the SQL `IN` clause has 7 params instead of 6.
+    - **(c)** Dashboard computes its own sum: the AVERAGE KPI-002 is 120 instead of 60.
+    - The DTO mutual-assignability check is proven able to fail (TS2322).
+  - Greenfield: all 27 integration tests passed on the first run, so there was no behavioural red before the falsifiers.
+  - **Evidence re-run (Leader inline): VERIFIED.**
+    - Unit: 9 suites, 270 tests.
+    - Integration (kpi-reporting): 6 suites, 80 tests.
+    - eslint and build: OK.
+  - **Reviewer (opus): FAIL** (verbatim):
+    > 1. **Discovered Issue:** `dashboardRead` returns each unit's stored value regardless of status: `value: stored.get(unit.orgUnitId)?.value ?? null` (report-read.service.ts, `dashboardRead` → `units:` mapping). The integration test pins this for K5 unit C: `status: 'DRAFT', value: 2` — a Draft value reaches the dashboard read child 6 consumes.
+    >    * **Violated Rule:** requirements.md R-RPT-010, scenario "Drafts never count": "BUT it must NOT include POD's 5 anywhere: not in the value, a tile or the dashboard read"; and R-RPT-010 Details: "Only submitted values count — in every value, tile, flag and dashboard read".
+    >    * **Remediation Suggestion:** in R6 `units[]`, return `value` only for SUBMITTED reports (null otherwise), or source it from the calculator's submitted set; update the `DashboardKpiDto`/`DashboardKpiUnit` description and flip the K5 test to expect `value: null` for the Draft unit. Leave R2 page cards (R-RPT-015) showing stored Draft values — reads are open (D-9) and the scenario's list does not name the page.
+  - Leader adjudication: the issue is in scope and the spec text is explicit. The rework went to the **same** worker (it held the context), with the report copied verbatim and effort raised to xhigh.
+- **Attempt 2.**
+  - Change: `dashboardRead` now uses `submittedValue()` (`report-read.service.ts:401`, helper at `:666`), which returns the value only for SUBMITTED reports and `null` otherwise. The DTO and type descriptions were updated to match.
+  - Tests: K5 unit C now expects `null`. A loop asserts `null` for every unit that is not SUBMITTED. K1 is pinned to `[4, null, null]`.
+  - Falsifier: with the old mapping restored, the test reports `- "value": null  + "value": 2` at `:1172` (1 failed, 26 passed). The fix was then restored.
+  - **Evidence re-run (Leader inline): VERIFIED.**
+    - Unit: 9 suites, 270 tests.
+    - Integration: 6 suites, 80 tests.
+    - eslint and build: OK.
+    - Full server `npm test`: **556/556 suites, 7220 tests**, with no flake this run.
+  - **Reviewer (opus, same context): PASS.** The fix holds, nothing else changed, and checks A–F from attempt 1 still stand:
+    - Every number comes from the calculator.
+    - Drafts stay hidden, and R2 returns 404 for them.
+    - The year strip follows R-RPT-003.
+    - The Disqualifier is met: K1 has Submitted, Draft and Not started units.
+    - Scope is clean: no endpoints.
+- **Judgment calls (Reviewer: all consistent with the spec; none needs the owner):**
+  1. The portfolio must be `is_active = 1`.
+  2. `canEdit` is true when the year is the reporting year and the caller is an editor or a member. It leaves out the switch and the report status, which the client combines (§8.1).
+  3. Units are marked and the default is chosen by reporting-year membership. Editors default to `null`. Selector order: my units first, then the org year-view order.
+  4. R1 with no unit returns all departments and includes `defaultUnitId`, plus a per-row `unitStatus`.
+  5. R2 with no unit picks the caller's first contributing unit. A non-contributing unit returns `contributes:false`; an unknown unit returns 404.
+  6. A year outside the portfolio returns child 4's 400 `out_of_range`. R1 and R6 resolve the portfolio from the reporting year (B-20).
+  7. In I1, `isStar` is always false.
+  8. The service reuses child 4's `readYear` and `getDetail`.
+- **What the tests cannot reach (declared in the spec header):**
+  - HTTP, guards and the envelope (covered in T-10).
+  - The real reporting year: it is stubbed, with fixture year 2034 in a fixture portfolio spanning 2031–2035.
+  - The JWT and profile simulation.
+  - Org-structure repository queries, which the SQL capture does not see.
+- **ADVISORY (no rework):**
+  1. **RISK:** R2 opens any published KPI-year by id without checking that it belongs to the resolved portfolio. Not reachable today: A-11 and `is_active` rule out a second active portfolio.
+  2. R6 `units[].unitTarget` is returned in every mode, while R2 returns `null` outside BY_UNIT. Whether child 4 stores unit targets in ORGANIZATION mode was not checked. **Forward pointer to child 6** (the dashboard consumer) and to T-10's Swagger description.
+  3. The `lastUpdate` tile compares ISO strings, which works only while `iso()` stays the only formatter.
+  4. Each read runs one redundant grouped count query, through `readYear`.
+- **Requirements covered (data/service layer; HTTP in T-10):**
+  - R-RPT-003: Details, AC.1 read half, AC.2 read half.
+  - R-RPT-004 AC.2.
+  - R-RPT-010 AC.3 and the scenario *Drafts never count* (dashboard read).
+  - R-RPT-012 data, AC.1 data, AC.2 data.
+  - R-RPT-013 data and AC.1.
+  - R-RPT-014 data.
+  - R-RPT-015 data.
+  - R-RPT-018: Details and AC.1.
+  - R-RPT-019 badge data.
+- **spawns:**
+  - Implementer, attempt 1: 53 calls, 304,318 tokens, ended complete.
+  - Reviewer, attempt 1: 25 calls, 127,250 tokens, ended FAIL.
+  - Implementer, attempt 2 (same worker, resumed): 3 calls; the host reported 310,047 tokens cumulative. Ended complete.
+  - Reviewer, attempt 2 (same reviewer, resumed): 8 calls; the host reported 135,198 tokens cumulative. Ended complete.
+- **Budget running totals:**
+  - Tasks: 10 of 27.
+  - LOC: about 10,700.
+  - Review rounds: 14.
+  - The proportional allowance at 10/27 is about 8,900 LOC and 15.6 rounds. LOC is about +20% over. That is above the earlier variance but under the tripwire, so the next planned check stays after T-16. Cause: this task's integration suite alone is about 1,900 lines. Test code is about 72% of the spec's LOC.
+- **Approval gate:** auto-approved under the owner's standing rule. A rework that ends in PASS is routine progress.
+
+### T-10 — Controller, Swagger, guards, route order, e2e role matrix — PASS
+
+- **Date:** 2026-12-11
+- **Attempts:** 1
+- **Effort:** high
+- **Review mode:** two lens reviewers in parallel, because this task sits on the authorization edge.
+- **Files changed** (`server/researchindicators`), about +2,380 lines:
+  - New, under `src/domain/entities/kpi-reporting/`:
+    - `kpi-reporting.controller.ts` and its `.spec.ts` (54 tests)
+    - `kpi-reporting.swagger.spec.ts`
+    - `dto/report-query.dto.ts`, `dto/report-swagger.dto.ts` and `dto/report-swagger.dto.spec.ts`
+  - Modified: `kpi-reporting.module.ts`.
+  - New: `test/kpi-reporting-http.e2e-spec.ts` (40 tests).
+- **Change:**
+  - **Routing.** `/api/kpi-reporting` is mounted unversioned. Routes are declared in this order: `GET context`, `GET read`, `GET /`, `GET :kpiYearId`, `PUT :kpiYearId/units/:orgUnitId`, `POST …/submit`, `POST …/reopen`.
+  - **Guards.** `HumanCredentialGuard` is on R3, R4 and R5. Reads have no `@Roles`, per the design §4 legend and D-9; access is decided by `ReportingAccessService`.
+  - **Validation.** A strict `ValidationPipe` runs on every handler, and ids are checked with `@IsInt @Min(1)` before the service is called.
+  - **Swagger.** `@ApiTags('KPI reporting')`, `@ApiBearerAuth`, `@ApiOperation` and per-param docs on every route. The R6 description states that `unitTarget` is returned in every mode.
+- **JD-W3 (quoted).** `institutional-kpis/kpi-exception.filter.ts:18-19` holds the errno constants and `:59` the class `KpiExceptionFilter`. `isLockConflict` matches 1213/1205 or `ER_LOCK_DEADLOCK`/`ER_LOCK_WAIT_TIMEOUT`, and maps them to `conflict(KPI_CHANGE_IN_PROGRESS, {retryable:true})`. Child 4 applies the filter at `institutional-kpis.controller.ts:108`; T-10 reuses it at `kpi-reporting.controller.ts:98` (B-15).
+- **e2e.**
+  - Boots the real AppModule on the scratch DB with `ARI_LOCAL_AUTH_BYPASS=false`.
+  - Real components: the access service, org structure, carnet, `RolesGuard`, `HumanCredentialGuard`, the pipe and the filter.
+  - The machine token is real: an `app_secrets` bcrypt entry whose responsible user holds ODS_ADMIN.
+  - User personas come from a stubbed `RoarManagementService.validateToken`. The Reviewer confirmed this replaces only the signature and expiry checks.
+  - **Not reached (KZ-017):** a real ROAR/Cognito JWT, profile simulation, and I2–I4.
+- **Role matrix (HTTP):**
+  - **Reads:** 200 for all 8 signed-in personas, including no-carnet and machine. 401 with no token or an unknown token.
+  - **R3, 18 cases:**
+    - Editors get 200 with capacity `ADMIN`; director and delegate get 200 with capacity `UNIT`.
+    - Non-member, non-contributing unit C (also for ODS), no-carnet and machine token each get 403, with no row written.
+    - With the switch off, the unit gets 409 and ODS gets 200.
+  - **R4 and R5:** full matrix covered.
+  - **Other cases:**
+    - A removed delegate gets 403 on the next request (AC.3).
+    - A stale version gets 409.
+    - Bad ids get 400.
+- **Falsifiers (observed red):**
+  - Route order reversed: 6 unit tests and 10 e2e tests red.
+  - `HumanCredentialGuard` dropped: 6 unit tests and 5 e2e tests red (`Expected: 403 / Received: 200`, a real machine token writing).
+  - Greenfield red: R6 was missing `@UsePipes`, so `?year=abc` returned 200. Fixed in the same attempt.
+  - Build observed red: `TS2322` at `kpi-reporting.controller.ts:350`. Then green (K-004).
+- **Lock mapping (real, 1205):** `[T-10 lock] waited 50258 ms -> 409 {"description":"Another change is in progress, try again","retryable":true}`. The retry returns 200, which also proves the timed-out request left no row.
+- **Swagger (booted app, tag `KPI reporting`):** `GET /api/kpi-reporting | GET …/context | GET …/read | GET …/{kpiYearId} | POST …/{kpiYearId}/units/{orgUnitId}/reopen | POST …/submit | PUT …/{kpiYearId}/units/{orgUnitId}`. Params are asserted per route.
+- **Consumer `test/app.e2e-spec.ts`.**
+  - The Implementer did not run it: it boots AppModule against `ARI_MYSQL_*`, the shared remote DB, and it hung.
+  - **Leader decision:** run it retargeted to the scratch DB through env override (`ARI_MYSQL_HOST/NAME/USER_NAME/USER_PASS` ← `ARI_TEST_MYSQL_*`, `DB_PORT` ← 3307) → `✓ / (GET)`, 1/1 passed. This never touched the shared DB.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - Unit (kpi-reporting + institutional-kpis): 29 suites, 1017 tests.
+  - e2e `kpi-reporting-http` + `institutional-kpis.app-boot`: 2 suites, 49 tests. The lock line was reproduced: 50332 ms → 409.
+  - Integration `kpi-reporting`: 6 suites, 80 tests.
+  - eslint clean, build ok.
+  - **Full server `npm test`: 559/559 suites, 7281 tests.**
+  - Residue on scratch after the run: 0 `sec_users` in the 9_110_000_xxx band, 0 `__K10_` portfolios, 0 reports. `KPI.REPORTING_OPEN` is `false`.
+- **Reviewers (opus, parallel lenses):**
+  - **Conformance + security: PASS.** No write path is reachable by a machine token or a non-member. Reads require sign-in. No `@Roles` on reads, which matches the design. The R1/R2 nested bodies are documented as `object`, which is acceptable under requirements §9. The stubbed `validateToken` does not weaken the authorization proof. Scope is clean.
+  - **Reliability + resilience: PASS.** The envelope is kept on every error path. Domain errors pass through. A raw error becomes a fixed 500 with no leak. 1213/1205 map to 409 on R3, R4 and R5. No path reads through a TTL cache (K-016). The validation pipe is strict.
+- **ADVISORY (no rework):**
+  1. A non-member can tell which `kpiYearId`s exist from the 404 on writes. No new disclosure, since R1 already lists them.
+  2. If the e2e is killed before `afterAll`, the switch value stays as the last test left it. Scratch only.
+  3. R1/R2 are typed as `object` in OpenAPI → **forward pointer T-13**: the client interfaces are written by hand from the service types.
+  4. Killed runs are not self-healing: there is no pre-clean by prefix, so a killed run makes later runs fail loudly until cleaned by hand.
+  5. The real-lock test depends on `innodb_lock_wait_timeout` (50 s). It has about 70 s of headroom against jest's 120 s, and costs about 50 s per `test:e2e` run.
+  6. The e2e and the integration suites both write `KPI.REPORTING_OPEN` on the same scratch schema. Never run `test:e2e` and `test:integration` concurrently (§4.3).
+  7. The ids have no `@Max`, so `1e20` passes `IsInt` and reaches the service. Not executed; expected to end in 404/403.
+  8. The mocked 409 cases reject all three services at once, so wrong wiring of a handler would not show there. The wiring tests cover it elsewhere.
+  9. The fixture KPI-years sit in portfolio 2090–2090 with the reporting year. Writes accept them, so the pipeline does not check that the portfolio covers the year. Normal setup cannot create that state.
+- **Requirements covered:** R-RPT-004 AC.1 (seven personas plus machine), AC.2 and AC.3; R-RPT-002 AC.1 end to end; NFR-RPT-002; requirements §9 (Swagger on R0–R6).
+- **spawns:**
+  - Implementer: 63 calls, 274,793 tokens, ended complete. `app.e2e-spec` was not run and was resolved by the Leader's scratch run.
+  - Reviewer (security): 19 calls, 119,011 tokens, ended complete.
+  - Reviewer (reliability): 14 calls, 114,393 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 11 of 27.
+  - LOC: about 13,100.
+  - Review rounds: 16.
+  - The proportional allowance at 11/27 is about 9,800 LOC and 15.9 rounds. LOC is about +34%, rounds about +1%.
+  - **Rising trend:** +11% at T-06, +20% at T-09, +34% now. The cause is the same: the integration and e2e suites, with the T-10 e2e alone at about 1,300 lines. Not yet the tripwire, which is the planned check after T-16, but it is **reported to the owner at this gate**.
+- **Approval gate:** auto-approved under the owner's standing rule, with the budget trend reported to the owner.
+
+### T-13 — Client shell: routes, sidebar, interfaces, API methods, status chip — PASS (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Order note:** T-13 ran before T-11 and T-12. T-11's first step (P-24) needs an owner SSO sign-in, which was still to be arranged. T-13 unblocks T-14/T-15. Both are client tasks, so they ran one after the other, never in parallel.
+- **Attempts:** 1
+- **Files changed** (client, under `src/app/`):
+  - Modified:
+    - `app.routes.ts`
+    - `app.routes.spec.ts`
+    - `shared/components/alliance-sidebar/alliance-sidebar.component.{ts,html,scss,spec.ts}`
+    - `shared/services/api.service.ts`
+    - `shared/services/api.service.spec.ts`
+  - New:
+    - `shared/interfaces/kpi-reporting.interface.ts`
+    - `pages/platform/pages/institutional-indicators/report-kpis/report-kpis.component.ts` (placeholder)
+    - `…/report-kpis/kpi-report-page/kpi-report-page.component.ts` (placeholder)
+    - `…/report-kpis/components/status-chip/status-chip.component.{ts,html,scss,spec.ts}`
+    - `…/report-kpis/components/role-badge/role-badge.component.{ts,spec.ts}`
+  - Docs: `design.md` §8.2 (see decisions).
+  - Diff: 17 files, +769 / −108.
+- **Red runs (observed):**
+  - **Falsifier 1: item gated behind `canAccessOdsAdmin()`.** The sidebar spec went red: `Tests: 3 failed, 67 passed, 70 total`. The failures included "shows Report KPIs, expanded, to a user with no admin role and no Administration block". After restoring, 70/70 pass.
+  - **Falsifier 2: hex literal in the chip SCSS.** The grep returned `15:  color: #4c5158;`. After restoring, it returns no hit.
+- **Implementer verification:**
+  - Full client `npm test`: 431/432 suites and 10242/10242 tests. The failed suite had zero failed tests, and a different suite failed on each run, which is the known runner flake. Each suite passed when run alone.
+  - Lint clean.
+  - `tsc -p tsconfig.spec.json` reports no error in any touched line.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `npm test -- --silent` → `Test Suites: 432 passed, 432 total` / `Tests: 10244 passed, 10244 total`.
+  - `npm run lint -- --quiet` → "All files pass linting."
+  - The chip hex grep exited 1, meaning no hit.
+- **Contrast** (WCAG, values from `colors.scss`, script in the session scratchpad):
+  - Not started: 7.44:1.
+  - Draft and Partial: 6.41:1.
+  - Submitted and Complete: 6.20:1.
+  - Dark theme, Submitted/Complete pair: **2.27:1**. These are existing token values that were not changed. This is a design-token finding for `docs/ux-ui/design.md`, left for `/akili-archive`.
+- **Reviewer (opus, checklist): PASS.**
+  - The routes have no guard beyond the shell's `rolesGuard` and are lazy.
+  - The Disqualifier is met: the `NONE` user sees the item in both the expanded and the collapsed sidebar, asserted in the DOM.
+  - The Administration markup was moved into `ng-template`s verbatim.
+  - API paths and verbs match the controller and are unversioned.
+  - The interfaces match `kpi-reporting.types.ts` field by field.
+  - There is no scope creep.
+- **ADVISORY (no rework):**
+  1. The chip text was inconsistent between design §8.2 and the requirements. This is resolved by the spec edit below.
+  2. The chip builds the Partial/Complete text on the client instead of showing the server's `completenessChip`. Today the two give the same text, but they can drift. **Forward pointer T-14/T-15:** pass `completenessChip` through as the chip text (R-RPT-010: the client shows server values).
+  3. Dark-theme contrast of the Submitted/Complete pair is 2.27:1 (finding recorded above).
+  4. An ODS editor with no `myUnits` sees the badge read "Viewer", which is a literal reading of R-RPT-019. **Product question for the owner before T-14 mounts the badge.**
+  5. The new sidebar heading copies the existing `text-[#8D9299]` hex from the Administration heading. `administration*` names now also serve a group every user sees.
+  6. The new group's expanded state shares the map keyed by group id. The id is unique, so there is no collision.
+- **Implementer's Not Done / Assumptions** (verbatim summary; nothing owed, so no continuation):
+  - The chip text follows the requirements and the server ("·").
+  - Three existing sidebar spec selectors are scoped to `.administration-block`.
+  - The badge shows "Viewer" for an ODS editor with no units.
+  - The badge takes R0 as an input and is not mounted yet (T-14).
+  - The pages are placeholders.
+  - The task was not committed.
+- **Decisions made:**
+  - **Execute-time spec edit:** `design.md` §8.2 lines 502–503 changed from "Complete: N of N submitted" / "Partial: X of N submitted" to "Complete · N of N" / "Partial · X of N submitted". This is a factual correction to match requirements line 325 (R-RPT-011), design §5.5 line 376 and the server's `completenessChip`; no requirement's meaning changes.
+  - Correction Closure sweep: `grep -rn "Complete: N\|Partial: X"` over the spec folder returns 0 hits.
+  - The Reviewer brief for the next task carries "conformance to design.md §8.2 as amended 2026-12-14".
+- **Requirements covered:** R-RPT-019 Details + AC.1 (client), R-RPT-011 chip texts, NFR-RPT-005 (chip tokens, contrast quoted).
+- **spawns:**
+  - Implementer: 43 calls, 198,749 tokens, ended complete.
+  - Reviewer: 13 calls, 98,651 tokens, ended complete.
+- **Budget running totals:**
+  - Tasks: 12 of 27.
+  - LOC: about 13,870.
+  - Review rounds: 17.
+  - The proportional allowance at 12/27 is about 10,670 LOC and 17.3 rounds, so LOC is about +30% and rounds are on plan. The LOC trend dipped from +34%. The planned tripwire check is after T-16.
+- **Still owed before the commit:** owner visual approval of the sidebar item on the native stack (done criteria, memory `no-commit-before-visual-approval`).
+- **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual-approval stop waits for the owner.
+
+### T-12 — KPI setup client: status column, filter, Publish and Back to draft — PASS (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Attempts:** 1
+- **Tree:** T-13's reviewed changes, uncommitted, were already in the tree. The T-12 diff was taken against a tree snapshot of that state (`git write-tree` on a temporary index), so it holds T-12 only: 17 files, +397 / −15.
+- **Files changed** (KS = `client/.../administration/ods-admin/kpi-setup`):
+  - Shared:
+    - `shared/interfaces/institutional-kpis.interface.ts`: optional `missing?` and `reports?` added to `KpiConflictPayload`.
+    - `shared/services/api.service.ts` and its spec: `POST_KpiPublish` and `POST_KpiUnpublish`. T-13's block is intact.
+  - Utilities:
+    - `KS/kpi-list.util.ts` and its spec
+    - `KS/kpi-editor.util.ts`: `statusConflictText`
+  - Page specs:
+    - `KS/kpi-setup-list.component.spec.ts`
+    - `KS/kpi-setup.component.spec.ts`: select count 9 → 10.
+  - Components:
+    - `KS/components/kpi-table/*.{ts,html}`
+    - `KS/components/kpi-filters/*.{ts,html}`
+    - `KS/components/kpi-editor/*.{ts,html,spec.ts}`
+    - New: `KS/components/kpi-year-status-chip/*.{ts,scss}`
+- **Baseline grep:** `grep -c publish …/institutional-kpis.interface.ts` read `1` before T-12, not the `0` in tasks.md. T-01 had added `'publish'` to `KpiChangeAction`. It still reads `1`. The behavioural reds are below.
+- **Red runs (observed):**
+  1. **Publish shown regardless of completeness.** I deleted `this.missing().length === 0` from `canPublish`.
+     - `kpi-editor.component.spec.ts` › "does not offer Publish on an incomplete Draft KPI year" went red: 1 failed, 108 passed.
+     - Restored → green.
+  2. **Filter on the label instead of the value.** `kpi-list.util.spec.ts` › "filters on the status value, not on its label (R-RPT-001)" went red: 1 failed, 42 passed.
+     - Restored → green.
+     - **Substitution, recorded at the Reviewer's request:** the task's literal "renamed-label case" was not feasible, because `kpiStatusText` is not injectable. The discriminator used instead is a row with an unknown status `'ARCHIVED'`. A label-based filter folds it into "Draft"; a value-based filter does not.
+     - The Reviewer confirmed that every label-based filter except one goes red. The exception uses a one-to-one label map, which gives the same results as comparing the value.
+- **Implementer verification:**
+  - Client `npm test`: 432/432 suites, 10261 tests.
+  - Lint clean.
+  - `tsc -p tsconfig.spec.json`: no error on touched lines (940 repo-wide, all pre-existing).
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - Run 1: `Test Suites: 1 failed, 431 passed` / `Tests: 10245 passed`. One suite failed with zero failed tests, which is the known runner flake (memory `client-jest-flaky-suites`).
+  - Run 2: `Test Suites: 432 passed, 432 total` / `Tests: 10261 passed, 10261 total`. This matches the Implementer.
+  - `npm run lint -- --quiet` → "All files pass linting."
+  - The chip hex grep returns no hit (exit 1).
+- **Reviewer (opus, checklist): PASS, no issues.**
+  - The publish and unpublish paths and the `{ rowVersion }` payload match the controller and `KpiStatusChangeDto`.
+  - The client completeness mirror is child 4's existing `kpiCompleteness`. Its 13 keys match the server's `completenessLabel` keys one for one, and the server still decides.
+  - 409 handling:
+    - Rule conflicts open the alert host with escaped text.
+    - The missing items are always shown.
+    - The report count comes through the server description, and a spec asserts it.
+    - Version, lock and closed-year conflicts take the existing `onSaveFailure` path.
+  - The Disqualifier is met: every fixture mixes Draft and Published.
+- **ADVISORY (no rework):**
+  1. **Spec gap:** design §8.2 names no Published chip pair. The Implementer used `--ac-green-600` on `--ac-green-100` (the Submitted/Complete pair, 6.20:1) and flagged it in the SCSS. **Owner decision pending.** §8.2 gets amended after the owner answers; the Leader does not amend it alone.
+  2. **Unrequested addition:** a sortable Status column and a `status` sort field. Small and tested. Accepted and recorded.
+  3. **Addition that narrows behaviour:** Publish is hidden while the form has unsaved edits, because K12 publishes the stored state. There is no hint explaining why; a "Save to publish" note was suggested.
+  4. **Possibly stale editor after a rule 409:** on `already_published` / `not_published`, the editor keeps the stale status until it is reopened. Not shown to be reachable; it depends on whether the server checks the status before `rowVersion`.
+  5. `statusConflictText` uses a substring `includes`. A short label inside a longer one could hide an item; not reachable with today's labels.
+- **Implementer's Not Done / Assumptions** (summary; nothing owed, so no continuation):
+  - The Published chip pair (advisory 1).
+  - Owner visual approval is owed.
+  - The sort addition (advisory 2).
+- **Requirements covered:** R-RPT-001 Details (client), AC.4 client half, scenarios client half (409 messages); NFR-RPT-005 (chip through tokens).
+- **spawns:**
+  - Implementer: 43 calls, 187,560 tokens, ended complete.
+  - Reviewer: not reported by host, ended complete.
+- **Budget running totals:**
+  - Tasks: 13 of 27.
+  - LOC: about 14,280.
+  - Review rounds: 18.
+  - The proportional allowance at 13/27 is about 11,560 LOC and 18.8 rounds, so LOC is about +24% and rounds are on plan.
+- **Still owed before the commit:**
+  - Owner visual approval: status column, filter, chip colours, and the placement of Publish / Back to draft.
+  - Owner decision on the Published chip colour.
+- **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual-approval stop waits for the owner.
+
+### Owner visual approval — T-12 and T-13 (2026-12-14)
+
+- **Owner (chat, 2026-12-14):** "ya vi T-12 y T-13, haz los commits". The owner reviewed both tasks on their native stack and asked for the commits.
+- **Coverage:** the owner named no specific screens. What they were asked to look at: for T-13, the *Institutional Indicators › Report KPIs* sidebar item; for T-12, the Status column, the status filter, the Draft/Published chips and the Publish / Back to draft buttons in KPI setup.
+- **Published chip colour (T-12 ADVISORY 1):** the owner approved the screens as they saw them and asked for no colour change. The green Submitted pair is recorded in `design.md` §8.2 as the Published chip pair (execute-time spec edit; it fills a gap and changes no requirement).
+- **Commits:** two commits, one per task. Each was built from a snapshot of the working tree taken when that task's review closed (`git write-tree` on a temporary index). T-15's later uncommitted work, which replaced the T-13 page placeholder and extended `status-chip`, is therefore in neither commit.
+- **Still open, owner questions:** the badge text for an ODS editor with no units (T-13 ADVISORY 4, needed by T-14).
