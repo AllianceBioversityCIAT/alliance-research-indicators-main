@@ -45,4 +45,12 @@ describe('StatusChipComponent', () => {
     expect(render('SUBMITTED').classList).toContain('status-chip--submitted');
     expect(render('COMPLETE', 2, 2).classList).toContain('status-chip--complete');
   });
+
+  it('shows the server text as is when given (T-15, R-RPT-010)', () => {
+    fixture = TestBed.createComponent(StatusChipComponent);
+    fixture.componentRef.setInput('status', 'COMPLETE');
+    fixture.componentRef.setInput('serverText', 'Complete · 2 of 2');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.status-chip').textContent.trim()).toBe('Complete · 2 of 2');
+  });
 });

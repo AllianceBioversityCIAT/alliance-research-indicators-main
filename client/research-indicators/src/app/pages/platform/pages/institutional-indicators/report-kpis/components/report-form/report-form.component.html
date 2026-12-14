@@ -1,0 +1,136 @@
+<section class="report-form" aria-labelledby="reportFormTitle" data-testid="report-form" [attr.data-state]="state()">
+  <div class="report-form__head">
+    <div>
+      <h2 id="reportFormTitle" class="report-form__title" data-testid="form-title">{{ title() }}</h2>
+      <p class="report-form__subtitle" data-testid="form-subtitle">{{ subtitle() }}</p>
+    </div>
+    <app-status-chip [status]="report().status" data-testid="form-status" />
+  </div>
+
+  @if (locked()) {
+    <p class="report-form__notice report-form__notice--ok" role="status" data-testid="locked-summary">
+      <i class="pi pi-lock" aria-hidden="true"></i>
+      Submitted on {{ submittedOn() }} by {{ submittedBy() }}. The entry is locked; reopen it to make changes.
+    </p>
+  } @else if (isAdmin() && submitted()) {
+    <p class="report-form__notice" role="status" data-testid="admin-submitted-note">
+      <i class="pi pi-info-circle" aria-hidden="true"></i>
+      This report is submitted. Your changes are saved with your name, and the report stays submitted.
+    </p>
+  }
+
+  @if (unitTargetLine(); as line) {
+    <p class="report-form__target" data-testid="unit-target-line">{{ line }}</p>
+  }
+
+  @if (readOnly() || locked()) {
+    <dl class="report-form__summary" data-testid="report-summary">
+      <dt>Value achieved</dt>
+      <dd class="report-form__value" data-testid="summary-value">{{ shownValue() }}</dd>
+      <dt>Overall description</dt>
+      <dd data-testid="summary-description">
+        {{ report().description || (report().status === 'NOT_STARTED' ? 'This department has not started its report.' : '—') }}
+      </dd>
+    </dl>
+    @if (lastSaved(); as line) {
+      <p class="report-form__saved" data-testid="last-saved">{{ line }}</p>
+    }
+    @if (locked()) {
+      <div class="report-form__buttons">
+        <p-button
+          label="Reopen report"
+          icon="pi pi-lock-open"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="busy()"
+          (onClick)="reopen.emit()"
+          data-testid="reopen" />
+        <p-button label="Back to home" icon="pi pi-arrow-right" iconPos="right" (onClick)="backHome.emit()" data-testid="back-home" />
+      </div>
+    }
+  } @else {
+    <form class="report-form__fields" (ngSubmit)="onSave()" [attr.aria-busy]="busy()" data-testid="report-fields">
+      <div class="report-form__field">
+        <label for="reportValue" class="label">
+          Value achieved
+          @if (unitLabel()) {
+            <span class="report-form__unit" data-testid="value-unit">{{ unitLabel() }}</span>
+          }
+        </label>
+        @if (isBoolean()) {
+          <p-select
+            inputId="reportValue"
+            [options]="yesNo"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="valueText() === '' ? null : valueText()"
+            [ngModelOptions]="{ standalone: true }"
+            [showClear]="true"
+            (onChange)="onValueInput($event.value ?? '')"
+            (onClear)="onValueInput('')"
+            appendTo="body"
+            styleClass="w-full"
+            ariaLabel="Value achieved"
+            data-testid="value-select" />
+        } @else {
+          <input
+            pInputText
+            id="reportValue"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            [ngModel]="valueText()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="onValueInput($event)"
+            [class.report-form__invalid]="valueError() !== null"
+            [attr.aria-invalid]="valueError() !== null ? 'true' : null"
+            [attr.aria-describedby]="valueError() !== null ? 'reportValueError' : null"
+            data-testid="value-input" />
+        }
+        @if (valueError(); as message) {
+          <p id="reportValueError" class="report-form__message" data-testid="value-error">{{ message }}</p>
+        }
+      </div>
+
+      <div class="report-form__field">
+        <label for="reportDescription" class="label">Overall description</label>
+        <p id="reportDescriptionHint" class="report-form__hint">
+          What was achieved, why it differs from the expected value, and any corrective actions.
+        </p>
+        <textarea
+          pTextarea
+          id="reportDescription"
+          rows="5"
+          [ngModel]="descriptionText()"
+          [ngModelOptions]="{ standalone: true }"
+          (ngModelChange)="descriptionText.set($event)"
+          aria-describedby="reportDescriptionHint"
+          data-testid="description-input"></textarea>
+      </div>
+
+      @if (error(); as message) {
+        <p class="report-form__error" role="alert" data-testid="form-error">{{ message }}</p>
+      }
+
+      <div class="report-form__buttons">
+        @if (lastSaved(); as line) {
+          <p class="report-form__saved" data-testid="last-saved">{{ line }}</p>
+        }
+        @if (canReopen()) {
+          <p-button
+            label="Reopen report"
+            icon="pi pi-lock-open"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="busy()"
+            (onClick)="reopen.emit()"
+            data-testid="reopen" />
+        }
+        <p-button [label]="saveLabel()" severity="secondary" [outlined]="true" [disabled]="busy()" (onClick)="onSave()" data-testid="save" />
+        @if (canSubmit()) {
+          <p-button label="Submit report" [disabled]="busy()" (onClick)="onSubmit()" data-testid="submit" />
+        }
+      </div>
+    </form>
+  }
+</section>
