@@ -1120,7 +1120,7 @@
       - `desktop-1440`: 1440×900.
       - The state file is `e2e/.auth/user.json`. `baseURL` is `http://localhost:4200`, overridable with `E2E_BASE_URL`.
     - `e2e/auth.setup.ts`: waits up to 5 min for the human sign-in, then saves the state. It never types or stores credentials.
-    - `e2e/smoke.spec.ts`: asserts the header "Welcome, <name>" (Disqualifier guard), `.sidebar` visible and `.sidebar-title` "RESOURCES", after `document.fonts.ready`.
+    - `e2e/smoke.spec.ts`: asserts the header "Welcome, <name>" (Disqualifier guard), `.sidebar` visible and `.sidebar-title` "RESOURCES", after `document.fonts.ready`. *(Superseded by continuation 1 below: the sidebar assertion is now scoped to `alliance-sidebar` and checks text, not visibility.)*
     - `e2e/tsconfig.json`
     - `e2e/README.md`
   - Modified:
@@ -1529,3 +1529,30 @@
 - Owner visual approval: "apruebo dale commit y siguamos" (2026-12-14), covering T-19 and the owner-requested client fixes (Data column, deadline, year strip, legend alignment, table headers).
 - Running totals at T-19 close: tasks done T-01…T-10, T-06a, T-12…T-15, T-17…T-19; LOC ≈ 23,300 (T-19 ≈ +800 tracked plus 2 new components) against the owner-accepted ≈ 28,000 for I1+I2; review rounds 28. Within budget.
 - Committed as two commits: owner-requested client fixes, then T-19.
+
+### T-11 — closed (2026-12-14) — PASS
+- **Owner sign-in:** the owner ran `npm run e2e:auth`, which printed `✓ [setup] › e2e/auth.setup.ts › manual SSO sign-in, then save storage state (2.6m) — 1 passed`. That is the P-24 option 1 path, and it works.
+- **First smoke run was red:** `locator('.sidebar')` hit a strict-mode violation because it matched 2 elements: the layout wrapper in `platform.component.html:6` and the panel inside `<alliance-sidebar>`. The Welcome assertion passed.
+- **Continuation 1:** Implementer sonnet, 12 calls, 87,484 tokens, ended complete. Only `e2e/smoke.spec.ts` changed.
+  - The sidebar locator is `page.locator('alliance-sidebar')` → `.sidebar-header .sidebar-title`, with `toHaveText('RESOURCES')`.
+  - It checks text, not visibility: the host has no box, and the collapsed panel hides the title with CSS `display:none`. There is also a second `.sidebar-title` (the PI section), which `.sidebar-header` excludes.
+  - The Welcome guard is kept.
+- **Falsifier:** label `RESOURCES-NOPE` gave `Error: expect(locator).toHaveText(expected) failed  Expected: "RESOURCES-NOPE"  Received: " RESOURCES"` on both viewports, 2 failed. Restored, the run gave 2 passed (38.0s).
+- **Leader re-run (non-author):** **VERIFIED**.
+  - `npm run e2e`: 2 passed (desktop-1024 18.6s, desktop-1440 18.9s).
+  - `npx jest --listTests | grep -c e2e/`: 0.
+  - `npm run lint -- --quiet`: All files pass linting.
+  - Full client `npm test -- --silent`: 437/437 suites, 10405/10405 tests. Same count as after T-19, so T-11 adds no jest tests.
+  - Implementer ran `ng build` and it completed. Initial 1.38 MB, unchanged.
+- **Reviewer (opus, checklist):** **PASS**. Every scope line, consumer and done criterion is covered, and the P-24 decision is recorded.
+- **ADVISORY** (recorded; none is a task):
+  1. "Fonts loaded" lives in the test body, not in the config. A shared `test.extend` fixture would stop later specs from forgetting it.
+  2. KZ-017: `npm run lint` cannot see `e2e/` or `playwright.config.ts`, because `angular.json` `lintFilePatterns` covers only `src/**`. Playwright transpiles without type-checking, so a green lint says nothing about the e2e code.
+  3. K-004: the Disqualifier guard (Welcome) was never seen red. A run with an empty or expired storageState would show it.
+  4. The drift in the attempt 1 file list is corrected above.
+  5. `e2e/tsconfig.json` uses `types: ["node"]`, but `@types/node` is not a direct devDependency; it resolves transitively today.
+- **Visual approval:** not needed, because this is tooling and adds no UI. The commit was pre-approved by the owner ("apruebo dale commit y siguamos").
+- **Running totals:**
+  - Tasks done: T-01…T-15 (incl. T-06a) and T-17…T-19.
+  - LOC: ≈ 23,500 (T-11 is ≈ 160 lines, plus lockfile) against ≈ 28,000 accepted.
+  - Review rounds: 29. Within budget.

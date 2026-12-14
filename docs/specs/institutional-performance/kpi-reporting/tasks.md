@@ -271,7 +271,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `api-design-principles`
 
 ### T-11 — Playwright setup, sign-in and a smoke test
-- **Status:** in progress — scaffolding done 2026-12-14; owner SSO sign-in + smoke red/green owed (`execution.md`), uncommitted · **Size:** M · **Depends:** none (client tooling)
+- **Status:** done (2026-12-14, Reviewer PASS — `execution.md`) · **Size:** M · **Depends:** none (client tooling)
 - **Requirements:** NFR-RPT-006 (Playwright e2e; proven able to fail before trusted), NFR-RPT-004 *How verified* tooling (`@axe-core/playwright`, two viewports); DC-4, DC-5
 - **Design:** §10 (Playwright row, native stack, local-only), D-RPT-12; P-15, **P-24**
 - **Scope:**
