@@ -129,6 +129,21 @@
         data-testid="filter-data">
       </p-select>
     </div>
+    <div class="ods-field">
+      <label for="kpiFilterStatus" class="label">Status</label>
+      <p-select
+        inputId="kpiFilterStatus"
+        [options]="statusOptions"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="filters().status"
+        (onChange)="patch({ status: $event.value })"
+        appendTo="body"
+        styleClass="w-full min-w-[150px]"
+        ariaLabel="Status"
+        data-testid="filter-status">
+      </p-select>
+    </div>
     <p-button
       label="Clear filters"
       icon="pi pi-filter-slash !text-[12px]"

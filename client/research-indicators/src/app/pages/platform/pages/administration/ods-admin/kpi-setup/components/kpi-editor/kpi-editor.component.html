@@ -414,6 +414,9 @@
 
       <div class="kpi-editor__footer" data-testid="editor-footer">
         <div class="kpi-editor__summary">
+          @if (detail(); as current) {
+            <app-kpi-year-status-chip [status]="current.status" />
+          }
           @if (hasStatement()) {
             <p class="kpi-editor__banner" [class.kpi-editor__banner--ok]="missing().length === 0" role="status" data-testid="completeness-banner">
               {{ bannerText() }}
@@ -453,6 +456,28 @@
             @if (deleteBlocked()) {
               <p id="kpiDeleteReason" class="sr-only" data-testid="delete-reason">{{ deleteBlockedText }}</p>
             }
+          }
+          @if (canUnpublish()) {
+            <button
+              type="button"
+              class="ods-unpublish flex cursor-pointer items-center gap-2 border-2 font-medium border-[var(--ac-light-blue-400)] text-[var(--ac-light-blue-400)] px-4 py-2 rounded-[13px] text-[15px] disabled:cursor-default disabled:border-[var(--ac-grey-200)] disabled:text-[var(--ac-grey-500)]"
+              [disabled]="changingStatus() || saving()"
+              [attr.aria-busy]="changingStatus() ? 'true' : null"
+              (click)="unpublish()"
+              data-testid="editor-unpublish">
+              Back to draft
+            </button>
+          }
+          @if (canPublish()) {
+            <button
+              type="button"
+              class="ods-publish flex cursor-pointer items-center gap-2 border-2 border-transparent bg-[var(--ac-light-blue-400)] text-[var(--ac-white-1)] px-5 py-2 rounded-[13px] text-[15px] disabled:cursor-default disabled:border-transparent disabled:bg-[var(--ac-grey-200)] disabled:text-[var(--ac-grey-500)]"
+              [disabled]="changingStatus() || saving()"
+              [attr.aria-busy]="changingStatus() ? 'true' : null"
+              (click)="publish()"
+              data-testid="editor-publish">
+              Publish
+            </button>
           }
           <button
             type="button"

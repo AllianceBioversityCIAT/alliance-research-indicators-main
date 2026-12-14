@@ -202,6 +202,10 @@ export interface KpiConflictPayload {
   changedAt?: string | null;
   rowVersion?: number;
   retryable?: boolean;
+  /** R-RPT-001: the 409 of Publish and of an edit to a Published KPI year lists the labels of every missing item. */
+  missing?: string[];
+  /** R-RPT-001: the 409 of Back to draft carries the blocking report count. */
+  reports?: number;
 }
 
 /** The three summary cards of the selected YEAR (R-KPI-018). */

@@ -501,6 +501,7 @@ Until all three are done in an environment, I3 is not deployed there and the rep
 | Draft | "Draft" | existing `--ac-warning-fg` on `--ac-warning-surface` (`#8a4b08` / `#fff8e6`) |
 | Submitted, Complete | "Submitted", "Complete · N of N" | existing `--ac-green-600` on `--ac-green-100` (`#235b2d` / `#d3e7d5`) |
 | Partial | "Partial · X of N submitted" | the Draft pair (amber) |
+| KPI setup: Draft / Published (KPI-year) | "Draft", "Published" | Draft: the Draft pair (amber). Published: the Submitted pair (`--ac-green-600` on `--ac-green-100`, 6.20:1) — added 2026-12-14 at T-12, accepted by the owner at the visual check |
 
 **No new tokens** (2026-12-07, after the design review A-17 and the STAR alignment of the mockup): every colour comes from `client/research-indicators/src/styles/colors.scss`. Components use `var(--ac-…)` or the `.abc-*` / `.atc-*` classes. The contrast of each pair is checked once with a script in the task (≥ 4.5:1) and recorded.
 

@@ -8,7 +8,7 @@ import {
   orgUnit
 } from '../../../../../../testing/kpi-list.fixtures';
 import { kpiDetail } from '../../../../../../testing/kpi-editor.fixtures';
-import { KpiYearDetail } from '@shared/interfaces/institutional-kpis.interface';
+import { KpiListRow, KpiYearDetail } from '@shared/interfaces/institutional-kpis.interface';
 import {
   EMPTY_KPI_FILTERS,
   KpiFilters,
@@ -25,6 +25,7 @@ import {
   kpiSmtText,
   kpiTargetByUnitText,
   kpiTargetText,
+  kpiStatusText,
   sortKpiRows,
   toKpiExportRow
 } from './kpi-list.util';
@@ -58,7 +59,8 @@ const B = kpiRow({
   objective: o2,
   presentToSmt: false,
   owners: [person('Bob Ruiz')],
-  completeness: ['Owner']
+  completeness: ['Owner'],
+  status: 'PUBLISHED'
 });
 const C = kpiRow({
   code: 'KPI-3',
@@ -68,7 +70,8 @@ const C = kpiRow({
   units: [u1, u2],
   objective: o1,
   presentToSmt: null,
-  owners: [person('Cara Diaz')]
+  owners: [person('Cara Diaz')],
+  status: 'PUBLISHED'
 });
 const D = kpiRow({
   code: 'KPI-4',
@@ -113,7 +116,9 @@ describe('applyKpiFilters', () => {
     ['SMT yes', { smt: 'yes' }, ['KPI-1', 'KPI-4']],
     ['SMT no (set to No or left unset)', { smt: 'no' }, ['KPI-2', 'KPI-3']],
     ['data complete', { data: 'complete' }, ['KPI-1', 'KPI-3']],
-    ['data missing', { data: 'missing' }, ['KPI-2', 'KPI-4']]
+    ['data missing', { data: 'missing' }, ['KPI-2', 'KPI-4']],
+    ['status Draft', { status: 'DRAFT' }, ['KPI-1', 'KPI-4']],
+    ['status Published', { status: 'PUBLISHED' }, ['KPI-2', 'KPI-3']]
   ] as [string, Partial<KpiFilters>, string[]][])('filters alone: %s', (_name, filters, expected) => {
     expect(codes(filters)).toEqual(expected);
   });
@@ -127,12 +132,27 @@ describe('applyKpiFilters', () => {
     expect(codes({ unitId: 2, objectiveId: 1, levelId: KPI_LEVEL_STRATEGIC.id })).toEqual(['KPI-3']);
     // Filters that cannot all hold match nothing.
     expect(codes({ indicatorId: 101, smt: 'no' })).toEqual([]);
+    // Published = {2,3}; data missing = {2,4}. AND is {2}.
+    expect(codes({ status: 'PUBLISHED', data: 'missing' })).toEqual(['KPI-2']);
+  });
+
+  it('filters on the status value, not on its label (R-RPT-001)', () => {
+    expect(kpiStatusText('PUBLISHED')).toBe('Published');
+    expect(kpiStatusText('DRAFT')).toBe('Draft');
+    // The label function folds every value that is not PUBLISHED into "Draft", so a status the client does not know has the
+    // SAME label as a real Draft. A filter that reads the label would list it; one that reads the value does not.
+    const unknown = kpiRow({ code: 'KPI-9', status: 'ARCHIVED' as unknown as KpiListRow['status'] });
+    expect(kpiStatusText(unknown.status)).toBe('Draft');
+    const rows = [...ROWS, unknown];
+    expect(applyKpiFilters(rows, { ...EMPTY_KPI_FILTERS, status: 'DRAFT' }, AREAS).map(row => row.code)).toEqual(['KPI-1', 'KPI-4']);
+    expect(applyKpiFilters(rows, { ...EMPTY_KPI_FILTERS, status: 'PUBLISHED' }, AREAS).map(row => row.code)).toEqual(['KPI-2', 'KPI-3']);
   });
 
   it('tells an active filter set from the empty one', () => {
     expect(hasActiveKpiFilters(EMPTY_KPI_FILTERS)).toBe(false);
     expect(hasActiveKpiFilters({ ...EMPTY_KPI_FILTERS, search: '  ' })).toBe(false);
     expect(hasActiveKpiFilters({ ...EMPTY_KPI_FILTERS, data: 'missing' })).toBe(true);
+    expect(hasActiveKpiFilters({ ...EMPTY_KPI_FILTERS, status: 'DRAFT' })).toBe(true);
   });
 });
 
@@ -154,6 +174,7 @@ describe('sortKpiRows', () => {
   });
 
   it('sorts by a header either way and ties back to the default order', () => {
+    expect(sortKpiRows(ROWS, { field: 'status', order: 1 }).map(row => row.code)).toEqual(['KPI-1', 'KPI-4', 'KPI-2', 'KPI-3']);
     expect(sortKpiRows(ROWS, { field: 'data', order: 1 }).map(row => row.code)).toEqual(['KPI-1', 'KPI-3', 'KPI-2', 'KPI-4']);
     expect(sortKpiRows(ROWS, { field: 'data', order: -1 }).map(row => row.code)).toEqual(['KPI-4', 'KPI-2', 'KPI-1', 'KPI-3']);
     expect(sortKpiRows(ROWS, { field: 'smt', order: -1 }).map(row => row.code)).toEqual(['KPI-1', 'KPI-4', 'KPI-2', 'KPI-3']);

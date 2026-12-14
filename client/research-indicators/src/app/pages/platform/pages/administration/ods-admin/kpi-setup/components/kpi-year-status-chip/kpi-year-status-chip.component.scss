@@ -1,0 +1,21 @@
+// @akili-spec institutional-performance/kpi-reporting T-12 — design §8.2 (NFR-RPT-005).
+// Existing STAR tokens only (styles/colors.scss); a hex literal here is a defect.
+.kpi-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  // Draft pair (amber), design §8.2.
+  color: var(--ac-warning-fg);
+  background-color: var(--ac-warning-surface);
+}
+
+// Published reuses the Submitted / Complete pair (green); §8.2 does not name a Published pair (reported gap).
+.kpi-status-chip--published {
+  color: var(--ac-green-600);
+  background-color: var(--ac-green-100);
+}

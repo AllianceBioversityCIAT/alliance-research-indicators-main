@@ -104,6 +104,8 @@ describe('KpiEditorComponent (T-16)', () => {
       POST_InstitutionalKpi: jest.fn().mockResolvedValue(ok(kpiDetail({ id: 99, code: 'KPI-136' }))),
       PATCH_InstitutionalKpi: jest.fn().mockImplementation(() => Promise.resolve(ok(detail ?? kpiDetail()))),
       DELETE_InstitutionalKpi: jest.fn().mockResolvedValue(ok({ id: 7 })),
+      POST_KpiPublish: jest.fn().mockResolvedValue(ok(kpiDetail({ status: 'PUBLISHED', rowVersion: 4 }))),
+      POST_KpiUnpublish: jest.fn().mockResolvedValue(ok(kpiDetail({ status: 'DRAFT', rowVersion: 5 }))),
       GET_InstitutionalKpiHistory: jest.fn().mockResolvedValue(ok([]))
     };
     actions = { showToast: jest.fn(), showGlobalAlert: jest.fn() };
@@ -917,6 +919,124 @@ describe('KpiEditorComponent (T-16)', () => {
       expect(el('editor-form-error')).toBeNull();
       await press(el('joint-yes'));
       expect(el('joint-error')).toBeNull();
+    });
+  });
+
+  // @akili-spec institutional-performance/kpi-reporting T-12 — R-RPT-001 (Publish only when complete, 409 messages), NFR-RPT-005.
+  // Each case opens the editor, lets it render, and THEN acts (KZ-015): the click, the 409 and the new status are the transitions.
+  describe('publish and back to draft (T-12, R-RPT-001)', () => {
+    const conflict409 = (errors: Record<string, unknown>) => failure(409, { description: 'ConflictException', errors });
+    const alertOf = () => actions.showGlobalAlert.mock.calls[0][0] as { severity: string; summary: string; detail: string };
+
+    it('offers Publish on a complete Draft KPI year, and not Back to draft', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }) });
+      expect(text('completeness-banner')).toBe('All required fields are complete');
+      expect(text('editor-publish')).toBe('Publish');
+      expect(el('editor-unpublish')).toBeNull();
+      expect(el('kpi-status-chip')?.dataset['status']).toBe('DRAFT');
+    });
+
+    it('does not offer Publish on an incomplete Draft KPI year', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT', baseline: null, completeness: ['baseline'] }) });
+      expect(text('completeness-banner')).toBe('1 required field still empty: baseline.');
+      expect(el('editor-publish')).toBeNull();
+      expect(el('editor-unpublish')).toBeNull();
+    });
+
+    it('offers Back to draft, not Publish, on a Published KPI year', async () => {
+      await mount({ detail: kpiDetail({ status: 'PUBLISHED' }) });
+      expect(text('editor-unpublish')).toBe('Back to draft');
+      expect(el('editor-publish')).toBeNull();
+      expect(el('kpi-status-chip')?.dataset['status']).toBe('PUBLISHED');
+    });
+
+    it('offers neither in a read-only year', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }), phase: 'past' });
+      expect(el('editor-publish')).toBeNull();
+      expect(el('editor-unpublish')).toBeNull();
+    });
+
+    it('withdraws Publish when a required field is emptied after the editor opened, and again once it has an unsaved edit', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }) });
+      expect(el('editor-publish')).not.toBeNull();
+      await type('field-baseline', '');
+      expect(el('editor-publish')).toBeNull();
+      await type('field-baseline', '13');
+      // Complete again, but the form differs from what was saved: the server would publish the stored state.
+      expect(el('editor-publish')).toBeNull();
+      await type('field-baseline', '12');
+      expect(el('editor-publish')).not.toBeNull();
+    });
+
+    it('publishes with the version read, then shows the Published chip and Back to draft', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }) });
+      await press(el('editor-publish'));
+      expect(api['POST_KpiPublish']).toHaveBeenCalledWith(7, 3);
+      expect(el('kpi-status-chip')?.dataset['status']).toBe('PUBLISHED');
+      expect(text('kpi-status-chip')).toBe('Published');
+      expect(el('editor-publish')).toBeNull();
+      expect(text('editor-unpublish')).toBe('Back to draft');
+      expect(actions.showToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', summary: 'Published' }));
+      expect(api['GET_InstitutionalKpiYear']).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes back to draft with the version read, then shows the Draft chip and Publish', async () => {
+      await mount({ detail: kpiDetail({ status: 'PUBLISHED' }) });
+      await press(el('editor-unpublish'));
+      expect(api['POST_KpiUnpublish']).toHaveBeenCalledWith(7, 3);
+      expect(el('kpi-status-chip')?.dataset['status']).toBe('DRAFT');
+      expect(el('editor-unpublish')).toBeNull();
+      expect(text('editor-publish')).toBe('Publish');
+    });
+
+    it('lists the missing items of a Publish 409 in the alert and stays Draft', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }) });
+      api['POST_KpiPublish'].mockResolvedValueOnce(
+        conflict409({
+          description: 'KPI-007 cannot be published for 2026: it is missing baseline, KPI owner.',
+          rule: 'incomplete',
+          missing: ['baseline', 'KPI owner']
+        })
+      );
+      await press(el('editor-publish'));
+      expect(actions.showGlobalAlert).toHaveBeenCalledTimes(1);
+      expect(alertOf().summary).toBe('Cannot publish');
+      expect(alertOf().detail).toContain('baseline, KPI owner');
+      expect(el('kpi-status-chip')?.dataset['status']).toBe('DRAFT');
+      expect(el('editor-publish')).not.toBeNull();
+      expect(actions.showToast).not.toHaveBeenCalled();
+    });
+
+    it('names the report count of a Back to draft 409 in the alert and stays Published', async () => {
+      await mount({ detail: kpiDetail({ status: 'PUBLISHED' }) });
+      api['POST_KpiUnpublish'].mockResolvedValueOnce(
+        conflict409({
+          description: '1 report exists for this KPI in 2026. Back to draft is only possible when no unit has a Draft or Submitted report.',
+          rule: 'reports_exist',
+          reports: 1
+        })
+      );
+      await press(el('editor-unpublish'));
+      expect(alertOf().summary).toBe('Cannot move back to draft');
+      expect(alertOf().detail).toContain('1 report exists for this KPI in 2026.');
+      expect(el('kpi-status-chip')?.dataset['status']).toBe('PUBLISHED');
+      expect(el('editor-unpublish')).not.toBeNull();
+    });
+
+    it('appends the missing items when the 409 description does not carry them', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }) });
+      api['POST_KpiPublish'].mockResolvedValueOnce(conflict409({ description: 'KPI-007 cannot be published for 2026.', missing: ['baseline'] }));
+      await press(el('editor-publish'));
+      expect(alertOf().detail).toBe('KPI-007 cannot be published for 2026. Missing: baseline.');
+    });
+
+    it('sends a stale version to the Reload alert, as a save does', async () => {
+      await mount({ detail: kpiDetail({ status: 'DRAFT' }) });
+      api['POST_KpiPublish'].mockResolvedValueOnce(
+        conflict409({ description: 'This KPI was changed.', field: 'rowVersion', changedBy: 'Ana Perez', changedAt: '2026-11-30T10:00:00.000Z' })
+      );
+      await press(el('editor-publish'));
+      expect(alertOf().summary).toBe('This KPI changed');
     });
   });
 

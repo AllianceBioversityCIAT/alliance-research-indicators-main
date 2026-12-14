@@ -1922,6 +1922,16 @@ export class ApiService {
     return this.TP.put('institutional-kpis/deadline', body, {});
   };
 
+  /** K12 (R-RPT-001). Publishes a complete KPI year; the server decides completeness (409 with the missing items). */
+  POST_KpiPublish = (kpiYearId: number, rowVersion: number): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.post(`institutional-kpis/${kpiYearId}/publish`, { rowVersion }, {});
+  };
+
+  /** K13 (R-RPT-001). Back to draft; a 409 names the reports that block it. */
+  POST_KpiUnpublish = (kpiYearId: number, rowVersion: number): Promise<MainResponse<KpiYearDetail>> => {
+    return this.TP.post(`institutional-kpis/${kpiYearId}/unpublish`, { rowVersion }, {});
+  };
+
   // @akili-spec institutional-performance/kpi-reporting T-13 — design §4 (R0-R5).
   // Unversioned `/api/kpi-reporting/...` (no `/v1`). The dashboard read (R6, `/read`) is a later task's.
 

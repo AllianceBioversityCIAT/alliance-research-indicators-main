@@ -1,4 +1,4 @@
-import { KpiListRow, KpiYearDetail } from '@shared/interfaces/institutional-kpis.interface';
+import { KpiListRow, KpiYearDetail, KpiYearStatus } from '@shared/interfaces/institutional-kpis.interface';
 import { FrameworkElement, FrameworkView } from '@shared/interfaces/strategy-framework.interface';
 import { naturalCompare } from '@shared/utils/natural-compare.util';
 import { XlsxExportColumn } from '@shared/utils/xlsx-export.util';
@@ -8,6 +8,8 @@ import { XlsxExportColumn } from '@shared/utils/xlsx-export.util';
 
 export type KpiTriState = 'any' | 'yes' | 'no';
 export type KpiDataState = 'any' | 'complete' | 'missing';
+/** R-RPT-001: filters on the server's status value (`DRAFT` / `PUBLISHED`), never on its label. */
+export type KpiStatusFilter = 'any' | KpiYearStatus;
 
 export interface KpiFilters {
   search: string;
@@ -18,6 +20,7 @@ export interface KpiFilters {
   objectiveId: number | null;
   smt: KpiTriState;
   data: KpiDataState;
+  status: KpiStatusFilter;
 }
 
 export const EMPTY_KPI_FILTERS: KpiFilters = {
@@ -28,10 +31,11 @@ export const EMPTY_KPI_FILTERS: KpiFilters = {
   unitId: null,
   objectiveId: null,
   smt: 'any',
-  data: 'any'
+  data: 'any',
+  status: 'any'
 };
 
-export type KpiSortField = 'kpi' | 'indicator' | 'objective' | 'units' | 'target' | 'smt' | 'data';
+export type KpiSortField = 'kpi' | 'indicator' | 'objective' | 'units' | 'target' | 'smt' | 'data' | 'status';
 
 export interface KpiSort {
   field: KpiSortField;
@@ -61,7 +65,8 @@ export function hasActiveKpiFilters(filters: KpiFilters): boolean {
     filters.unitId !== null ||
     filters.objectiveId !== null ||
     filters.smt !== 'any' ||
-    filters.data !== 'any'
+    filters.data !== 'any' ||
+    filters.status !== 'any'
   );
 }
 
@@ -128,6 +133,7 @@ export function applyKpiFilters(rows: readonly KpiListRow[], filters: KpiFilters
     if (!rowSmtMatches(row, filters.smt)) return false;
     if (filters.data === 'complete' && row.completeness.length > 0) return false;
     if (filters.data === 'missing' && row.completeness.length === 0) return false;
+    if (filters.status !== 'any' && row.status !== filters.status) return false;
     return true;
   });
 }
@@ -139,6 +145,16 @@ export function compareKpiDefault(left: KpiListRow, right: KpiListRow): number {
 
 function smtRank(row: KpiListRow): number {
   return row.presentToSmt === true ? 2 : row.presentToSmt === false ? 1 : 0;
+}
+
+/** Draft before Published. */
+function statusRank(row: KpiListRow): number {
+  return row.status === 'PUBLISHED' ? 1 : 0;
+}
+
+/** The chip text of a KPI-year status (R-RPT-001). The value drives every rule; this is display only. */
+export function kpiStatusText(status: KpiYearStatus): string {
+  return status === 'PUBLISHED' ? 'Published' : 'Draft';
 }
 
 function unitsText(row: KpiListRow): string {
@@ -161,6 +177,8 @@ function compareField(left: KpiListRow, right: KpiListRow, field: KpiSortField):
       return smtRank(left) - smtRank(right);
     case 'data':
       return left.completeness.length - right.completeness.length;
+    case 'status':
+      return statusRank(left) - statusRank(right);
   }
 }
 

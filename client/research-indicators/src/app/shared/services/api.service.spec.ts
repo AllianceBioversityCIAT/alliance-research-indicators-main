@@ -2981,4 +2981,16 @@ describe('ApiService - remaining endpoint coverage', () => {
       expect(tp.post).toHaveBeenCalledWith('kpi-reporting/5/units/12/reopen', { rowVersion: 4 }, {});
     });
   });
+  // @akili-spec institutional-performance/kpi-reporting T-12 — design §4 (K12, K13): unversioned `institutional-kpis/:id/publish|unpublish`.
+  describe('KPI publication methods', () => {
+    it('POST_KpiPublish posts K12 with the version read', async () => {
+      await service.POST_KpiPublish(14, 3);
+      expect(tp.post).toHaveBeenCalledWith('institutional-kpis/14/publish', { rowVersion: 3 }, {});
+    });
+
+    it('POST_KpiUnpublish posts K13 with the version read', async () => {
+      await service.POST_KpiUnpublish(14, 4);
+      expect(tp.post).toHaveBeenCalledWith('institutional-kpis/14/unpublish', { rowVersion: 4 }, {});
+    });
+  });
 });

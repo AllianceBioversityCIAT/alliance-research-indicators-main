@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-10 incl. T-06a done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-10 incl. T-06a, T-12, T-13 done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -288,7 +288,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`
 
 ### T-12 — KPI setup client: status column, filter, Publish and Back to draft
-- **Status:** todo · **Size:** M · **Depends:** T-07
+- **Status:** done (2026-12-14, Reviewer PASS + owner visual approval — `execution.md`) · **Size:** M · **Depends:** T-07
 - **Requirements:** R-RPT-001 Details (*Publish* offered only when complete; list status column and filter), AC.4 client half (column and filter); R-RPT-001 scenarios client half (409 messages shown); NFR-RPT-005 (chips through tokens)
 - **Design:** §4 K12, K13, K1/K2; §8.2 (Draft/Published chip tokens); §17 B-10; child 4 client patterns (`kpi-table`, `kpi-filters`, `kpi-editor`)
 - **Scope:**
@@ -305,7 +305,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-13 — Client shell: routes, sidebar, interfaces, API methods, status chip
-- **Status:** review PASS 2026-12-14 (`execution.md`) — awaiting owner visual approval, uncommitted · **Size:** M · **Depends:** T-10
+- **Status:** done (2026-12-14, Reviewer PASS + owner visual approval — `execution.md`) · **Size:** M · **Depends:** T-10
 - **Requirements:** R-RPT-019 Details (top-level *Institutional Indicators › Report KPIs*, every signed-in user; badge with editable units or *Viewer*), AC.1 (item and route for every user; KPI setup and ODS Admin group unchanged); NFR-RPT-005 (chip colours through tokens, no hex); R-RPT-011 chip texts
 - **Design:** §2.2 (routes, sidebar not behind `canAccessOdsAdmin()`), §8.2 (token pairs, contrast script), D-RPT-11; P-14
 - **Scope:**

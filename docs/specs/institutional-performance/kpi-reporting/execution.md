@@ -943,3 +943,82 @@
   - The proportional allowance at 12/27 is about 10,670 LOC and 17.3 rounds, so LOC is about +30% and rounds are on plan. The LOC trend dipped from +34%. The planned tripwire check is after T-16.
 - **Still owed before the commit:** owner visual approval of the sidebar item on the native stack (done criteria, memory `no-commit-before-visual-approval`).
 - **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual-approval stop waits for the owner.
+
+### T-12 — KPI setup client: status column, filter, Publish and Back to draft — PASS (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Attempts:** 1
+- **Tree:** T-13's reviewed changes, uncommitted, were already in the tree. The T-12 diff was taken against a tree snapshot of that state (`git write-tree` on a temporary index), so it holds T-12 only: 17 files, +397 / −15.
+- **Files changed** (KS = `client/.../administration/ods-admin/kpi-setup`):
+  - Shared:
+    - `shared/interfaces/institutional-kpis.interface.ts`: optional `missing?` and `reports?` added to `KpiConflictPayload`.
+    - `shared/services/api.service.ts` and its spec: `POST_KpiPublish` and `POST_KpiUnpublish`. T-13's block is intact.
+  - Utilities:
+    - `KS/kpi-list.util.ts` and its spec
+    - `KS/kpi-editor.util.ts`: `statusConflictText`
+  - Page specs:
+    - `KS/kpi-setup-list.component.spec.ts`
+    - `KS/kpi-setup.component.spec.ts`: select count 9 → 10.
+  - Components:
+    - `KS/components/kpi-table/*.{ts,html}`
+    - `KS/components/kpi-filters/*.{ts,html}`
+    - `KS/components/kpi-editor/*.{ts,html,spec.ts}`
+    - New: `KS/components/kpi-year-status-chip/*.{ts,scss}`
+- **Baseline grep:** `grep -c publish …/institutional-kpis.interface.ts` read `1` before T-12, not the `0` in tasks.md. T-01 had added `'publish'` to `KpiChangeAction`. It still reads `1`. The behavioural reds are below.
+- **Red runs (observed):**
+  1. **Publish shown regardless of completeness.** I deleted `this.missing().length === 0` from `canPublish`.
+     - `kpi-editor.component.spec.ts` › "does not offer Publish on an incomplete Draft KPI year" went red: 1 failed, 108 passed.
+     - Restored → green.
+  2. **Filter on the label instead of the value.** `kpi-list.util.spec.ts` › "filters on the status value, not on its label (R-RPT-001)" went red: 1 failed, 42 passed.
+     - Restored → green.
+     - **Substitution, recorded at the Reviewer's request:** the task's literal "renamed-label case" was not feasible, because `kpiStatusText` is not injectable. The discriminator used instead is a row with an unknown status `'ARCHIVED'`. A label-based filter folds it into "Draft"; a value-based filter does not.
+     - The Reviewer confirmed that every label-based filter except one goes red. The exception uses a one-to-one label map, which gives the same results as comparing the value.
+- **Implementer verification:**
+  - Client `npm test`: 432/432 suites, 10261 tests.
+  - Lint clean.
+  - `tsc -p tsconfig.spec.json`: no error on touched lines (940 repo-wide, all pre-existing).
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - Run 1: `Test Suites: 1 failed, 431 passed` / `Tests: 10245 passed`. One suite failed with zero failed tests, which is the known runner flake (memory `client-jest-flaky-suites`).
+  - Run 2: `Test Suites: 432 passed, 432 total` / `Tests: 10261 passed, 10261 total`. This matches the Implementer.
+  - `npm run lint -- --quiet` → "All files pass linting."
+  - The chip hex grep returns no hit (exit 1).
+- **Reviewer (opus, checklist): PASS, no issues.**
+  - The publish and unpublish paths and the `{ rowVersion }` payload match the controller and `KpiStatusChangeDto`.
+  - The client completeness mirror is child 4's existing `kpiCompleteness`. Its 13 keys match the server's `completenessLabel` keys one for one, and the server still decides.
+  - 409 handling:
+    - Rule conflicts open the alert host with escaped text.
+    - The missing items are always shown.
+    - The report count comes through the server description, and a spec asserts it.
+    - Version, lock and closed-year conflicts take the existing `onSaveFailure` path.
+  - The Disqualifier is met: every fixture mixes Draft and Published.
+- **ADVISORY (no rework):**
+  1. **Spec gap:** design §8.2 names no Published chip pair. The Implementer used `--ac-green-600` on `--ac-green-100` (the Submitted/Complete pair, 6.20:1) and flagged it in the SCSS. **Owner decision pending.** §8.2 gets amended after the owner answers; the Leader does not amend it alone.
+  2. **Unrequested addition:** a sortable Status column and a `status` sort field. Small and tested. Accepted and recorded.
+  3. **Addition that narrows behaviour:** Publish is hidden while the form has unsaved edits, because K12 publishes the stored state. There is no hint explaining why; a "Save to publish" note was suggested.
+  4. **Possibly stale editor after a rule 409:** on `already_published` / `not_published`, the editor keeps the stale status until it is reopened. Not shown to be reachable; it depends on whether the server checks the status before `rowVersion`.
+  5. `statusConflictText` uses a substring `includes`. A short label inside a longer one could hide an item; not reachable with today's labels.
+- **Implementer's Not Done / Assumptions** (summary; nothing owed, so no continuation):
+  - The Published chip pair (advisory 1).
+  - Owner visual approval is owed.
+  - The sort addition (advisory 2).
+- **Requirements covered:** R-RPT-001 Details (client), AC.4 client half, scenarios client half (409 messages); NFR-RPT-005 (chip through tokens).
+- **spawns:**
+  - Implementer: 43 calls, 187,560 tokens, ended complete.
+  - Reviewer: not reported by host, ended complete.
+- **Budget running totals:**
+  - Tasks: 13 of 27.
+  - LOC: about 14,280.
+  - Review rounds: 18.
+  - The proportional allowance at 13/27 is about 11,560 LOC and 18.8 rounds, so LOC is about +24% and rounds are on plan.
+- **Still owed before the commit:**
+  - Owner visual approval: status column, filter, chip colours, and the placement of Publish / Back to draft.
+  - Owner decision on the Published chip colour.
+- **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual-approval stop waits for the owner.
+
+### Owner visual approval — T-12 and T-13 (2026-12-14)
+
+- **Owner (chat, 2026-12-14):** "ya vi T-12 y T-13, haz los commits". The owner reviewed both tasks on their native stack and asked for the commits.
+- **Coverage:** the owner named no specific screens. What they were asked to look at: for T-13, the *Institutional Indicators › Report KPIs* sidebar item; for T-12, the Status column, the status filter, the Draft/Published chips and the Publish / Back to draft buttons in KPI setup.
+- **Published chip colour (T-12 ADVISORY 1):** the owner approved the screens as they saw them and asked for no colour change. The green Submitted pair is recorded in `design.md` §8.2 as the Published chip pair (execute-time spec edit; it fills a gap and changes no requirement).
+- **Commits:** two commits, one per task. Each was built from a snapshot of the working tree taken when that task's review closed (`git write-tree` on a temporary index). T-15's later uncommitted work, which replaced the T-13 page placeholder and extended `status-chip`, is therefore in neither commit.
+- **Still open, owner questions:** the badge text for an ODS editor with no units (T-13 ADVISORY 4, needed by T-14).
