@@ -307,6 +307,14 @@ describe('ReportKpisComponent (T-14)', () => {
       expect(text('home-subtitle')).toBe("Annual report · deadline end of February 2027 · everyone can see every department's contributions");
     });
 
+    it('does not repeat the word "deadline" when the stored text already starts with it', async () => {
+      await mount({ mine: [1], isEditor: false }, { deadline: 'deadline end of February 2027 (to be confirmed)' });
+      const subtitle = text('home-subtitle') ?? '';
+      expect(subtitle).toContain('deadline end of February 2027 (to be confirmed)');
+      expect(subtitle.match(/deadline/gi)).toHaveLength(1);
+      expect(text('tile-left')).toContain('Due end of February 2027 (to be confirmed), 0 in draft');
+    });
+
     it('reads "deadline not set" when the deadline is empty', async () => {
       await mount({ mine: [], isEditor: false });
       expect(text('home-subtitle')).toContain('deadline not set');

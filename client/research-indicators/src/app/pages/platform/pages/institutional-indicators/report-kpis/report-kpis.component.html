@@ -72,7 +72,7 @@
         <article class="tile" data-testid="tile-left">
           <h2 class="tile__label">Left to report</h2>
           <p class="tile__value">{{ tiles.left }} {{ tiles.left === 1 ? 'KPI' : 'KPIs' }}</p>
-          <p class="tile__sub">{{ home()?.deadline ? 'Due ' + home()?.deadline : 'Deadline not set' }}, {{ tiles.draft }} in draft</p>
+          <p class="tile__sub">{{ deadline() ? 'Due ' + deadline() : 'Deadline not set' }}, {{ tiles.draft }} in draft</p>
         </article>
         <article class="tile" data-testid="tile-last-update">
           <h2 class="tile__label">Last update</h2>
@@ -196,11 +196,11 @@
             [tableStyle]="{ 'min-width': '60rem' }">
             <ng-template #header>
               <tr>
-                <th pSortableColumn="kpi" data-testid="column-header-kpi">KPI <p-sortIcon field="kpi" /></th>
-                <th pSortableColumn="indicator" data-testid="column-header-indicator">Dimension · indicator <p-sortIcon field="indicator" /></th>
-                <th data-testid="column-header-departments">Departments</th>
-                <th pSortableColumn="target" data-testid="column-header-target">{{ year() }} target <p-sortIcon field="target" /></th>
-                <th pSortableColumn="value" data-testid="column-header-value">Value reported to date <p-sortIcon field="value" /></th>
+                <th class="col-kpi" pSortableColumn="kpi" data-testid="column-header-kpi">KPI <p-sortIcon field="kpi" /></th>
+                <th class="col-indicator" pSortableColumn="indicator" data-testid="column-header-indicator">Dimension · indicator <p-sortIcon field="indicator" /></th>
+                <th class="col-departments" data-testid="column-header-departments">Departments</th>
+                <th class="col-target" pSortableColumn="target" data-testid="column-header-target">{{ year() }} target <p-sortIcon field="target" /></th>
+                <th class="col-value" pSortableColumn="value" data-testid="column-header-value">Value reported to date <p-sortIcon field="value" /></th>
                 <th class="col-open"><span class="sr-only">Open</span></th>
               </tr>
             </ng-template>

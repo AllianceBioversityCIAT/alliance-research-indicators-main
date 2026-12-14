@@ -27,6 +27,7 @@ import {
   HomeOption,
   HomeSort,
   HomeSortField,
+  normalizeDeadline,
   STATUS_TEXT,
   areaOptions,
   dimensionOptions,
@@ -138,9 +139,11 @@ export default class ReportKpisComponent implements OnInit {
   });
   readonly selectedUnitReadOnly = computed(() => this.selectedUnit() !== null && this.selectedUnit()?.isMine === false);
   readonly deadlineText = computed(() => {
-    const deadline = this.home()?.deadline?.trim();
+    const deadline = this.deadline();
     return deadline ? `deadline ${deadline}` : 'deadline not set';
   });
+  /** The stored text without a leading "deadline" word, shared by the subtitle and the tile. */
+  readonly deadline = computed(() => normalizeDeadline(this.home()?.deadline));
   /** R-RPT-002 / R-RPT-003: the switch is off, or the year is an earlier one. */
   readonly closedBanner = computed(() => {
     const context = this.context();

@@ -30,3 +30,55 @@
   background: var(--ac-grey-200);
 }
 
+
+// Year selector — every segment has the same size, shape and tag pill; only the surface/weight differs by state.
+// Selected is not colour-only: white surface + border + bold year (NFR-RPT-004).
+.year-strip ::ng-deep .p-selectbutton {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.year-strip ::ng-deep .p-selectbutton .p-togglebutton {
+  flex: 0 0 11.5rem; // wide enough for "2027 Not open yet"
+  justify-content: center;
+  height: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 6px;
+  background: var(--ac-grey-100);
+  color: var(--ac-grey-800);
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+  box-shadow: none;
+
+  // Aura draws the checked state with an indicator and an inset content box: the segment itself is the surface.
+  &::before,
+  .p-togglebutton-content {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 6px;
+    padding: 0;
+  }
+
+  .p-togglebutton-content {
+    justify-content: center;
+    width: 100%;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-pfm-info-fg);
+    outline-offset: 1px;
+  }
+
+  &.p-togglebutton-checked {
+    background: var(--ac-pfm-surface);
+    font-weight: 700;
+  }
+
+  &.p-disabled,
+  &[aria-disabled='true'] {
+    color: var(--ac-grey-600);
+    cursor: not-allowed;
+  }
+}

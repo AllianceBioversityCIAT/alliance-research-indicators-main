@@ -231,6 +231,15 @@ describe('KpiSetupComponent list (T-15)', () => {
     expect(chips[0].classList.contains('kpi-status-chip--published')).toBe(false);
   });
 
+  // jsdom cannot measure layout (KZ-017): this asserts the hooks the no-mid-word-break styles rely on; the real wrap is checked in Chrome.
+  it('marks the Data, Objective and Status columns with the no-break column classes (T-12 fix)', async () => {
+    await mount(viewOf([kpiRow({ code: 'KPI-1', status: 'DRAFT' })]));
+    for (const id of ['objective', 'data', 'status']) {
+      expect(el(`column-header-${id}`)?.classList.contains(`kpi-col--${id}`)).toBe(true);
+      expect(all('kpi-row')[0].querySelector(`[data-testid="cell-${id}"]`)?.classList.contains(`kpi-col--${id}`)).toBe(true);
+    }
+  });
+
   it('draws the level badge by tone, the amber Joint badge and the 2-line statement', async () => {
     const rows = [
       kpiRow({ code: 'KPI-1', level: KPI_LEVEL_STRATEGIC, jointReporting: true }),

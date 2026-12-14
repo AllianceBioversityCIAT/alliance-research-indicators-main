@@ -4,6 +4,7 @@ import {
   areaOptions,
   dimensionOptions,
   filterHomeRows,
+  normalizeDeadline,
   rowMatchesStatus,
   selectorOptions,
   sortHomeRows
@@ -90,5 +91,21 @@ describe('report-home.util (T-14)', () => {
       { value: 1, label: 'Business Office – my department' },
       { value: 3, label: 'DT' }
     ]);
+  });
+});
+
+describe('normalizeDeadline (subtitle and tile deadline text)', () => {
+  it.each([
+    ['end of February 2027', 'end of February 2027'],
+    ['deadline end of February 2027 (to be confirmed)', 'end of February 2027 (to be confirmed)'],
+    ['Deadline: 28 Feb', '28 Feb'],
+    ['  DEADLINE   soon ', 'soon'],
+    ['deadlines are rolling', 'deadlines are rolling'],
+    ['   ', ''],
+    ['', ''],
+    [null, ''],
+    [undefined, '']
+  ])('%p -> %p', (input, expected) => {
+    expect(normalizeDeadline(input)).toBe(expected);
   });
 });

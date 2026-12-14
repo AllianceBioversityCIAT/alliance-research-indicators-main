@@ -30,6 +30,12 @@ export interface HomeOption<T> {
   value: T;
 }
 
+/**
+ * The stored deadline text may already start with the word "deadline" ("deadline end of February 2027 (to be confirmed)").
+ * Returns the text without that leading word (whole word, case-insensitive; "deadlines…" is kept), or '' when nothing is set.
+ */
+export const normalizeDeadline = (deadline: string | null | undefined): string => (deadline ?? '').trim().replace(/^deadline\b[\s:,-]*/i, '').trim();
+
 export const hasActiveHomeFilters = (filters: HomeFilters): boolean =>
   filters.search.trim() !== '' || filters.areaId !== null || filters.dimensionId !== null || filters.status !== 'any';
 

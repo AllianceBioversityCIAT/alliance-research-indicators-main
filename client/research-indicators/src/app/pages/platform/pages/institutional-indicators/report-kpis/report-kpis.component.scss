@@ -151,6 +151,17 @@
   list-style: none;
   font-size: 13px;
   color: var(--ac-grey-800);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .pi {
+    font-size: 13px;
+    line-height: 1;
+  }
 }
 
 .report-home__filters {
@@ -206,6 +217,40 @@
 
 .col-open {
   width: 2rem;
+}
+
+// Header row: one line per header, same vertical centre, sort icon right after its label.
+// Widths are minimums so nowrap headers never crush the KPI column; body cells still wrap.
+.report-home__table-wrap th {
+  white-space: nowrap;
+  vertical-align: middle;
+
+  p-sortIcon {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+}
+
+.col-kpi {
+  min-width: 18rem;
+}
+
+.col-indicator {
+  min-width: 13rem;
+}
+
+.col-departments {
+  min-width: 14rem;
+}
+
+.col-target {
+  min-width: 8rem;
+}
+
+.col-value {
+  min-width: 12rem;
 }
 
 .just-updated {
