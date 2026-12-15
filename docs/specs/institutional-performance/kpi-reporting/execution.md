@@ -1643,3 +1643,40 @@
   - LOC: ≈ 24,700 (T-16 ≈ 1,150) against the owner-accepted ≈ 28,000 for I1+I2.
   - Review rounds: 31.
   - Within budget.
+
+### T-20 — I2 Playwright (US-05) and HITL — IN PROGRESS (code Reviewer PASS; owner HITL owed)
+- **Date:** 2026-12-14. Owner chose to start T-20 locally while T-16 waits at point B (chat answer: "Start T-20 locally").
+- **Attempt 1:** Implementer sonnet, effort medium. Ended complete; its report carries `Not Done / Assumptions` with assumptions only, no owed item and no blocker.
+- **Files**, all under `client/research-indicators/e2e/`. No production code changed.
+  - New: `us05-shared-contributions.spec.ts` (3 tests), `us05-shared-with-me.spec.ts` (6), `a11y-shared.spec.ts` (3), `shared-entry.helper.ts`, `a11y-helpers.ts` (T-16's `scan`/`geometry`/`assertFits`/known list, moved verbatim; `scan` gains an optional `extraKnown`).
+  - Modified: `reporting-fake.ts` (joint KPIs; units DMOS 108, SPEC 110, Africa West 111; `jointReporting`, `structure[]`, `reports[].sharedContributions[]`, `sharedWithMe[]`; `warnings[]` on R3/R4), `a11y-layout.spec.ts` (imports the helpers; tests unchanged), `README.md` (I2 section).
+- **Implementer verification:** full `npx playwright test --project=desktop-1024 --project=desktop-1440` → 54 passed (12.0m). The first full run gave 52 passed and 2 failed: `a11y-layout` real data at 1024, `home-tiles` not visible within 30 s on a cold start against the VPN-backed server. Both were green when re-run. tsc exit 0; `npx eslint e2e` clean; `jest --listTests | grep -c e2e/` → 0; `grep -c FALSIFY` → 0 after restore.
+- **Reds observed, quoted:**
+  1. Task falsifier (KPI-039 expect 3): `Locator: getByTestId('value-sum') Expected: "3" Received: "2"`.
+  2. us05-shared-with-me: `shared-with-value Expected: "5" Received: "4"`.
+  3. a11y-shared with `[]` as the known list: `aria-input-field-name`, impact `serious`.
+- **Axe:**
+  - *Shared with* section: serious/critical 0 at 1024 and 1440. Whole `.kpi-page` of KPI-127: 0 (incomplete: `aria-required-children`).
+  - Shared-contributions editor: **3 serious, listed in `KNOWN_I2` and printed as `KNOWN-DEFECT` on every run**:
+    - `aria-input-field-name` and `nested-interactive` on the PrimeNG autocomplete in the KPI unit picker, which is reused from KPI setup.
+    - `color-contrast` on the danger "Remove" text-button label and on `#sharedUnits<N>Hint`.
+  - **NFR-RPT-004 is NOT met for the I2 editor.** This is an open product defect for the owner to decide, not coverage.
+  - Geometry (`assertFits`) passes on both joint pages at both widths.
+- **Leader re-run (non-author):** `npx playwright test --project=desktop-1024 --project=desktop-1440 e2e/us05-shared-contributions e2e/us05-shared-with-me e2e/a11y-shared e2e/a11y-layout` → **32 passed (7.4m)**; `tsc -p e2e/tsconfig.json` OK; `npx eslint e2e` OK; no `FALSIFY` left. **VERIFIED.**
+- **Reviewer (opus, checklist): PASS.**
+  - The specs assert the R-RPT-020/021/022 scenarios, including their BUT/MUST NOT clauses.
+  - The fake matches the server shapes (`kpi-reporting.types.ts`, `report-write.service.ts` `withWarnings`, `report-rules.ts` `reciprocalWarnings`). The only drift is ordering, and no assertion depends on it.
+  - The refactor is behavior-preserving.
+  - The `KNOWN_I2` whitelist is acceptable as test design, on the T-16 precedent, but must be recorded as not met.
+  - ADVISORY, recorded:
+    - RISK: two `KNOWN_I2` patterns are broader than the defect. The `.kpi-page` scan would also hide any `.p-button-danger` contrast failure or any `.p-autocomplete-input-multiple` name failure. Tie them to `[data-testid=shared-entry]` / `#sharedUnits\d+`.
+    - RELIABILITY: the fake refuses a `value` key even when it is `null`, where the server refuses only a non-null one (`report-rules.ts:129`). This can give a false red, never a false green.
+    - SPEC: "7 + 4 = 11" in the R-RPT-022 scenario conflicts with R-RPT-020. Once Africa has an entry of 4, its value is the sum of its entries. **Wording question for the owner.**
+    - RELIABILITY: the save-success check reads Draft, which it was already. A `last-saved` assertion would make success explicit, and the submit test does not assert the body sent.
+    - SPEC: R-RPT-021 AC.1 names ADG Research/KPI-039, but it is covered through the Africa/KPI-127 case.
+- **KZ-017, what the suite cannot reach:** the server's sum, the own-unit and typed-value 400s and the 409 (writes are stubbed; covered only by server Jest and integration); the reciprocal derivation (the fake computes it); the overlays (picker, Browse), which axe never scans; keyboard order; real Dev data.
+- **Assumptions (verbatim gist):** the stored session is an ODS editor with no unit, so member stories stub `myUnits`. The KPI-127 seed (Africa draft 7, SPEC draft 4 naming Africa, Americas submitted 2 naming Africa West) is the Implementer's, shaped after the scenario.
+- spawns: implementer 104 calls, 252,129 tokens, ended complete (over the 60-call checkpoint bound without checkpointing; noted, not gated); reviewer 16 calls, 115,014 tokens, ended complete.
+- Review rounds: +1 (T-20: 1).
+- **I2 budget check:** LOC ≈ 24,700 + ≈ 580 (T-20 net) ≈ 25,300, against the owner-accepted ≈ 28,000 for I1+I2. Review rounds: 32. **Within budget.**
+- **Still owed before T-20 is done (point C):** an owner HITL on the I2 sections (keyboard, the picker/Browse overlays, contrast over chips, wording), plus the owner's decision on the 3 `KNOWN_I2` a11y defects and on the 7 + 4 = 11 wording.

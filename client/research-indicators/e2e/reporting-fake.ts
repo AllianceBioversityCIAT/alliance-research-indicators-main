@@ -22,6 +22,14 @@ export interface FakeReport {
   lastSavedCapacity: 'UNIT' | 'ADMIN' | null;
   submittedAt: string | null;
   unitTarget?: number | null;
+  /** [I2] The report's own shared contributions, in order (server `SharedContributionView`, report-read.service.ts:338). */
+  entries?: FakeEntry[];
+}
+
+export interface FakeEntry {
+  value: number;
+  description: string;
+  orgUnitIds: number[];
 }
 
 export interface FakeKpi {
@@ -30,6 +38,8 @@ export interface FakeKpi {
   statement: string;
   target: number | null;
   byUnit?: boolean;
+  /** [I2] The KPI-year allows shared contributions: R2 `jointReporting` + `structure[]`. */
+  joint?: boolean;
   /** Unit id -> report. Absent report = Not started. */
   reports: Record<number, FakeReport>;
 }
@@ -54,8 +64,14 @@ export const UNITS = {
   ASIA: { id: 106, acronym: 'Asia', name: 'Asia Region' },
   MENA: { id: 107, acronym: 'MENA', name: 'Middle East and North Africa Region' },
   PISA: { id: 12, acronym: 'PISA', name: 'Policy, Inclusion and Socio-Economic Analyses' },
-  ADG: { id: 2, acronym: 'ADG Research', name: 'Office of the Associate Director General, Research' }
+  ADG: { id: 2, acronym: 'ADG Research', name: 'Office of the Associate Director General, Research' },
+  DMOS: { id: 108, acronym: 'DMOS', name: 'Data Management and Open Science' },
+  SPEC: { id: 110, acronym: 'SPEC', name: 'Strategic Programs and Engagement' },
+  AFRW: { id: 111, acronym: 'Africa West', name: 'Africa West Hub' }
 } satisfies Record<string, FakeUnit>;
+
+/** The reporting year's structure R2 returns for a joint KPI-year (server `KpiReportStructureUnit`, kpi-reporting.types.ts:290). Only Africa West has a parent. */
+const PARENT: Record<number, number | null> = { [UNITS.AFRW.id]: UNITS.AFR.id };
 
 const SAVED_AT = '2026-12-01T10:00:00.000Z';
 const NOW = '2026-12-14T12:00:00.000Z';
@@ -127,6 +143,38 @@ export function seedKpis(): FakeKpi[] {
       statement: 'Number of data management policies',
       target: 1,
       reports: { 12: submitted(2), 2: draft(1, 'Draft policy') }
+    }
+  ];
+}
+
+/** Two joint KPI-years for I2: KPI-039 (PISA draft, ADG Research draft 1) and KPI-127 (Africa draft 7 with SPEC draft 4 naming Africa; Americas submitted 2 naming Africa West). */
+export function seedJointKpis(): FakeKpi[] {
+  return [
+    {
+      kpiYearId: 39,
+      code: 'KPI-039',
+      statement: 'Number of data management policies',
+      target: 1,
+      joint: true,
+      reports: { 12: draft(null, 'Policy work'), 2: draft(1, 'Draft policy') }
+    },
+    {
+      kpiYearId: 127,
+      code: 'KPI-127',
+      statement: 'Number of joint regional initiatives',
+      target: 20,
+      joint: true,
+      reports: {
+        104: draft(7, 'Africa own initiatives'),
+        110: {
+          ...draft(4, 'SPEC overall'),
+          entries: [{ value: 4, description: 'Joint seed-system initiative', orgUnitIds: [UNITS.AFR.id] }]
+        },
+        105: {
+          ...submitted(2),
+          entries: [{ value: 2, description: 'Hub pilot in West Africa', orgUnitIds: [UNITS.AFRW.id] }]
+        }
+      }
     }
   ];
 }
@@ -304,14 +352,57 @@ export class ReportingFake {
               : null,
           canEdit: this.persona.isEditor || this.mine(id),
           isMine: this.mine(id),
-          sharedContributions: []
+          sharedContributions: r.entries ?? []
         };
       }),
       selectedUnit: selected === null ? null : { ...this.unitOf(selected), contributes: contributing.includes(selected) },
-      sharedWithMe: [],
-      jointReporting: false,
-      structure: []
+      sharedWithMe: kpi.joint ? this.sharedWithMe(kpi, selected) : [],
+      jointReporting: kpi.joint === true,
+      structure: kpi.joint
+        ? Object.values(UNITS)
+            .sort((a, b) => a.id - b.id)
+            .map(u => ({ id: u.id, name: u.name, acronym: u.acronym, parentId: PARENT[u.id] ?? null }))
+        : []
     };
+  }
+
+  /** The unit and its sub-units in the year's structure (server `orgStructure.descendants`). */
+  private withDescendants(unitId: number): Set<number> {
+    const ids = new Set([unitId]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const [child, parent] of Object.entries(PARENT)) {
+        if (parent !== null && ids.has(parent) && !ids.has(Number(child))) {
+          ids.add(Number(child));
+          grew = true;
+        }
+      }
+    }
+    return ids;
+  }
+
+  /** R-RPT-021: other units' entries that name the unit or a sub-unit, in any status (server report-read.service.ts:635). */
+  private sharedWithMe(kpi: FakeKpi, unitId: number | null) {
+    if (unitId === null) return [];
+    const mine = this.withDescendants(unitId);
+    return Object.entries(kpi.reports)
+      .filter(([id]) => Number(id) !== unitId)
+      .flatMap(([id, r]) =>
+        (r.entries ?? [])
+          .filter(e => e.orgUnitIds.some(u => mine.has(u)))
+          .map(e => ({ fromUnit: this.unitOf(Number(id)), status: r.status, value: e.value, description: e.description, date: r.lastSavedAt }))
+      );
+  }
+
+  /** R-RPT-022 (server report-write.service.ts reciprocalWarnings): for each unit X the saved entries name, X's entries naming this unit or a sub-unit. */
+  private warningsFor(kpi: FakeKpi, unitId: number, entries: FakeEntry[]) {
+    const own = this.withDescendants(unitId);
+    const order = [...new Set(entries.flatMap(e => e.orgUnitIds))];
+    return order.flatMap(x =>
+      (kpi.reports[x]?.entries ?? [])
+        .filter(e => e.orgUnitIds.some(u => own.has(u)))
+        .map(e => ({ unitId: x, unitName: this.unitOf(x).acronym ?? this.unitOf(x).name, value: e.value }))
+    );
   }
 
   /** R3 / R4 / R5. Mirrors only the refusals the screens react to (stale version, locked, missing items). */
@@ -331,8 +422,18 @@ export class ReportingFake {
       return { status: 409, body: { ...this.envelope(path, null, 409), errors: { description: 'The report is submitted and locked.' } } };
     }
     const next: FakeReport = { ...current };
+    const entries = kind === 'reopen' ? undefined : (body['sharedContributions'] as FakeEntry[] | undefined);
+    if (entries?.length && 'value' in body) {
+      // Server rule (report-rules.ts validate): a typed value with entries is refused.
+      return {
+        status: 400,
+        body: { ...this.envelope(path, null, 400), errors: { description: 'The value is the sum of the shared contributions; do not send it.' } }
+      };
+    }
     if (kind !== 'reopen') {
-      if ('value' in body) next.value = (body['value'] as number | null) ?? null;
+      if (entries !== undefined) next.entries = entries;
+      if (entries?.length) next.value = Math.round(entries.reduce((s, e) => s + e.value, 0) * 10000) / 10000;
+      else if ('value' in body) next.value = (body['value'] as number | null) ?? null;
       if ('description' in body) next.description = (body['description'] as string | null) ?? null;
     }
     const missing = [next.value === null ? 'value' : null, !next.description?.trim() ? 'description' : null].filter((m): m is string => m !== null);
@@ -369,7 +470,9 @@ export class ReportingFake {
       lastSavedAt: NOW,
       lastSavedCapacity: next.lastSavedCapacity,
       submittedBy: next.submittedAt ? 1 : null,
-      submittedAt: next.submittedAt
+      submittedAt: next.submittedAt,
+      // R3 / R4 only; R5 omits it (kpi-reporting.types.ts:42).
+      ...(kind === 'reopen' ? {} : { warnings: this.warningsFor(kpi, unitId, next.entries ?? []) })
     };
     return { status: 200, body: this.envelope(path, view) };
   }

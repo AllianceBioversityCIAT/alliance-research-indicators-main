@@ -413,7 +413,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-20 — I2 Playwright (US-05) and HITL
-- **Status:** todo · **Size:** S · **Depends:** T-19
+- **Status:** in progress — code Reviewer PASS (`execution.md`); owner HITL (point C) and a11y decision owed · **Size:** S · **Depends:** T-19
 - **Requirements:** NFR-RPT-006 (US-05); R-RPT-021 AC.1/AC.2 and R-RPT-022 scenarios end-to-end; NFR-RPT-004 for the new sections
 - **Design:** §10, §11 (I2: switch off)
 - **Scope:** Playwright specs for KPI-039 (two entries) and KPI-127 (Shared with, reciprocal warning); axe on the sections; owner HITL.

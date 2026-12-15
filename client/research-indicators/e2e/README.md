@@ -21,7 +21,7 @@ accessibility checks in later tasks. Jest ignores `e2e/`; the Angular build igno
 ## KPI reporting suite (spec `institutional-performance/kpi-reporting`, T-16)
 
 Specs: `us01-home`, `us02-save-draft`, `us03-submit`, `us04-reopen`, `us06-unit-target`, `us08-follow`, `us09-admin-edit`
-(US-05 and US-07 belong to I2 / I4), `live-readonly`, `a11y-layout` (axe + rendered geometry at 1024 and 1440 px), `perf` (NFR-RPT-001).
+(US-07 belongs to I4; US-05 is `us05-*` below), `live-readonly`, `a11y-layout` (axe + rendered geometry at 1024 and 1440 px), `perf` (NFR-RPT-001).
 Every spec imports `test` / `expect` from `fixtures.ts`.
 
 - **`app.open(path)`** navigates, waits for the fonts and asserts `document.fonts.status === 'loaded'`, and asserts the URL did not
@@ -38,6 +38,15 @@ Every spec imports `test` / `expect` from `fixtures.ts`.
 - **Session.** If the suite lands on the login page the stored session expired: re-run `npm run e2e:auth` by hand (needs SSO). The specs
   never read or print `e2e/.auth/user.json`.
 - **Port.** The client built from `environment.dev.ts` calls `http://localhost:3001/api`, not `:3000` as an earlier note said.
+
+### I2 additions (T-20, US-05)
+`us05-shared-contributions` (KPI-039: two entries, read-only sum, own unit never offered, body without `value`, remove all -> typeable),
+`us05-shared-with-me` (KPI-127: *Shared with Africa*, Draft chip, sub-unit entry, reciprocal warning on save and on submit) and `a11y-shared`
+(axe + geometry of the I2 sections). `reporting-fake.ts` gains `seedJointKpis()`, `jointReporting`, `structure[]`, `sharedContributions[]`,
+`sharedWithMe[]` and `warnings[]`, shaped after `kpi-reporting.types.ts`. KZ-017: the fake MIRRORS the server's sum, `400` and reciprocal rules, so
+these specs prove what the client renders and sends, not that the server derives the sum or finds the reciprocal entry. `a11y-helpers.ts` holds the
+shared axe/geometry code and the printed KNOWN-DEFECT lists. `p-button` hosts carrying a test id can be wider than the button (centre not clickable):
+click such buttons by role.
 
 ### Perf (NFR-RPT-001) runs separately
 `perf.spec` is excluded from `npm run e2e` (the `desktop-*` projects ignore it). It runs only via `npm run e2e:perf` (projects `perf-1024`, `perf-1440`).
