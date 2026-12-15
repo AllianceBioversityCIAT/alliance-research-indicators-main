@@ -2075,3 +2075,13 @@
 - **Open:**
   - The owner's HITL on Dev, after push and merge. It includes a dark-theme glance at the icon.
   - The I3 budget check: about 27.5k LOC total, against 28k owner-accepted for I1 + I2 and about 24k planned for the whole spec; 41 review rounds, against about 39 planned. These figures are to be confirmed at close.
+
+### Q-13 asked to Manuel Almanzar (2026-12-15)
+The owner approved the text, and the DM was sent on Slack: https://cgiar-ibd.slack.com/archives/D03E48A70FN/p1797363163632319
+
+It asks three things:
+- whether the STAR KPIs (T-25/T-26) are in this delivery;
+- if they are, which KPIs, the final formulas and which result statuses count. The message names the mismatch: the mockup has 4 STAR KPIs (107/119/128/131), the source spec names 119 and 128, and per C-11 only KPI-119 matches the seed;
+- whether file upload (T-21) stays parked.
+
+T-25/T-26 remain blocked until he answers.
