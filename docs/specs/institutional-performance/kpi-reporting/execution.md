@@ -1870,3 +1870,7 @@
     - Whitespace in the label becomes `null` and the URL is trimmed. T-23 must trim before it validates.
 - spawns: implementer 48 calls, 229,736 tokens, ended complete; reviewer 12 calls, 109,101 tokens, ended PASS.
 - Review rounds: +1 (35). LOC +≈ 1,063 net (server, about 70% tests). Total ≈ 26,430, against ≈ 24,000 planned for the whole spec. The +10% sits within the owner-accepted I1+I2 figure of 28,000, with I3 now smaller than planned and I4 blocked. Reported at this gate.
+- **Owner decision on the D-14 spec tension (AskUserQuestion, 2026-12-15): leave it as is.**
+  - An ODS edit of a pre-I3 Submitted report without evidence must add a link in the same edit.
+  - It affects no real data: there are 0 submitted reports on Dev, and the Prod switch is off until I3.
+  - **Forward pointer → T-24:** the hand-over note must state this.
