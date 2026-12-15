@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, DeepPartial } from 'typeorm';
 import { ResultStatusConfig } from '../../result-status/entities/result-status.entity';
 import { effectivePoolFundingContributorSql } from '../../../shared/utils/pool-funding.util';
+import { currentReportingYearSql } from '../../../shared/utils/reporting-year.resolver';
 import { PfmRawRow } from '../derivation/pfm-derivation';
 import { PfmScopeEnum } from '../enum/pfm-scope.enum';
 import { UserStatusEnum } from '../../users/enum/user-status.enum';
@@ -82,6 +83,24 @@ export interface PfmContributingProjectRow {
   status: string | null;
   /** Active PI delegates, by last then first name. */
   delegates: PfmProjectDelegate[];
+  /**
+   * The project's bilateral mapping of the current reporting year, or null when it has none
+   * (a contributor only through `is_pool_funding_contributor`). Inactive = the PI, a delegate
+   * or an admin declared it reports no results this year; the project then stays listed.
+   */
+  mapping?: PfmProjectMapping | null;
+}
+
+/** The current-year bilateral mapping of a project, as Bilateral Mapping shows its status. */
+export interface PfmProjectMapping {
+  id: number;
+  is_active: boolean;
+  /** Justification of the last status change (required to inactivate). */
+  justification: string | null;
+  /** ISO date of the last status change. */
+  changed_at: string | null;
+  /** Who made the last status change, "First Last". */
+  changed_by: string | null;
 }
 
 /** A PI delegate as My PI Delegates shows it: name, email and whether the user is still active. */
@@ -503,13 +522,18 @@ export class PooledFundingMonitorRepository {
    * delegates. Same project set as `countContributingProjects` (all) or the PI predicate
    * (mine); results per project are counted by the service from the monitored rows, so a
    * project with none shows up with 0.
+   *
+   * Plus the projects whose current-year mapping was INACTIVATED (declared "no results this
+   * year"): they no longer contribute, but stay listed so the PI can see the justification and
+   * reactivate. Each row carries that mapping (`pm`, unique per agreement and year).
    */
   async findContributingProjects(
     scope: PfmRepositoryScope,
   ): Promise<PfmContributingProjectRow[]> {
     const clauses = [
       'ac.is_active = 1',
-      effectivePoolFundingContributorSql('ac'),
+      // One parenthesised unit so no AND binds across the OR (KZ-017).
+      `(${effectivePoolFundingContributorSql('ac')} OR pm.is_active = 0)`,
     ];
     const params: unknown[] = [];
     if (scope.scope === PfmScopeEnum.MINE) {
@@ -537,8 +561,17 @@ export class PooledFundingMonitorRepository {
            INNER JOIN sec_users su ON su.sec_user_id = pd.delegate_user_id
            WHERE pd.project_id = ac.agreement_id
              AND pd.is_active = 1
-         ) AS delegates
+         ) AS delegates,
+         pm.id AS mapping_id,
+         pm.is_active AS mapping_active,
+         pm.status_justification AS mapping_justification,
+         pm.status_changed_at AS mapping_changed_at,
+         NULLIF(TRIM(CONCAT_WS(' ', scu.first_name, scu.last_name)), '') AS mapping_changed_by
        FROM agresso_contracts ac
+       LEFT JOIN bilateral_project_mapping pm
+         ON pm.agresso_agreement_id = ac.agreement_id
+        AND pm.reporting_year = ${currentReportingYearSql}
+       LEFT JOIN sec_users scu ON scu.sec_user_id = pm.status_changed_by
        WHERE ${clauses.join('\n         AND ')}
        ORDER BY ac.agreement_id ASC`,
       params,
@@ -577,6 +610,7 @@ export class PooledFundingMonitorRepository {
         lead_pi: formatLastFirstName(row.lead_pi as string | null) || null,
         status: (row.status as string | null) ?? null,
         delegates,
+        mapping: toProjectMapping(row),
       };
     });
   }
@@ -858,3 +892,21 @@ export class PooledFundingMonitorRepository {
     return { sql: `WHERE ${clauses.join('\n        AND ')}`, params };
   }
 }
+
+/** The LEFT JOINed current-year mapping of a project row, or null when there is none. */
+const toProjectMapping = (
+  row: Record<string, unknown>,
+): PfmProjectMapping | null => {
+  if (row.mapping_id === null || row.mapping_id === undefined) return null;
+  const changedAt = row.mapping_changed_at;
+  return {
+    id: Number(row.mapping_id),
+    is_active: Number(row.mapping_active) === 1,
+    justification: String(row.mapping_justification ?? '').trim() || null,
+    changed_at:
+      changedAt instanceof Date
+        ? changedAt.toISOString()
+        : ((changedAt as string | null) ?? null),
+    changed_by: formatPersonName(String(row.mapping_changed_by ?? '')) || null,
+  };
+};
