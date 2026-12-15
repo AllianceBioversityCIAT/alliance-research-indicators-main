@@ -2048,3 +2048,30 @@
   - the earlier-reviewed version was never committed, so the final diff is reviewed whole.
 - **Owner visual approval:** "super" (2026-12-15), after the Leader demonstrated it in Chrome on localhost:4200. That demo typed an unsaved example link, added a row and removed it with ×; nothing was saved to the Dev DB.
 - **Requirements covered:** R-RPT-023 client half and AC.1, R-RPT-015, R-RPT-014.
+
+### T-24 — I3 Playwright, HITL, docs, opening rule — code and docs PASS; owner HITL on Dev owed (2026-12-15)
+- **Implementer** (sonnet, effort medium; 10 calls, 101k tokens, ended complete):
+  - New `e2e/us03-evidence-links.spec.ts`. It runs on `ReportingFake`, with writeGuard intact, and covers: add a link; add and remove a second; save; the stored anchor `href`/`target`/`rel`; remove the stored link → `links: []`; submit without a link → "at least one link"; submit with one link → locked, with the locked anchor checked.
+  - `e2e/README.md`: hand-over subsection "I3 — evidence links (T-24, US-03)". It covers:
+    - D-14 opening rule: the switch stays off in Prod until I3 is deployed there;
+    - the owner's D-14 tension decision: a pre-I3 Submitted report edited by ODS must add a link in the same edit, or the server returns 400;
+    - links-only, one list, stored order, a pure reorder is a no-op;
+    - file upload is parked (T-21);
+    - `docs/infrastructure.md` unchanged.
+  - `[advisory-grade, owner-approved]` The row link icon token is now `--ac-pfm-info-fg`, so it is visible in the dark theme. The hex values were dropped from the SCSS comment.
+- **Falsifier, observed red:** with the expected `href` set to URL_B, `Expected: "https://example.org/evidence-b" Received: "https://example.org/evidence-a"` at line 38. Restored afterwards.
+- **Leader evidence re-run: VERIFIED.**
+  - jest institutional-indicators: 10 suites / 168 tests passed.
+  - Lint: all files pass.
+  - Playwright us07 + us03-submit + a11y-shared: 12 passed (2.9m).
+  - After the rename below, `e2e/us03-evidence-links.spec.ts` alone: 4 passed.
+- **Reviewer** (opus, 12 calls): **PASS**.
+- **ADVISORY**
+  - Applied by the Leader: the file was named US-07, but US-07 is the STAR story (requirements.md:742). It was renamed to `us03-evidence-links.spec.ts`, and its describe label and the README now say US-03. Mechanical rename; the re-run above covers it.
+  - Recorded only:
+    - the submit-without step does not assert whether a request was sent;
+    - the reorder no-op is covered by the server Jest from T-22a, not by Playwright;
+    - prettier reformatted existing README lines (cosmetic).
+- **Open:**
+  - The owner's HITL on Dev, after push and merge. It includes a dark-theme glance at the icon.
+  - The I3 budget check: about 27.5k LOC total, against 28k owner-accepted for I1 + I2 and about 24k planned for the whole spec; 41 review rounds, against about 39 planned. These figures are to be confirmed at close.

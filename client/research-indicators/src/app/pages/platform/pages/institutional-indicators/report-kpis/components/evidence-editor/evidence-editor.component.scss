@@ -70,7 +70,7 @@
 
 .evidence-editor__icon {
   flex: none;
-  color: var(--ac-primary-blue-400);
+  color: var(--ac-pfm-info-fg);
 }
 
 .evidence-editor__stored {
@@ -120,7 +120,7 @@
   }
 }
 
-// Add link: dashed, link-blue (the info token is #0f4c9a light / #9dc2f2 dark), 40px.
+// Add link: dashed, link-blue (the info token), 40px.
 :host ::ng-deep .evidence-editor__add.p-button {
   align-self: flex-start;
   height: 40px;
