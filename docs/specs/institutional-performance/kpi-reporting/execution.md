@@ -1753,3 +1753,17 @@
 - **Correction Closure sweep:**
   - Forward: `grep '7 + 4|= 11'` over the spec folder finds one more site, `tasks.md:378`. That is T-17's calculator test, "reciprocal submitted entries 7 and 4 → 11". It is left as is: the calculator sums submitted report values, and the values used there do not depend on R-RPT-020's entry-sum rule. It is a done task's record.
   - Backward: the T-20 specs never asserted 11 (the T-20 KZ-017 note), so no test cites the old text.
+
+### T-16 — point B, Dev timing (2026-12-15)
+- **Dev deploy confirmed:** `ba0e2cadb` is in `origin/dev`. https://allianceindicatorstest.ciat.cgiar.org/institutional-indicators/report-kpis loads Report KPIs 2026 with KPI-039 published, checked by the Leader in Chrome with the owner's session.
+- **storageState:** the owner signed in with SSO in the headed `npm run e2e:auth` (`E2E_BASE_URL=<Dev>`), which gave `1 passed (4.4m)`. The local `user.json` was backed up before the run and restored after it. Its origin is `http://localhost:4200` again.
+- **`E2E_BASE_URL=https://allianceindicatorstest.ciat.cgiar.org npm run e2e:perf`:** 2 passed (36.7s), quoted:
+  - `TIMING home (R1): runs=[326, 1275, 1010] ms, median=1010 ms, spread=94%, budget=2000 ms -> INCONCLUSIVE (spread > 30%)` (1024)
+  - `TIMING KPI page (R2): runs=[139, 269, 251] ms, median=251 ms, spread=52%, budget=1000 ms -> INCONCLUSIVE (spread > 30%)` (1024)
+  - `TIMING home (R1): runs=[655, 1979, 1211] ms, median=1211 ms, spread=109%, budget=2000 ms -> INCONCLUSIVE (spread > 30%)` (1440)
+  - `TIMING KPI page (R2): runs=[196, 134, 254] ms, median=196 ms, spread=61%, budget=1000 ms -> INCONCLUSIVE (spread > 30%)` (1440)
+- **Reading (per the T-16 Disqualifier):** **INCONCLUSIVE, not a pass.**
+  - Every single run is within budget: home max 1979 ms of 2000, page max 269 ms of 1000.
+  - The spread exceeds 30% because the absolute times are small and the first run is a cold one.
+- **KZ-017, what this cannot reach:** NFR scale. Dev has 1 published KPI-year; the NFR assumes 72.
+- **Still owed for T-16:** the owner's HITL on Dev (keyboard, contrast over bars, wording), plus the owner's call on the inconclusive timing.
