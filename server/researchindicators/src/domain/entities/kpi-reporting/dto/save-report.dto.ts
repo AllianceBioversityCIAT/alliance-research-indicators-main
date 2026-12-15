@@ -56,6 +56,31 @@ export class SharedContributionDto {
 }
 
 /**
+ * One evidence link of R3 / R4 (R-RPT-023): an `http(s)` URL and an optional
+ * label. The URL scheme, the lengths and the 10-item cap run in the service
+ * (`ReportRules`), so every failure comes back with the link's index; the DTO
+ * checks the types only.
+ */
+export class EvidenceLinkDto {
+  @ApiProperty({
+    type: String,
+    description: 'http(s) URL, at most 2048 characters',
+  })
+  @IsString()
+  url!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Optional label shown instead of the URL, at most 255 characters',
+  })
+  @IsOptional()
+  @IsString()
+  label?: string | null;
+}
+
+/**
  * R3 body, and R4 (submit) takes the same one (design 4). `rowVersion` is the
  * version the client read, or `null` for "I expect no report yet" (R3
  * semantics). An omitted `value` or `description` is unchanged; `null` clears
@@ -109,4 +134,15 @@ export class SaveReportDto {
   @ValidateNested({ each: true })
   @Type(() => SharedContributionDto)
   sharedContributions?: SharedContributionDto[];
+
+  @ApiPropertyOptional({
+    type: [EvidenceLinkDto],
+    description:
+      'Evidence links [I3] (R-RPT-023): the WHOLE list, http(s) URL and optional label, at most 10. Omitted = unchanged; [] = remove all; given = replaces the stored list',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => EvidenceLinkDto)
+  links?: EvidenceLinkDto[];
 }

@@ -64,6 +64,8 @@ import {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const PREFIX = '__KR6_';
+/** One evidence link, so a report is submittable (R-RPT-007, I3). */
+const LINK = { url: 'https://example.org/evidence' };
 const USER_BASE = 9106000000;
 const UOM_PERCENT = 1;
 const UOM_COUNT = 2;
@@ -206,6 +208,18 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
          FROM institutional_kpi_report_history h
          JOIN institutional_kpi_reports r ON r.id = h.report_id
         WHERE r.kpi_year_id = ? AND r.org_unit_id = ? ORDER BY h.id`,
+      [kpiYearId, unitId],
+    );
+
+  const evidenceOf = async (
+    kpiYearId: number,
+    unitId: number,
+  ): Promise<Row[]> =>
+    dataSource.query(
+      `SELECT e.id, e.kind, e.url, e.label, e.added_by
+         FROM institutional_kpi_report_evidence e
+         JOIN institutional_kpi_reports r ON r.id = e.report_id
+        WHERE r.kpi_year_id = ? AND r.org_unit_id = ? ORDER BY e.id`,
       [kpiYearId, unitId],
     );
 
@@ -565,7 +579,11 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
 
   it('R-RPT-007 scenario and AC.1: submit with missing items is a 400 listing them, and the status does not change', async () => {
     const ky = await kpiYear();
-    await service.save(dirA, ky.id, unitA, { rowVersion: null, value: 5 });
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: null,
+      value: 5,
+      links: [LINK],
+    });
     const before = await reportOf(ky.id, unitA);
 
     const oneMissing = await refusal(
@@ -583,8 +601,159 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       description: 'To submit, add a numeric value, an overall description.',
       missing: ['value', 'description'],
     });
+    // JD-N4: the evidence check reads the list left AFTER `links` replaces the stored one.
+    const detached = await refusal(
+      service.submit(dirA, ky.id, unitA, {
+        rowVersion: 1,
+        description: 'text',
+        links: [],
+      }),
+    );
+    expect(detached.status).toBe(400);
+    expect(detached.message).toMatchObject({
+      description: 'To submit, add at least one link.',
+      missing: ['evidence'],
+    });
     expect(await reportOf(ky.id, unitA)).toEqual(before);
     expect(await historyOf(ky.id, unitA)).toHaveLength(1);
+    expect(await evidenceOf(ky.id, unitA)).toHaveLength(1);
+  });
+
+  it('R-RPT-023 / R-RPT-024 (I3): links are stored with the report in one transaction, the whole `links` list replaces the stored one (a dropped row is deleted), the history snapshots the whole list, a bad link or an 11th writes nothing', async () => {
+    const ky = await kpiYear();
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: null,
+      value: 1,
+      links: [
+        { url: 'https://example.org/a', label: 'A' },
+        { url: 'http://example.org/b' },
+      ],
+    });
+    const stored = await evidenceOf(ky.id, unitA);
+    expect(stored.map((e) => [e.kind, e.url, e.label])).toEqual([
+      ['LINK', 'https://example.org/a', 'A'],
+      ['LINK', 'http://example.org/b', null],
+    ]);
+    expect(Number(stored[0].added_by)).toBe(dirA.sec_user_id);
+
+    // omitted links: the stored links stay; nothing else changed, so no new history row
+    await service.save(dirA, ky.id, unitA, { rowVersion: 1, value: 1 });
+    expect(await evidenceOf(ky.id, unitA)).toHaveLength(2);
+    expect(await historyOf(ky.id, unitA)).toHaveLength(1);
+
+    // a refused link writes nothing (field error names the link)
+    for (const bad of ['ftp://example.org/x', 'javascript:alert(1)']) {
+      const refused = await refusal(
+        service.save(dirA, ky.id, unitA, {
+          rowVersion: 1,
+          links: [{ url: bad }],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message.errors).toEqual([
+        expect.objectContaining({
+          field: 'links[0].url',
+          rule: 'link_url_invalid',
+        }),
+      ]);
+    }
+    const eleven = await refusal(
+      service.save(dirA, ky.id, unitA, {
+        rowVersion: 1,
+        links: Array.from({ length: 11 }, (_, i) => ({
+          url: `https://example.org/${i}`,
+        })),
+      }),
+    );
+    expect(eleven.message.errors).toEqual([
+      expect.objectContaining({ rule: 'too_many_links' }),
+    ]);
+    expect(await evidenceOf(ky.id, unitA)).toHaveLength(2);
+
+    // the whole list replaces the set: drop the first, keep the second (same row), add one
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: 1,
+      links: [
+        { url: 'http://example.org/b' },
+        { url: 'https://example.org/c' },
+      ],
+    });
+    expect(Number((await evidenceOf(ky.id, unitA))[0].id)).toBe(
+      Number(stored[1].id),
+    );
+    expect((await evidenceOf(ky.id, unitA)).map((e) => e.url)).toEqual([
+      'http://example.org/b',
+      'https://example.org/c',
+    ]);
+    const history = await historyOf(ky.id, unitA);
+    expect(history).toHaveLength(2);
+    expect(history[1].changes).toEqual({
+      evidence: {
+        old: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'http://example.org/b', label: null },
+        ],
+        new: [
+          { url: 'http://example.org/b', label: null },
+          { url: 'https://example.org/c', label: null },
+        ],
+      },
+    });
+  });
+
+  it('R-RPT-023 (I3): order is kept rows in stored order then new rows in sent order; a pure reorder writes nothing (no row_version bump, no history row)', async () => {
+    const ky = await kpiYear();
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: null,
+      value: 1,
+      links: [
+        { url: 'https://example.org/a', label: 'A' },
+        { url: 'https://example.org/b' },
+      ],
+    });
+    const before = await evidenceOf(ky.id, unitA);
+    const historyBefore = await historyOf(ky.id, unitA);
+
+    // pure reorder: nothing is written
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: 1,
+      links: [
+        { url: 'https://example.org/b' },
+        { url: 'https://example.org/a', label: 'A' },
+      ],
+    });
+    expect(await evidenceOf(ky.id, unitA)).toEqual(before);
+    expect(await historyOf(ky.id, unitA)).toHaveLength(historyBefore.length);
+    expect((await reportOf(ky.id, unitA))[0].row_version).toBe(1);
+
+    // a new link sent first still lands after the kept rows, and the history says so
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: 1,
+      links: [
+        { url: 'https://example.org/c' },
+        { url: 'https://example.org/b' },
+        { url: 'https://example.org/a', label: 'A' },
+      ],
+    });
+    expect((await evidenceOf(ky.id, unitA)).map((e) => e.url)).toEqual([
+      'https://example.org/a',
+      'https://example.org/b',
+      'https://example.org/c',
+    ]);
+    const history = await historyOf(ky.id, unitA);
+    expect(history.at(-1)?.changes).toEqual({
+      evidence: {
+        old: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'https://example.org/b', label: null },
+        ],
+        new: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'https://example.org/b', label: null },
+          { url: 'https://example.org/c', label: null },
+        ],
+      },
+    });
   });
 
   it('R-RPT-007 AC.2, R-RPT-008 AC.1, R-RPT-009 AC.1: submit, the unit lock, reopen, and exactly one entry per action', async () => {
@@ -593,6 +762,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       rowVersion: null,
       value: 5,
       description: 'text',
+      links: [LINK],
     });
 
     const submitted = await service.submit(dirA, ky.id, unitA, {
@@ -674,6 +844,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       rowVersion: null,
       value: 5,
       description: 'text',
+      links: [LINK],
     });
     await service.submit(dirA, ky.id, unitA, { rowVersion: 1 });
 
@@ -934,6 +1105,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       rowVersion: null,
       value: 3,
       description: 'd',
+      links: [LINK],
     });
     const firstEntry = (await historyOf(ky.id, unitA))[0];
     await service.submit(dirA, ky.id, unitA, { rowVersion: 1 });
@@ -993,6 +1165,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       rowVersion: null,
       value: 5,
       description: 'text',
+      links: [LINK],
     });
     await service.submit(dirA, ky.id, unitA, { rowVersion: 1 });
     const rowBefore = await reportOf(ky.id, unitA);
@@ -1427,6 +1600,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
         rowVersion: null,
         description: 'd',
         sharedContributions: [entry(1, [unitC]), entry(3, [unitE])],
+        links: [LINK],
       });
       expect((await reportOf(ky.id, unitA))[0]).toMatchObject({
         status: 'SUBMITTED',
@@ -1488,11 +1662,13 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
         rowVersion: null,
         description: 'A',
         sharedContributions: [entry(4, [unitB]), entry(3, [unitC])],
+        links: [LINK],
       });
       await service.submit(dirB, ky.id, unitB, {
         rowVersion: null,
         description: 'B',
         sharedContributions: [entry(4, [unitA])],
+        links: [LINK],
       });
       const rows: Row[] = await dataSource.query(
         `SELECT r.org_unit_id, r.status, r.value, s.value AS entry_value

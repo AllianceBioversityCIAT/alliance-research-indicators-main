@@ -216,4 +216,19 @@ describe('KPI reporting OpenAPI document (T-10)', () => {
       });
     }
   });
+
+  it('shows links, and not keepEvidenceIds, on the R3 / R4 body schema (T-22, R-RPT-023)', () => {
+    const schemas = (
+      document.components as {
+        schemas: Record<string, { properties?: Record<string, unknown> }>;
+      }
+    ).schemas;
+    const props = Object.keys(schemas.SaveReportDto.properties ?? {});
+    expect(props).toContain('links');
+    expect(props).not.toContain('keepEvidenceIds');
+    expect(Object.keys(schemas.EvidenceLinkDto.properties ?? {})).toEqual([
+      'url',
+      'label',
+    ]);
+  });
 });

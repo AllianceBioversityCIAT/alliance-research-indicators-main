@@ -1753,3 +1753,266 @@
 - **Correction Closure sweep:**
   - Forward: `grep '7 + 4|= 11'` over the spec folder finds one more site, `tasks.md:378`. That is T-17's calculator test, "reciprocal submitted entries 7 and 4 → 11". It is left as is: the calculator sums submitted report values, and the values used there do not depend on R-RPT-020's entry-sum rule. It is a done task's record.
   - Backward: the T-20 specs never asserted 11 (the T-20 KZ-017 note), so no test cites the old text.
+
+### T-16 — point B, Dev timing (2026-12-15)
+- **Dev deploy confirmed:** `ba0e2cadb` is in `origin/dev`. https://allianceindicatorstest.ciat.cgiar.org/institutional-indicators/report-kpis loads Report KPIs 2026 with KPI-039 published, checked by the Leader in Chrome with the owner's session.
+- **storageState:** the owner signed in with SSO in the headed `npm run e2e:auth` (`E2E_BASE_URL=<Dev>`), which gave `1 passed (4.4m)`. The local `user.json` was backed up before the run and restored after it. Its origin is `http://localhost:4200` again.
+- **`E2E_BASE_URL=https://allianceindicatorstest.ciat.cgiar.org npm run e2e:perf`:** 2 passed (36.7s), quoted:
+  - `TIMING home (R1): runs=[326, 1275, 1010] ms, median=1010 ms, spread=94%, budget=2000 ms -> INCONCLUSIVE (spread > 30%)` (1024)
+  - `TIMING KPI page (R2): runs=[139, 269, 251] ms, median=251 ms, spread=52%, budget=1000 ms -> INCONCLUSIVE (spread > 30%)` (1024)
+  - `TIMING home (R1): runs=[655, 1979, 1211] ms, median=1211 ms, spread=109%, budget=2000 ms -> INCONCLUSIVE (spread > 30%)` (1440)
+  - `TIMING KPI page (R2): runs=[196, 134, 254] ms, median=196 ms, spread=61%, budget=1000 ms -> INCONCLUSIVE (spread > 30%)` (1440)
+- **Reading (per the T-16 Disqualifier):** **INCONCLUSIVE, not a pass.**
+  - Every single run is within budget: home max 1979 ms of 2000, page max 269 ms of 1000.
+  - The spread exceeds 30% because the absolute times are small and the first run is a cold one.
+- **KZ-017, what this cannot reach:** NFR scale. Dev has 1 published KPI-year; the NFR assumes 72.
+- **Still owed for T-16:** the owner's HITL on Dev (keyboard, contrast over bars, wording), plus the owner's call on the inconclusive timing.
+- **Owner decision on the timing (chat 2026-12-15, "si correcto"):** the owner accepts the Dev timing as it is: every run within budget, spread inconclusive. NFR-RPT-001 is recorded as **accepted by the owner, measured inconclusive**, not as a pass.
+
+### T-16 and T-20 — closed (2026-12-15) — PASS
+- **Owner HITL on Dev** (chat 2026-12-15: "si, revisé todo y está bien"), on https://allianceindicatorstest.ciat.cgiar.org. Covered, per the checklist the Leader gave:
+  - T-16: keyboard on the Report KPIs home and on KPI-039, contrast over the progress bars, wording;
+  - T-20: keyboard in the unit picker, the search and *Browse* overlays, *Shared with* and the reciprocal warning.
+  - The owner found nothing to correct.
+- **T-16 Done criteria:**
+  - suite green with each red quoted (attempt 2 entry);
+  - axe quoted;
+  - timings quoted and accepted by the owner as inconclusive;
+  - HITL quoted above;
+  - I1 budget check reported.
+- **T-20 Done criteria:**
+  - specs green with the red quoted;
+  - HITL quoted above;
+  - I2 budget check reported (≈ 25,370 LOC against ≈ 28,000; 34 review rounds).
+  - The `KNOWN_I2` defects were fixed in T-20a.
+- **Final status: PASS** for both.
+
+## Pivot Record: I3 (T-21…T-24) — evidence becomes links only (2026-12-15)
+- **Trigger:** an owner message in chat on 2026-12-15, relaying Manuel. Quoted verbatim:
+  - *"Hola David… eso fue lo que te dije ayer en la reu con Hector… por ahora no implementemos esa funcionalidad de subir archivos, solo deberia ser colocar un link y ya"*
+  - *"saltate eso… siguiente tarea :stuck_out_tongue:"*
+  - Owner instruction: do what Manuel said (links only) and park the task with a tag saying Héctor decided it is not developed yet.
+- **Owner decision on the submit rule** (AskUserQuestion, 2026-12-15): submitting needs **at least one evidence link**.
+- **What changes:**
+  - **requirements.md**
+    - R-RPT-023: links only; the files clause and AC.2 are struck and deferred.
+    - R-RPT-024 and R-RPT-007: "file or link" becomes "evidence link".
+    - DC-10: links half only.
+    - Integrations row "File storage": deferred.
+  - **design.md**
+    - §3.2 evidence table: the I3 migration ships LINK columns only.
+    - §4: R7/R8 marked parked; the `keepEvidenceIds` note.
+    - §7.2: PARKED banner. Its prerequisites no longer gate I3.
+    - §9: the Uploads row is parked.
+    - §11: I3 is "evidence links"; the switch may be turned on once I3 is deployed.
+    - D-RPT-10: parked, and `docs/infrastructure.md` is not changed.
+  - **tasks.md**
+    - T-21 is **PARKED** with the tag `[parked: Héctor 2026-12-15 — file upload not developed yet]`.
+    - T-22, T-23 and T-24 are re-specified for links (no R7/R8/multer/Graph; the missing-item text becomes *at least one evidence link* at `report-write.service.ts:99` and `report-page.util.ts:111`).
+    - T-22 now depends on T-20.
+    - The graph, coverage, DC map, NFR-RPT-002 row and RB-2 (moot) are updated.
+- **ADR:** none overturned in the TRD. D-RPT-10 is a spec decision, parked rather than superseded.
+- **Correction Closure sweep:**
+  - Forward: `grep 'file or link|Upload file|R7'` over requirements/tasks. The only remaining hits are intentional: the struck clauses, the "was …" notes, and the T-22/T-23 baselines that name the text to change.
+  - The code still carries "at least one file or link" in `report-write.service.ts:99`, `report-page.util.ts:111` and `kpi-report-page.component.spec.ts:489`. These are owned by T-22/T-23.
+  - Backward: design §2.2 `evidence-editor` stays; its scope is now links, per T-23.
+- **Side effect:** the Slack question to Manuel about the SharePoint folder URL (2026-12-15) is moot until T-21 is reopened.
+- **Approval:** the owner's instruction above is the pivot decision. The Leader resumes with T-22 once the owner sees this summary.
+
+### T-22 — Evidence links: schema, R3/R4 links, submit rule (2026-12-15) — PASS
+- **Attempt 1:** Implementer sonnet, effort medium, 48 calls, 229,736 tokens. Ended complete, with assumptions only.
+- **Files**, all server, under `server/researchindicators/`:
+  - New:
+    - `src/db/migrations/1797000000006-createKpiReportEvidence.ts`: LINK columns only; `down` = `DROP TABLE`.
+    - `src/db/migration-specs/1797000000006-createKpiReportEvidence.spec.ts`
+    - `entities/kpi-report-evidence.entity.ts`
+  - Modified:
+    - `dto/save-report.dto.ts`: `links`, `keepEvidenceIds`, `EvidenceLinkDto`.
+    - `report-rules.ts`: `validateEvidence`, with rule codes `link_url_invalid`, `link_url_too_long`, `link_label_too_long`, `too_many_links`.
+    - `report-write.service.ts`: replace set, 10-item cap on kept + new, JD-N4 check on the post-detach set, missing-item text *at least one evidence link*, and `changes.evidence` snapshots.
+    - `report-read.service.ts`: R2 `reports[].evidence`.
+    - Specs, plus the write/shared-with integration and HTTP e2e. Existing submit paths now carry a link.
+- **Contract for T-23 (copied from the report):**
+  - R3/R4 body: `links?: {url, label?}[]`; `keepEvidenceIds?: number[]` (omitted means unchanged, `[]` detaches all).
+  - R2: `reports[].evidence: {id, url, label|null}[]`.
+  - The R3/R4 response does not carry evidence, so the client re-reads R2.
+  - Errors: the 400 `missing` includes `'evidence'`; field errors are `links[i].url|label`, and `links` for the cap.
+- **Implementer verification:**
+  - `npm test` 561 suites / 7413 passed.
+  - `test:integration -- kpi-reporting` 7/101 passed. The full integration run has 9 non-KPI suites failing on pre-existing scratch drift.
+  - `test:e2e -- kpi-reporting` 41/41 passed.
+  - eslint and prettier clean; build OK.
+  - Migration on the scratch DB: up → down (`DROP TABLE`) → up. The shared Dev DB was not touched.
+- **Falsifiers:**
+  - (a) Check against the stored evidence set: red, "JD-N4: submitting while detaching the only stored link is refused … expected the write to be refused, but it succeeded".
+  - (b) URL check disabled: red, "validateEvidence url javascript:alert(1) -> ok=false … Array [ "link_url_invalid" ]" and "the link ftp://example.org/file is refused as invalid … succeeded".
+  - Restore confirmed by `cmp`.
+- **Leader re-run (non-author):**
+  - `npm test -- --silent`: 561 suites / 7414 tests passed.
+  - `test:integration -- kpi-reporting`: 7 suites / 101 passed.
+  - `test:e2e -- kpi-reporting`: 1 suite / 41 passed.
+  - `npm run build`: OK.
+  - **VERIFIED.** (7414 against 7413 reported: counted after the Implementer's final edit.)
+- **Reviewer (opus, full): PASS.**
+  - Checked and confirmed:
+    - Locked on Submitted for units.
+    - The cap counts kept + new.
+    - JD-N4 holds on R4 and on an ODS edit.
+    - History uses whole-list snapshots.
+    - No R7/R8/files are built.
+    - The migration is additive.
+    - The `keepEvidenceIds` lookup is filtered by `report_id`, so it is not an IDOR.
+  - All 6 assumptions accepted.
+  - ADVISORY, recorded:
+    - **Spec tension (D-14):** an ODS value-only edit of a Submitted report stored without evidence (pre-I3) gives `400 {missing:['evidence']}`, but R-RPT-008 AC.4 speaks of "an edit that removes a required item". Taken to the owner at this gate.
+    - The `evidenceSnapshot` const sits under the `decimal` JSDoc, which now documents the wrong const.
+    - No unit spec covers `ReportReadService.loadEvidence` (only the e2e does).
+    - Whitespace in the label becomes `null` and the URL is trimmed. T-23 must trim before it validates.
+- spawns: implementer 48 calls, 229,736 tokens, ended complete; reviewer 12 calls, 109,101 tokens, ended PASS.
+- Review rounds: +1 (35). LOC +≈ 1,063 net (server, about 70% tests). Total ≈ 26,430, against ≈ 24,000 planned for the whole spec. The +10% sits within the owner-accepted I1+I2 figure of 28,000, with I3 now smaller than planned and I4 blocked. Reported at this gate.
+- **Owner decision on the D-14 spec tension (AskUserQuestion, 2026-12-15): leave it as is.**
+  - An ODS edit of a pre-I3 Submitted report without evidence must add a link in the same edit.
+  - It affects no real data: there are 0 submitted reports on Dev, and the Prod switch is off until I3.
+  - **Forward pointer → T-24:** the hand-over note must state this.
+
+### T-23 — Client: evidence links editor and display (2026-12-15) — Reviewer PASS; owner visual approval owed before commit
+- **Attempt 1:** Implementer sonnet, effort medium, 48 calls, 186,886 tokens. Ended complete.
+- **Files** (`client/research-indicators/`):
+  - New: `components/evidence-editor/` with `evidence-editor.component.{ts,html,scss,spec.ts}` and `evidence.util{,.spec}.ts`.
+  - Modified:
+    - `shared/interfaces/kpi-reporting.interface.ts`: `EvidenceLink`, `EvidenceLinkInput`, `PageReport.evidence`, `SaveReportPayload.links|keepEvidenceIds`.
+    - `report-form.component.{ts,html}`
+    - `other-department-card/*`: the links list.
+    - `kpi-report-page.component.ts`: the body.
+    - `report-page.util.ts:111`: the text is now *at least one evidence link*.
+    - `kpi-report-page.component.spec.ts`: line 489 updated, plus 8 evidence tests.
+    - `e2e/reporting-fake.ts`: mirrors T-22.
+    - `e2e/us03-submit.spec.ts`, `e2e/us05-shared-with-me.spec.ts`: they add a link, because submit now needs one. No assertion was loosened (Reviewer).
+- **Implementer verification:**
+  - jest: 13 suites / 223 passed; api.service 295 passed.
+  - lint passed.
+  - Playwright @1440: us02, us03 and us05 green after the us05 Submit fix; a11y-shared 3 passed, with 0 serious/critical on the form.
+- **Falsifiers:**
+  - (1) `rel` dropped: 3 red, e.g. "opens a stored link in a new tab with rel="noopener noreferrer" Expected: "noopener noreferrer" Received: null".
+  - (2) Old text restored: "Expected: "To submit, add an overall description, at least one evidence link." Received: "… at least one file or link."".
+  - The first sed attempt was void (BSD `sed -i`).
+- **Leader re-run (non-author):**
+  - `npx jest src/app/pages/platform/pages/institutional-indicators src/app/testing src/app/shared/services/api.service --coverage=false --silent`: 14 suites / 518 passed.
+  - `npm run lint -- --quiet`: All files pass linting.
+  - `npx playwright test --project=desktop-1440 e2e/us03-submit e2e/us02-save-draft e2e/us05 e2e/a11y-shared`: 14 passed (3.4m).
+  - **VERIFIED.**
+- **Reviewer (opus, checklist): PASS.**
+  - The body matches `SaveReportDto`.
+  - Trim-then-validate follows the server's order.
+  - The replace set is right: `[12]` / `[]` / omitted.
+  - Locked on Submitted.
+  - Links appear on the cards, with `rel` on every link.
+  - Labels, `aria-describedby` and numbered aria-labels are in place.
+  - Tokens are defined in both themes.
+  - No *Upload file* control.
+  - ADVISORY, recorded:
+    - The inputs have the same names across rows (suggest `aria-labelledby` "Link N").
+    - There is no "opens in a new tab" hint.
+    - The cross-session race on `too_many_links` falls through to the generic form error.
+    - A blank new row blocks even a Draft save (the message says to remove it; for the owner HITL).
+    - **Forward pointer → T-25/T-26:** hide the evidence editor for STAR KPIs (R-RPT-023).
+    - Re-measure the full client suite (covered by the Leader re-run of the touched scope).
+- **KZ-017:** jsdom judges no layout or colour. The link colour (`--ac-grey-900` underlined), the Remove contrast and the row layout go to the owner's visual check.
+- spawns: implementer 48 calls, 186,886 tokens, ended complete; reviewer 10 calls, 91,154 tokens, ended PASS.
+- Review rounds: +1 (36). LOC +≈ 658 net. Total ≈ 27,090.
+- **Still owed:** owner visual approval. On Dev this needs T-22's migration, so the owner pushes/merges `dev`; or locally, with the owner's server on this branch.
+
+### Execute-time spec edit (2026-12-15): official scope message — whole links list, "at least one link", evidence note, mockup refresh
+- **Source:**
+  - The official message from Manuel, pasted by the owner in chat on 2026-12-15: *"El campo keepEvidenceIds y la tabla de archivos dejan de ser necesarios … Por favor ajusta la spec (requirements, design y mockup)"*.
+  - The online mockup https://claude.ai/artifact/8tak5qfvNbBhfaH8DvWDpg, version `1797349256-bef7` (Héctor's edits): *"at least one link"*, and the note *"Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information."*
+- **Owner approval:** "si, haz a, b, c y d" (2026-12-15), with the optional label kept (the official message says "URL con una etiqueta opcional"; the mockup shows a URL only).
+- **Edits:**
+  - requirements.md R-RPT-007/023/024: *at least one evidence link* becomes *at least one link*; R-RPT-023 adds the note and the whole-list rule.
+  - design.md §4 R3 body: `keepEvidenceIds` removed; the replace paragraph now says `links` is the whole list; §5.1 step; JD-N4.
+  - tasks.md:
+    - New **T-22a** (server contract and text).
+    - T-23 re-scoped (whole list, text, note) and now depends on T-22a.
+    - T-22's done entry is kept as history.
+- **Sweep:** `grep keepEvidenceIds` over requirements/design finds only the superseded-history notes. In code, `keepEvidenceIds` and *at least one evidence link* remain in server and client: T-22a and T-23 own them.
+- **Mockup refresh (d), 2026-12-15:** `mockup/Report KPIs.dc.html` was copied byte for byte from artifact version `1797349256-bef7`. The sha256 `9ce83d0e…3031` matches the server listing, and the file is 1,783 lines / 320,231 bytes. The diff is 3 lines: the evidence note was added, the *Upload file* control was removed, and the missing-item text now reads *at least one link*. The design.md §16 reference was updated to match. The §5 line 522 reference stays on `1796681033-5cdc`, because that is the version the I1/I2 alignment was done against.
+
+### T-22a — attempt 1 Reviewer FAIL (2026-12-15)
+- **Implementer attempt 1** (sonnet): changed 9 server files: `save-report.dto.ts`, `report-write.service.ts`, `kpi-reporting.types.ts`, `report-swagger.dto.ts`, plus specs, integration and e2e.
+  - Self-reported results:
+    - `npm test` 561/7414;
+    - integration kpi-reporting 7/101 (scratch DB);
+    - e2e 1/41;
+    - build OK; eslint clean.
+  - Falsifiers (a) and (b) were each observed red with 8 failures, e.g. `report-write.service.spec.ts:1141 Expected length: 2, Received length: 0`.
+- **Reviewer (opus): FAIL**, 1 issue, quoted:
+  - *"Storage does not keep the order the links were sent in, and the history row then records an order the database does not hold. `loadEvidence` reads `ORDER BY id`… stored [A, B], send `links: [B, A]`… `evidenceChanged` is true. That bumps `row_version` and writes a history row with `evidence: { old: [A,B], new: [B,A] }`, while the next R2 still returns [A, B]."*
+  - Violated rule: design §4 R3 *"in the order sent"*; R-RPT-009.
+  - Remediation options: (a) delete and re-insert moved rows, or (b) amend the design to stored order.
+- **Spec tension, raised to the owner at this gate:** design §4 had two clauses that cannot both hold without an order column: *"in the order sent"* and *"its `added_by`/`added_at` stay"*.
+  - Owner answer (AskUserQuestion, 2026-12-15): **"Keep stored order"**.
+  - Execute-time spec edits:
+    - design.md §4 R3 `links` paragraph: kept rows keep stored order, new rows follow in sent order, and a pure reorder is a no-op.
+    - tasks.md T-22a scope, the same wording.
+- **Advisories** (not gating):
+  - `[A, A]` inserts a duplicate (product question);
+  - `replaceEvidence` docstring still says "detaching";
+  - the `too_many_links` text changed (the client must not string-match it);
+  - e2e does not exercise the replace semantics (integration does).
+- **Next:** attempt 2, at effort high.
+
+### T-22a — Evidence contract: whole links list, "at least one link" — PASS (2026-12-15)
+- **Attempts:** 2. Attempt 1 FAIL (order); see the entry above.
+- **Attempt 2 (sonnet, effort high):**
+  - **Change:** `nextEvidence` = the kept stored rows in stored order, then the new rows in sent order. `evidenceChanged`, the history and `replaceEvidence` all read that list, so a pure reorder writes nothing. The docstring was fixed.
+  - **Tests added:**
+    - unit: [A,B]→[B,A] makes no write, no history and leaves `row_version` at 1;
+    - unit: [C,A] over [A] reads back [A,C] and history `new` = [A,C];
+    - integration: reorder no-op, and [C,B,A] reads back [A,B,C].
+  - **Falsifier** (sent-order `nextEvidence`): red, 2 failed; spec line 1213 `expect(harnessed.store.history).toEqual([])` received a history row.
+- **Files:** `save-report.dto.ts`, `report-write.service.ts`, `kpi-reporting.types.ts`, `report-swagger.dto.ts`, `report-write.service.spec.ts`, `report-write.dto.spec.ts`, `kpi-reporting.swagger.spec.ts`, `test/kpi-reporting-write.integration-spec.ts`, `test/kpi-reporting-http.e2e-spec.ts`.
+- **Leader evidence re-run: VERIFIED**, run after every worker had finished:
+
+  | Check | Result |
+  | --- | --- |
+  | `npm test -- --silent` | 561 suites / 7416 tests passed |
+  | `npm run test:integration -- kpi-reporting` | 7 / 102 passed (scratch DB) |
+  | `npm run test:e2e -- kpi-reporting` | 1 / 41 passed |
+  | `npm run build` | OK |
+  | `npx eslint` on the 9 changed files | clean |
+
+- **Reviewer (opus): PASS** — conforms to design §4 R3 `links` as amended 2026-12-15 (owner: keep stored order) and to the T-22a scope.
+- **ADVISORY** (not gating):
+  - `report-rules.ts` `validateEvidence` doc still says "each NEW link"/"kept items plus new";
+  - the comment above `missingForSubmit` still says "after the detach";
+  - kept rows are re-validated (not reachable today);
+  - the `replaceEvidence` docstring has a dangling "the";
+  - `[A,A]` inserts a duplicate (product question);
+  - the `too_many_links` text changed;
+  - e2e does not exercise replace or order (unit and integration do).
+- **Incident:** the client worker's `prettier --write` reached these server files; formatting only, covered by the re-run above. Four client files that got formatting-only churn were restored with `git restore` (they were not part of any task).
+- **Requirements covered:** R-RPT-023 Details, R-RPT-024 AC.1, R-RPT-007, R-RPT-009.
+- **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 8 calls / 76k, FAIL; Implementer 9 calls / 102k, complete; Reviewer 17 calls / 90k, PASS.
+- **Running totals:** 2 more review rounds (38 total). The budget overrun is already owner-accepted for I1+I2. I3 is now links only and smaller than planned.
+
+### T-23 — continuation (2026-12-15): whole list, "at least one link", evidence note — Reviewer PASS, owner visual approval owed
+- **Implementer** (sonnet, effort medium):
+  - `evidenceFields` sends the whole `links` list only when it differs from the stored list. An untouched save omits it, which design §4 reads as unchanged; `[]` removes all.
+  - `keepEvidenceIds` removed from the client; text is now *at least one link*.
+  - The note (`data-testid="evidence-note"`, icon `aria-hidden`) shows only in the editable view.
+  - `e2e/reporting-fake.ts` uses replace semantics.
+- **Falsifiers seen red:**
+  - old text: Expected "...at least one link." / Received "...at least one evidence link.";
+  - `rel="noopener"`: Expected "noopener noreferrer" / Received "noopener".
+- **Leader evidence re-run: VERIFIED**, after every worker had finished:
+  - jest institutional-indicators + shared/services: 135 suites / 2358 tests passed;
+  - `npm run lint -- --quiet`: all files pass;
+  - `npx tsc -p tsconfig.spec.json --noEmit`, unfiltered: exit 2, 940 `error TS`, **0** in `report-kpis` / `kpi-reporting` / `e2e/`. This matches the known pre-existing backlog (root guide K-004: about 945).
+  - Playwright us03 + us05-shared-with-me + a11y-shared: 20 passed (4.9m). The axe scans include the new note.
+- **Reviewer (opus): PASS** — conforms to design §4 R3/R4 as amended 2026-12-15, R-RPT-023/024/007, and the note text verbatim.
+- **ADVISORY** (not gating):
+  - `onEvidence` clears every row's errors on any edit (cosmetic);
+  - the note is hidden in the locked view. Leader reading: the note guides whoever adds links, so editable-only is kept.
+- **Incident:** the worker's prettier run churned four out-of-scope client files (`reporting-year-strip.component.scss`, `report-home.util.ts`, `report-kpis.component.{html,spec.ts}`). The Leader restored them to HEAD.
+- **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 10 calls / 76k, PASS.
+- **Open:** owner visual approval, then commit.

@@ -54,10 +54,21 @@ interface Scenario {
   metadata: Record<string, boolean | number | string | null>;
   /** Entries already stored on `report` (R-RPT-020), seeded into the fake store. */
   storedEntries: StoredEntry[];
+  /**
+   * Evidence links already stored on `report` (R-RPT-023, I3), seeded into the
+   * fake store. The default is ONE link so an ordinary stored report is
+   * submittable; scenarios about missing evidence set `[]`.
+   */
+  storedEvidence: StoredEvidence[];
   /** Sub-units of the saved unit in the reporting year (T-18). */
   descendants?: number[];
   /** Rows the reciprocal-warning read returns: other units' entries, one per entry-unit pair (T-18). */
   reciprocalRows?: Row[];
+}
+
+interface StoredEvidence {
+  url: string;
+  label: string | null;
 }
 
 interface StoredEntry {
@@ -84,6 +95,7 @@ const base = (): Scenario => ({
   capacity: { allowed: true, capacity: 'BOF' },
   metadata: COUNT_META,
   storedEntries: [],
+  storedEvidence: [{ url: 'https://example.org/seed', label: null }],
 });
 
 const reportRow = (over: Row = {}): Row => ({
@@ -127,9 +139,23 @@ const UNIT_LABELS: Record<number, string> = {
 };
 
 const harness = (scenario: Scenario, failInsertInto?: string) => {
-  const store: { report: Row | null; history: Row[]; entries: Row[] } = {
+  const store: {
+    report: Row | null;
+    history: Row[];
+    entries: Row[];
+    evidence: Row[];
+  } = {
     report: scenario.report ? { ...scenario.report } : null,
     history: [],
+    evidence: scenario.report
+      ? scenario.storedEvidence.map((item, index) => ({
+          id: 900 + index,
+          report_id: 100,
+          url: item.url,
+          label: item.label,
+          added_by: undefined,
+        }))
+      : [],
     entries: scenario.storedEntries.map((entry, index) => ({
       id: 700 + index,
       report_id: 100,
@@ -140,6 +166,7 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
     })),
   };
   let nextEntryId = 800;
+  let nextEvidenceId = 950;
   const resolveValue = (key: string, value: unknown, current?: Row) => {
     if (typeof value !== 'function') return value;
     const text = String(value());
@@ -163,6 +190,11 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
       if (/AS report_unit_id\b/.test(sql)) {
         // The reciprocal-warning read (T-18): rows of OTHER units' entries.
         return scenario.reciprocalRows ?? [];
+      }
+      if (/FROM institutional_kpi_report_evidence\b/.test(sql)) {
+        return [...store.evidence]
+          .sort((a, b) => a.id - b.id)
+          .map(({ id, url, label }) => ({ id, url, label }));
       }
       if (/FROM institutional_kpi_reports\b/.test(sql)) {
         return store.report ? [{ ...store.report }] : [];
@@ -190,6 +222,12 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
       throw new Error(`fake manager: unexpected SQL ${sql}`);
     }),
     delete: jest.fn(async (target: { name: string }, criteria: Row) => {
+      if (target.name === 'KpiReportEvidence') {
+        // `In([...])` carries its ids on `_value`.
+        const ids: number[] = criteria.id._value;
+        store.evidence = store.evidence.filter((e) => !ids.includes(e.id));
+        return { affected: ids.length };
+      }
       if (target.name !== 'KpiSharedContribution') {
         throw new Error(`fake manager: delete from ${target.name}`);
       }
@@ -201,6 +239,12 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
     insert: jest.fn(async (target: { name: string }, values: Row | Row[]) => {
       if (target.name === failInsertInto) {
         throw new Error(`${failInsertInto} write failed`);
+      }
+      if (target.name === 'KpiReportEvidence') {
+        for (const row of values as Row[]) {
+          store.evidence.push({ id: nextEvidenceId++, ...row });
+        }
+        return { identifiers: [], generatedMaps: [], raw: {} };
       }
       if (target.name === 'KpiSharedContribution') {
         const row = values as Row;
@@ -265,6 +309,7 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
           report: store.report ? { ...store.report } : null,
           history: store.history.map((h) => ({ ...h })),
           entries: store.entries.map((e) => ({ ...e, units: [...e.units] })),
+          evidence: store.evidence.map((e) => ({ ...e })),
         };
         try {
           return await work(manager);
@@ -272,6 +317,7 @@ const harness = (scenario: Scenario, failInsertInto?: string) => {
           store.report = before.report;
           store.history = before.history;
           store.entries = before.entries;
+          store.evidence = before.evidence;
           throw error;
         }
       },
@@ -984,22 +1030,270 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
     });
   });
 
+  describe('evidence links (R-RPT-023, I3)', () => {
+    const fieldErrors = async (dto: Record<string, unknown>) => {
+      const { service, store } = harness(base());
+      const refused = await refusal(
+        call(service, 'save', unitUser, { rowVersion: null, ...dto }),
+      );
+      expect(refused.status).toBe(400);
+      expect(store.report).toBeNull();
+      expect(store.evidence).toEqual([]);
+      return refused.message.errors as Array<Record<string, unknown>>;
+    };
+
+    it.each([
+      ['ftp://example.org/file'],
+      ['javascript:alert(1)'],
+      ['example.org/no-scheme'],
+      ['https://'],
+      ['https://exa mple.org'],
+    ])('the link %s is refused as invalid, naming the link', async (url) => {
+      const errors = await fieldErrors({ links: [{ url }] });
+      expect(errors).toEqual([
+        expect.objectContaining({
+          field: 'links[0].url',
+          rule: 'link_url_invalid',
+          index: 0,
+        }),
+      ]);
+    });
+
+    it('a URL over 2048 characters and a label over 255 are refused', async () => {
+      const errors = await fieldErrors({
+        links: [
+          { url: `https://example.org/${'a'.repeat(2048)}` },
+          { url: 'https://example.org', label: 'l'.repeat(256) },
+        ],
+      });
+      expect(errors.map((e) => [e.field, e.rule])).toEqual([
+        ['links[0].url', 'link_url_too_long'],
+        ['links[1].label', 'link_label_too_long'],
+      ]);
+    });
+
+    it('the 11th link is refused; ten are accepted', async () => {
+      const links = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({
+          url: `https://example.org/${i}`,
+        }));
+      const errors = await fieldErrors({ links: links(11) });
+      expect(errors).toEqual([
+        expect.objectContaining({ field: 'links', rule: 'too_many_links' }),
+      ]);
+      const ok = harness(base());
+      await call(ok.service, 'save', unitUser, {
+        rowVersion: null,
+        links: links(10),
+      });
+      expect(ok.store.evidence).toHaveLength(10);
+    });
+
+    it('the cap counts the sent list (11 -> 400) and 10 replacing 10 is accepted', async () => {
+      const stored = reportRow();
+      const { service, store } = harness({
+        ...base(),
+        report: stored,
+        storedEvidence: Array.from({ length: 10 }, (_, i) => ({
+          url: `https://example.org/s${i}`,
+          label: null,
+        })),
+      });
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: 1,
+          links: Array.from({ length: 11 }, (_, i) => ({
+            url: `https://example.org/s${i}`,
+          })),
+        }),
+      );
+      expect(refused.message.errors).toEqual([
+        expect.objectContaining({ rule: 'too_many_links' }),
+      ]);
+      expect(store.evidence).toHaveLength(10);
+      // Sending the whole list at 10 (one swapped) is accepted.
+      await call(service, 'save', unitUser, {
+        rowVersion: 1,
+        links: [
+          ...Array.from({ length: 9 }, (_, i) => ({
+            url: `https://example.org/s${i + 1}`,
+          })),
+          { url: 'https://example.org/extra' },
+        ],
+      });
+      expect(store.evidence).toHaveLength(10);
+      expect(store.evidence.some((e) => e.id === 900)).toBe(false);
+    });
+
+    it('links omitted keeps every stored item: no write, no history', async () => {
+      const harnessed = harness({
+        ...base(),
+        report: reportRow(),
+        storedEvidence: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'https://example.org/b', label: null },
+        ],
+      });
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: 1,
+        description: undefined,
+      });
+      expect(harnessed.store.evidence).toHaveLength(2);
+      expect(harnessed.store.history).toEqual([]);
+    });
+
+    it('links is the whole list: sending 2 stores 2; sending one of them deletes the other and keeps the kept row as it was; [] removes all; the history snapshots the whole list', async () => {
+      const harnessed = harness({
+        ...base(),
+        report: reportRow(),
+        storedEvidence: [],
+      });
+      const A = { url: 'https://example.org/a', label: 'A' };
+      const B = { url: 'https://example.org/b', label: null };
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: 1,
+        links: [A, B],
+      });
+      expect(harnessed.store.evidence.map((e) => e.url)).toEqual([
+        A.url,
+        B.url,
+      ]);
+      const [rowA, rowB] = harnessed.store.evidence.map((e) => e.id);
+      const version = Number(harnessed.store.report?.row_version);
+      // Send only B: A is deleted, B keeps its row (same id, so same added_at).
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: version,
+        links: [B],
+      });
+      expect(harnessed.store.evidence.map((e) => e.id)).toEqual([rowB]);
+      expect(rowA).not.toBe(rowB);
+      expect(harnessed.store.history.at(-1)?.changes).toEqual({
+        evidence: { old: [A, B], new: [B] },
+      });
+      // [] removes all.
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: Number(harnessed.store.report?.row_version),
+        links: [],
+      });
+      expect(harnessed.store.evidence).toEqual([]);
+    });
+
+    it('sending the stored list again changes nothing: no write, no history', async () => {
+      const harnessed = harness({
+        ...base(),
+        report: reportRow(),
+        storedEvidence: [{ url: 'https://example.org/a', label: 'A' }],
+      });
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: 1,
+        links: [{ url: 'https://example.org/a', label: 'A' }],
+      });
+      expect(harnessed.store.evidence.map((e) => e.id)).toEqual([900]);
+      expect(harnessed.store.history).toEqual([]);
+    });
+
+    it('a pure reorder of the stored links changes nothing: no write, no row_version bump, no history (design 5.1 R3 order)', async () => {
+      const harnessed = harness({
+        ...base(),
+        report: reportRow(),
+        storedEvidence: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'https://example.org/b', label: null },
+        ],
+      });
+      const before = harnessed.store.evidence.map((e) => e.id);
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: 1,
+        links: [
+          { url: 'https://example.org/b' },
+          { url: 'https://example.org/a', label: 'A' },
+        ],
+      });
+      expect(harnessed.store.evidence.map((e) => e.id)).toEqual(before);
+      expect(harnessed.store.history).toEqual([]);
+      expect(Number(harnessed.store.report?.row_version)).toBe(1);
+    });
+
+    it('kept rows keep stored order and new rows follow in sent order: stored [A], send [C, A] reads back and snapshots as [A, C]', async () => {
+      const harnessed = harness({
+        ...base(),
+        report: reportRow(),
+        storedEvidence: [{ url: 'https://example.org/a', label: 'A' }],
+      });
+      await call(harnessed.service, 'save', unitUser, {
+        rowVersion: 1,
+        links: [
+          { url: 'https://example.org/c' },
+          { url: 'https://example.org/a', label: 'A' },
+        ],
+      });
+      expect(harnessed.store.evidence.map((e) => e.url)).toEqual([
+        'https://example.org/a',
+        'https://example.org/c',
+      ]);
+      expect(harnessed.store.history.at(-1)?.changes).toEqual({
+        evidence: {
+          old: [{ url: 'https://example.org/a', label: 'A' }],
+          new: [
+            { url: 'https://example.org/a', label: 'A' },
+            { url: 'https://example.org/c', label: null },
+          ],
+        },
+      });
+    });
+
+    it('a unit cannot add or detach links on a Submitted report (locked with the report, R-RPT-023)', async () => {
+      const stored = reportRow({
+        status: 'SUBMITTED',
+        value: '1.0000',
+        description: 'd',
+      });
+      const { service, store } = harness({ ...base(), report: stored });
+      const refused = await refusal(
+        call(service, 'save', unitUser, {
+          rowVersion: 1,
+          links: [{ url: 'https://example.org/x' }],
+        }),
+      );
+      expect(refused.status).toBe(409);
+      expect(store.evidence).toHaveLength(1);
+    });
+  });
+
   describe('submit (R4, R-RPT-007)', () => {
     it.each([
       [
-        { rowVersion: null, value: 1 },
+        {
+          rowVersion: null,
+          value: 1,
+          links: [{ url: 'https://example.org/e' }],
+        },
         ['an overall description'],
         'To submit, add an overall description.',
       ],
       [
-        { rowVersion: null, description: 'd' },
+        {
+          rowVersion: null,
+          description: 'd',
+          links: [{ url: 'https://example.org/e' }],
+        },
         ['a numeric value'],
         'To submit, add a numeric value.',
       ],
       [
-        { rowVersion: null },
+        { rowVersion: null, links: [{ url: 'https://example.org/e' }] },
         ['a numeric value', 'an overall description'],
         'To submit, add a numeric value, an overall description.',
+      ],
+      [
+        { rowVersion: null, value: 1, description: 'd' },
+        ['at least one link'],
+        'To submit, add at least one link.',
+      ],
+      [
+        { rowVersion: null },
+        ['all three'],
+        'To submit, add a numeric value, an overall description, at least one link.',
       ],
     ])(
       'missing items %j -> 400 listing them in one message; status unchanged',
@@ -1033,14 +1327,59 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
       expect(view.status).toBe('SUBMITTED');
     });
 
-    it('evidence is never in the missing list before I3 (R-RPT-007)', async () => {
-      const { service } = harness(base());
+    it('submit with one evidence link succeeds and the link is stored and snapshotted (R-RPT-024 AC.1, R-RPT-009)', async () => {
+      const { service, store } = harness(base());
       const view = await call(service, 'submit', unitUser, {
         rowVersion: null,
         value: 1,
         description: 'd',
+        links: [{ url: ' https://example.org/e ', label: ' Report ' }],
       });
       expect(view.status).toBe('SUBMITTED');
+      expect(store.evidence).toHaveLength(1);
+      expect(store.evidence[0]).toMatchObject({
+        report_id: 100,
+        kind: 'LINK',
+        url: 'https://example.org/e',
+        label: 'Report',
+        added_by: 7,
+      });
+      expect(store.history[0].changes.evidence).toEqual({
+        old: [],
+        new: [{ url: 'https://example.org/e', label: 'Report' }],
+      });
+    });
+
+    it('JD-N4: submitting with links: [] is refused on the list left after the replace; nothing changes', async () => {
+      const stored = reportRow({ value: '5.0000', description: 'd' });
+      const { service, store } = harness({ ...base(), report: stored });
+      const refused = await refusal(
+        call(service, 'submit', unitUser, {
+          rowVersion: 1,
+          links: [],
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.message).toMatchObject({ missing: ['evidence'] });
+      expect(refused.message.description).toBe(
+        'To submit, add at least one link.',
+      );
+      expect(store.report).toEqual(stored);
+      expect(store.evidence).toHaveLength(1);
+      expect(store.history).toEqual([]);
+    });
+
+    it('submitting while swapping the only link for a new one passes: the new set has one item', async () => {
+      const stored = reportRow({ value: '5.0000', description: 'd' });
+      const { service, store } = harness({ ...base(), report: stored });
+      const view = await call(service, 'submit', unitUser, {
+        rowVersion: 1,
+        links: [{ url: 'https://example.org/new' }],
+      });
+      expect(view.status).toBe('SUBMITTED');
+      expect(store.evidence.map((e) => e.url)).toEqual([
+        'https://example.org/new',
+      ]);
     });
 
     it('a complete submit records the submitter and one SUBMIT entry (R-RPT-007 AC.2, R-RPT-009)', async () => {
@@ -1072,6 +1411,7 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
         rowVersion: null,
         value: 2,
         description: 'd',
+        links: [{ url: 'https://example.org/e' }],
       });
       expect(store.report).toMatchObject({
         status: 'SUBMITTED',
@@ -1082,6 +1422,10 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
         value: { old: null, new: 2 },
         description: { old: null, new: 'd' },
         status: { old: null, new: 'SUBMITTED' },
+        evidence: {
+          old: [],
+          new: [{ url: 'https://example.org/e', label: null }],
+        },
       });
     });
 
@@ -1230,6 +1574,7 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
       const submitted = await call(service, 'submit', unitUser, {
         rowVersion: 1,
         sharedContributions: [entry(2, [DMOS, DT])],
+        links: [{ url: 'https://example.org/e' }],
       });
       expect(submitted.warnings).toEqual(saved.warnings);
 
@@ -1597,6 +1942,7 @@ describe('ReportWriteService (kpi-reporting T-06)', () => {
         rowVersion: null,
         description: 'd',
         sharedContributions: [entry(1, [DMOS]), entry(3, [ADG])],
+        links: [{ url: 'https://example.org/e' }],
       });
       expect(submitted).toMatchObject({ status: 'SUBMITTED', value: 4 });
       expect(store.history[0]).toMatchObject({ action: 'SUBMIT' });
