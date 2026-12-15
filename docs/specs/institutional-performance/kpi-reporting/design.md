@@ -244,7 +244,7 @@ Base `/api/kpi-reporting`, **unversioned** (no `@Version`, root `CLAUDE.md` §4.
 | R0 | `GET /context` | Any | — | `{ reportingYear, open, portfolioId, deadline, years: {year, state: 'OPEN'\|'CLOSED'\|'NOT_OPEN'}[], myUnits: {id, acronym, name}[], isEditor }` | 409 reporting year not set | I1 |
 | R1 | `GET /?year&unitId?` | Any | query | `{ tiles, units: SelectorUnit[], rows: HomeRow[] }`; each row has chips per unit, target, value, method line, partial/complete, `star` | 400 year | I1 |
 | R2 | `GET /:kpiYearId?unitId?` | Any | — | `KpiReportPage` (header, cards, `jointReporting: boolean` and, for joint KPI-years only, `structure[]` `{id, name, acronym, parentId}` of the units covering the reporting year (B-4) — else `[]` — the picker's unit source for every user (amended 2026-12-14, T-19 owner decision), `reports[]` per contributing unit with `canEdit`, `rowVersion`, its own `sharedContributions[]` `{value, description, orgUnitIds[]}` [I2] (amended 2026-12-14, T-17 review), `sharedWithMe[]` [I2] for `unitId`, `evidence[]` [I3], `star` [I4]) | 404 (incl. Draft KPI-year: reads hide it) | I1 |
-| R3 | `PUT /:kpiYearId/units/:orgUnitId` | Access | `SaveReportDto { rowVersion: number\|null, value?, description?, sharedContributions?: {value, description, orgUnitIds[]}[], links?: {url,label}[], keepEvidenceIds? }` | `KpiReport` + `warnings[]` (reciprocal entries, §5.6) [I2] | 400 field rules · 403 · 404 · 409 version / closed / submitted / year | I1 |
+| R3 | `PUT /:kpiYearId/units/:orgUnitId` | Access | `SaveReportDto { rowVersion: number\|null, value?, description?, sharedContributions?: {value, description, orgUnitIds[]}[], links?: {url,label}[] }` | `KpiReport` + `warnings[]` (reciprocal entries, §5.6) [I2] | 400 field rules · 403 · 404 · 409 version / closed / submitted / year | I1 |
 | R4 | `POST /:kpiYearId/units/:orgUnitId/submit` | Access | same as R3 | `KpiReport` | 400 `{ missing: ['value','description','evidence'] }` · 403 · 409 | I1 |
 | R5 | `POST /:kpiYearId/units/:orgUnitId/reopen` | Access | `{ rowVersion }` | `KpiReport` | 403 · 409 | I1 |
 | R6 | `GET /read?year` | Any | — | `DashboardKpi[]` (R-RPT-018) | 400 | I1 |
@@ -262,7 +262,7 @@ Base `/api/kpi-reporting`, **unversioned** (no `@Version`, root `CLAUDE.md` §4.
 
 `rowVersion: null` means "I expect no report yet". If a row exists, the response is a `409` version conflict.
 
-`keepEvidenceIds` is a **replace set**: omitted = evidence unchanged; given = every item not in it is detached and its drive item deleted after commit. New files never arrive through R3; they come only from R7. *(2026-12-15: links only — detaching removes the row; there is no drive item and no R7 until T-21 is reopened.)*
+`links` is the **whole list** (official scope change, 2026-12-15): omitted = evidence unchanged; given = it replaces the stored list, in the order sent. A stored row whose `url` and `label` match a sent item is kept (its `added_by`/`added_at` stay); the rest are deleted and the new ones inserted. `keepEvidenceIds` is **removed**. *(Before 2026-12-15 the design had `keepEvidenceIds` as a replace set of ids plus `links` for additions, and file items through R7 — both superseded.)*
 
 **Child 4 additions** (base `/api/institutional-kpis`, roles `ODS_ADMIN, SYSTEM_ADMIN` as every write there, P-3):
 
@@ -313,7 +313,7 @@ All of it runs in one transaction. **R7 is the exception** (JD-N1): it runs the 
 7. Diff old/new. When **nothing changed and the status does not change**, return the report unchanged: no write, no history row (R-RPT-009 AC.1). Otherwise:
    - upsert the report and bump `row_version`;
    - replace the entries;
-   - detach evidence outside `keepEvidenceIds` (R3/R4), or attach the uploaded item (R7);
+   - replace the stored links with the sent `links` list when it is given (R3/R4); *(R7 attach parked with T-21)*;
    - write one history row.
 8. Return the report.
 
@@ -699,7 +699,7 @@ Applied with *Adjust and continue*, after judgment-day APPROVED. **Not re-judged
 | JD-N1 | Gates read-only → upload → lock, re-check, attach, commit; orphans logged (§7.2) | T-22 |
 | JD-N2 | An upload is a change; `SAVE_DRAFT` or `ADMIN_EDIT` (§7.2) | T-22 |
 | JD-N3 | The client adopts `report.rowVersion` from every R7 response before the next R3/R4 | T-23 |
-| JD-N4 | R4's evidence check runs on the set left after `keepEvidenceIds` is applied | T-22 |
+| JD-N4 | R4's evidence check runs on the list left after the sent `links` replace the stored ones (was: after `keepEvidenceIds`, superseded 2026-12-15) | T-22, T-22a |
 | JD-N5 | Migration `1797000000001` and the `KpiChangeAction` / label change belong to T-01 | T-01 |
 | A-6 | `is_range` is not read: *Maintain within range* is higher-is-better (R-RPT-010); a calculator test pins it | T-04 |
 | A-7 | The sum of the entries is validated against the unit-of-measure rules too | T-17 |

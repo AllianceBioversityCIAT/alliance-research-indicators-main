@@ -1874,3 +1874,64 @@
   - An ODS edit of a pre-I3 Submitted report without evidence must add a link in the same edit.
   - It affects no real data: there are 0 submitted reports on Dev, and the Prod switch is off until I3.
   - **Forward pointer → T-24:** the hand-over note must state this.
+
+### T-23 — Client: evidence links editor and display (2026-12-15) — Reviewer PASS; owner visual approval owed before commit
+- **Attempt 1:** Implementer sonnet, effort medium, 48 calls, 186,886 tokens. Ended complete.
+- **Files** (`client/research-indicators/`):
+  - New: `components/evidence-editor/` with `evidence-editor.component.{ts,html,scss,spec.ts}` and `evidence.util{,.spec}.ts`.
+  - Modified:
+    - `shared/interfaces/kpi-reporting.interface.ts`: `EvidenceLink`, `EvidenceLinkInput`, `PageReport.evidence`, `SaveReportPayload.links|keepEvidenceIds`.
+    - `report-form.component.{ts,html}`
+    - `other-department-card/*`: the links list.
+    - `kpi-report-page.component.ts`: the body.
+    - `report-page.util.ts:111`: the text is now *at least one evidence link*.
+    - `kpi-report-page.component.spec.ts`: line 489 updated, plus 8 evidence tests.
+    - `e2e/reporting-fake.ts`: mirrors T-22.
+    - `e2e/us03-submit.spec.ts`, `e2e/us05-shared-with-me.spec.ts`: they add a link, because submit now needs one. No assertion was loosened (Reviewer).
+- **Implementer verification:**
+  - jest: 13 suites / 223 passed; api.service 295 passed.
+  - lint passed.
+  - Playwright @1440: us02, us03 and us05 green after the us05 Submit fix; a11y-shared 3 passed, with 0 serious/critical on the form.
+- **Falsifiers:**
+  - (1) `rel` dropped: 3 red, e.g. "opens a stored link in a new tab with rel="noopener noreferrer" Expected: "noopener noreferrer" Received: null".
+  - (2) Old text restored: "Expected: "To submit, add an overall description, at least one evidence link." Received: "… at least one file or link."".
+  - The first sed attempt was void (BSD `sed -i`).
+- **Leader re-run (non-author):**
+  - `npx jest src/app/pages/platform/pages/institutional-indicators src/app/testing src/app/shared/services/api.service --coverage=false --silent`: 14 suites / 518 passed.
+  - `npm run lint -- --quiet`: All files pass linting.
+  - `npx playwright test --project=desktop-1440 e2e/us03-submit e2e/us02-save-draft e2e/us05 e2e/a11y-shared`: 14 passed (3.4m).
+  - **VERIFIED.**
+- **Reviewer (opus, checklist): PASS.**
+  - The body matches `SaveReportDto`.
+  - Trim-then-validate follows the server's order.
+  - The replace set is right: `[12]` / `[]` / omitted.
+  - Locked on Submitted.
+  - Links appear on the cards, with `rel` on every link.
+  - Labels, `aria-describedby` and numbered aria-labels are in place.
+  - Tokens are defined in both themes.
+  - No *Upload file* control.
+  - ADVISORY, recorded:
+    - The inputs have the same names across rows (suggest `aria-labelledby` "Link N").
+    - There is no "opens in a new tab" hint.
+    - The cross-session race on `too_many_links` falls through to the generic form error.
+    - A blank new row blocks even a Draft save (the message says to remove it; for the owner HITL).
+    - **Forward pointer → T-25/T-26:** hide the evidence editor for STAR KPIs (R-RPT-023).
+    - Re-measure the full client suite (covered by the Leader re-run of the touched scope).
+- **KZ-017:** jsdom judges no layout or colour. The link colour (`--ac-grey-900` underlined), the Remove contrast and the row layout go to the owner's visual check.
+- spawns: implementer 48 calls, 186,886 tokens, ended complete; reviewer 10 calls, 91,154 tokens, ended PASS.
+- Review rounds: +1 (36). LOC +≈ 658 net. Total ≈ 27,090.
+- **Still owed:** owner visual approval. On Dev this needs T-22's migration, so the owner pushes/merges `dev`; or locally, with the owner's server on this branch.
+
+### Execute-time spec edit (2026-12-15): official scope message — whole links list, "at least one link", evidence note, mockup refresh
+- **Source:**
+  - The official message from Manuel, pasted by the owner in chat on 2026-12-15: *"El campo keepEvidenceIds y la tabla de archivos dejan de ser necesarios … Por favor ajusta la spec (requirements, design y mockup)"*.
+  - The online mockup https://claude.ai/artifact/8tak5qfvNbBhfaH8DvWDpg, version `1797349256-bef7` (Héctor's edits): *"at least one link"*, and the note *"Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information."*
+- **Owner approval:** "si, haz a, b, c y d" (2026-12-15), with the optional label kept (the official message says "URL con una etiqueta opcional"; the mockup shows a URL only).
+- **Edits:**
+  - requirements.md R-RPT-007/023/024: *at least one evidence link* becomes *at least one link*; R-RPT-023 adds the note and the whole-list rule.
+  - design.md §4 R3 body: `keepEvidenceIds` removed; the replace paragraph now says `links` is the whole list; §5.1 step; JD-N4.
+  - tasks.md:
+    - New **T-22a** (server contract and text).
+    - T-23 re-scoped (whole list, text, note) and now depends on T-22a.
+    - T-22's done entry is kept as history.
+- **Sweep:** `grep keepEvidenceIds` over requirements/design finds only the superseded-history notes. In code, `keepEvidenceIds` and *at least one evidence link* remain in server and client: T-22a and T-23 own them.

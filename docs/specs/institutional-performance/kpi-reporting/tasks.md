@@ -469,11 +469,30 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Done criteria:** specs green (`npm test`, `npm run test:integration`, `npm run test:e2e`); falsifiers executed; Swagger shows `links` / `keepEvidenceIds` on R3/R4.
 - **Skills:** `nestjs-expert`, `tdd`
 
-### T-23 — Client: evidence links editor and display
+### T-22a — Evidence contract: whole links list, "at least one link"
 - **Status:** todo · **Size:** S · **Depends:** T-22
+- **Origin:** official scope-change message (owner chat 2026-12-15: *"El campo keepEvidenceIds y la tabla de archivos dejan de ser necesarios"*) and the updated mockup (`1797349256-bef7`: *"at least one link"*). Owner approved a/b on 2026-12-15. Added to the plan by that decision.
+- **Requirements:** R-RPT-023 Details (links stored as one list; each save that sends `links` replaces it), R-RPT-024 AC.1 and R-RPT-007 (missing item *at least one link*), R-RPT-009 (history snapshots)
+- **Design:** §4 R3/R4 (`links` whole list; `keepEvidenceIds` removed) and the paragraph under it; §5.1 step; §17 JD-N4 (amended)
+- **Scope:**
+  - `SaveReportDto`: remove `keepEvidenceIds`; `links` = the whole list (omitted = unchanged; `[]` = remove all).
+  - Write pipeline: next list = sent `links` when given, else stored; keep stored rows whose `url`+`label` match a sent item (same `added_by`/`added_at`), delete the rest, insert the new ones in the order sent; 10-item cap on the sent list; JD-N4 check on the next list; history `changes.evidence` only when the snapshot differs.
+  - Missing-item text *at least one evidence link* → *at least one link* (`report-write.service.ts`), and every spec/e2e that quotes it.
+  - Swagger: `keepEvidenceIds` gone from R3/R4.
+- **Tests:** service specs (send 2 → 2 stored; send 1 of them → the other deleted, the kept row's `added_at` unchanged; send `[]` → none; omit → unchanged; 11 → `400`; JD-N4 with `links: []` on submit → `400`); integration + e2e updated to the new body and text.
+- **Falsifier:** (a) treat an omitted `links` as `[]` → the omit-means-unchanged spec → red; (b) evidence check on the stored list → the JD-N4 spec → red.
+- **Red run:** observed at baseline — `grep -c keepEvidenceIds server/researchindicators/src/domain/entities/kpi-reporting/dto/save-report.dto.ts` → ≥ 1 (`10679f8db`).
+- **Disqualifier:** a replace test that sends a list identical to the stored one cannot show deletion — one fixture drops an item.
+- **Consumers:** `report-write.service.spec.ts`, `report-rules.spec.ts`, `kpi-reporting.swagger.spec.ts`, `test/kpi-reporting-write.integration-spec.ts`, `test/kpi-reporting-http.e2e-spec.ts` — green.
+- **Review:** full — write-contract change.
+- **Done criteria:** specs green (`npm test`, `npm run test:integration -- kpi-reporting`, `npm run test:e2e -- kpi-reporting`); falsifiers executed.
+- **Skills:** `nestjs-expert`, `tdd`
+
+### T-23 — Client: evidence links editor and display
+- **Status:** in progress — attempt 1 Reviewer PASS; re-scoped 2026-12-15 (whole list, text, note), continuation owed; then owner visual approval · **Size:** S · **Depends:** T-22a
 - **Requirements:** R-RPT-023 client half (*Add link*, remove while editable, locked after submit, invalid link error in place naming the problem and what to do; links on other units' cards), AC.1 client half; R-RPT-015 evidence on cards; R-RPT-014 evidence section
 - **Design:** §2.2 (`evidence-editor`), §4 R3/R4 `links`, §9 (links with `rel="noopener noreferrer"`)
-- **Scope:** `evidence-editor` for links only (no *Upload file*); send `links` / `keepEvidenceIds` with R3/R4; the missing-item text in `report-page.util.ts:111` becomes *at least one evidence link* (mirror of T-22); owner visual approval before commit.
+- **Scope:** `evidence-editor` for links only (no *Upload file*); send the **whole** `links` list with R3/R4 (no `keepEvidenceIds` — amended 2026-12-15 with T-22a); the missing-item text in `report-page.util.ts:111` becomes *at least one link* (mirror of T-22a; amended from *at least one evidence link*); the section shows the note *"Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information."* (mockup `1797349256-bef7`); owner visual approval before commit.
 - **Tests:** component specs (add/remove link, invalid URL message, locked state, link `rel`, missing-item text); `kpi-report-page.component.spec.ts:489` updated to the new text.
 - **Falsifier:** drop `rel="noopener noreferrer"` → the link spec → red; keep the old missing-item text → the page spec → red.
 - **Red run:** observed at baseline — `grep -c "file or link" …/report-page.util.ts` → `1`. Behavioral red predicted — greenfield artifact (observed in T-23).

@@ -229,15 +229,15 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 - **Submit report** requires all of:
   - a value (not for STAR KPIs);
   - an overall description;
-  - at least one evidence link (not for STAR KPIs) [I3]. *(Was "file or link"; links only from 2026-12-15.)*
-- When anything is missing, one message lists every missing item, above the buttons: *"To submit, add a numeric value, an overall description, at least one evidence link."* (src §4; "file or link" until 2026-12-15).
+  - at least one link (not for STAR KPIs) [I3]. *(Was "file or link"; links only from 2026-12-15.)*
+- When anything is missing, one message lists every missing item, above the buttons: *"To submit, add a numeric value, an overall description, at least one link."* (src §4; "file or link" until 2026-12-15).
 - On success: the status is *Submitted*, and the date and person are recorded. The form becomes a locked summary: *"Submitted on <date> by <name>. The entry is locked; reopen it to make changes."* The home shows a confirmation banner, and the row shows *Just updated* (src S1).
 - **Before I3 ships**, the evidence item is not checked, because there is nowhere to store evidence. The switch stays off in production until I3 (D-14), so no unit can submit without evidence there.
 
 #### Scenario: Missing items
 - GIVEN BOF's Draft of KPI-003 with a value and no description
 - WHEN a BOF member presses **Submit report**
-- THEN `400`, and one message lists *overall description* and *at least one evidence link* [I3]
+- THEN `400`, and one message lists *overall description* and *at least one link* [I3]
 - BUT it must NOT change the status
 
 **Acceptance criteria**
@@ -542,7 +542,9 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 - A report holds evidence items, which are **links**, added through *Add link*: an `http(s)` URL and an optional label.
 - ~~**files**, through *Upload file*, stored in a SharePoint library through Microsoft Graph, at most 10 MB each, types pdf, docx, xlsx, pptx, csv, png, jpg (Q-11, design §7.2)~~ — **deferred** (parked, T-21).
 - Items can be added and removed while the report is editable. They lock with the report.
-- Every signed-in user can open every evidence link (D-9).
+- Every signed-in user can open every link (D-9).
+- The section shows the note *"Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information."* (mockup, version `1797349256-bef7`).
+- The report stores its links as **one list** (URL + optional label). Each save that sends `links` replaces the whole stored list; omitting `links` leaves it unchanged (official scope change, 2026-12-15).
 - STAR KPIs have no evidence section (src S2).
 - An invalid link shows its error in place, naming the problem and what to do.
 
@@ -553,11 +555,11 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 ### R-RPT-024 — Evidence completes the submit rule; opening condition (src BR-03; D-14)
 
 **Details**
-- From I3, *Submit report* also requires at least one evidence link (R-RPT-007), except for STAR KPIs. *(Was "file or link"; links only from 2026-12-15, owner.)*
+- From I3, *Submit report* also requires at least one link (R-RPT-007), except for STAR KPIs. *(Was "file or link"; links only from 2026-12-15, owner.)*
 - The reporting switch (R-RPT-002) is not turned on in production before I3 is deployed there. This is an operational rule, recorded in the hand-over.
 
 **Acceptance criteria**
-- [ ] AC.1 — Submit without evidence → `400` listing *at least one evidence link*; with one link → `200`.
+- [ ] AC.1 — Submit without evidence → `400` listing *at least one link*; with one link → `200`.
 
 ### H. KPIs calculated from STAR [I4]
 
