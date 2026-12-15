@@ -2016,3 +2016,12 @@
 - **Incident:** the worker's prettier run churned four out-of-scope client files (`reporting-year-strip.component.scss`, `report-home.util.ts`, `report-kpis.component.{html,spec.ts}`). The Leader restored them to HEAD.
 - **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 10 calls / 76k, PASS.
 - **Open:** owner visual approval, then commit.
+- **T-23 mockup alignment, 2026-12-15:**
+  - The Leader compared the local screen with mockup `1797349256-bef7` (Evidence section, mockup lines ~892-902).
+  - Owner approved ("si"):
+    1. the heading is just "Evidence";
+    2. the helper line is removed;
+    3. each link is a compact row: link icon, URL input, label input on the same row, and a × remove button;
+    4. the label stays optional, on the same row as option (a); the official scope message says "URL + optional label";
+    5. the Add link button is dashed, uses the primary color and has a link icon.
+  - Colours come from STAR tokens, not mockup hex. This is a UI-only change; the contract is unchanged.
