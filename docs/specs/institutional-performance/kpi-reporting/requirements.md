@@ -526,7 +526,7 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 - GIVEN that SPEC entry
 - WHEN Africa saves an entry of 4 naming SPEC
 - THEN the save succeeds (`200`) and the warning names SPEC and the value 4
-- BUT the KPI value must NOT be reduced: with both submitted, the value is 7 + 4 = 11
+- BUT the KPI value must NOT be reduced: with both submitted, the value is 4 + 4 = 8 (each value is the sum of its own entries, R-RPT-020; nothing is subtracted)
 
 **Acceptance criteria**
 - [ ] AC.1 — The warning appears exactly when a reciprocal entry exists (any status, sub-units included), and never blocks the save or submit.

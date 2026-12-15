@@ -1745,3 +1745,11 @@
 - **Owner visual approval (chat 2026-12-15):** "ya se ve bien, haz el commit". This covers the KPI setup "N selected" grey-800, the Remove colour, and the hover (outline + fill, no underline).
 - **Incident:** during the check, the owner clicked Remove by accident. It is client-side only; the page was reloaded without saving, and the entry is intact.
 - **Final status: PASS.**
+
+### Execute-time spec edit (2026-12-15): R-RPT-022 scenario wording
+- **Owner decision** (chat, 2026-12-15): "4 + 4 = 8". This settles the T-20 Reviewer advisory (SPEC/readability) that "7 + 4 = 11" conflicts with R-RPT-020.
+- **Edit:** `requirements.md` R-RPT-022, scenario *Warning on a reciprocal entry*. The BUT line now reads "the value is 4 + 4 = 8 (each value is the sum of its own entries, R-RPT-020; nothing is subtracted)".
+  - The meaning is unchanged: a plain sum with no deduction.
+- **Correction Closure sweep:**
+  - Forward: `grep '7 + 4|= 11'` over the spec folder finds one more site, `tasks.md:378`. That is T-17's calculator test, "reciprocal submitted entries 7 and 4 → 11". It is left as is: the calculator sums submitted report values, and the values used there do not depend on R-RPT-020's entry-sum rule. It is a done task's record.
+  - Backward: the T-20 specs never asserted 11 (the T-20 KZ-017 note), so no test cites the old text.
