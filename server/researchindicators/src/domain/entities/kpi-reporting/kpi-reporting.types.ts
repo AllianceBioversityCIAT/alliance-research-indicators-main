@@ -211,6 +211,18 @@ export interface PageReport extends ReportUnitRef {
    * counts as a change, R-RPT-009). `[]` without a report or entries.
    */
   sharedContributions: SharedContributionView[];
+  /**
+   * The report's evidence links [I3] (R-RPT-023), in the order they were
+   * added; `id` is what `keepEvidenceIds` sends back. `[]` without any.
+   */
+  evidence: EvidenceLinkView[];
+}
+
+/** One stored evidence link (R-RPT-023). */
+export interface EvidenceLinkView {
+  id: number;
+  url: string;
+  label: string | null;
 }
 
 /** One stored shared contribution (R-RPT-020): value, description, units named. */

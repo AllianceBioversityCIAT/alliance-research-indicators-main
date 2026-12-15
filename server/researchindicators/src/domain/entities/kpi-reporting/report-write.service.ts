@@ -1,6 +1,6 @@
 // @akili-spec institutional-performance/kpi-reporting
 import { Injectable } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { ControlListMetadataService } from '../control-lists/control-list-metadata.service';
 import { KpiYearStatus } from '../institutional-kpis/institutional-kpis.types';
 import { invalidFields, KpiFieldError } from '../institutional-kpis/kpi-errors';
@@ -10,6 +10,10 @@ import { RequestUser } from '../../shared/global-dto/request-with-user.dto';
 import { SaveReportDto } from './dto/save-report.dto';
 import { ReopenReportDto } from './dto/reopen-report.dto';
 import { KpiReport } from './entities/kpi-report.entity';
+import {
+  KpiReportEvidence,
+  KpiEvidenceKind,
+} from './entities/kpi-report-evidence.entity';
 import { KpiReportHistory } from './entities/kpi-report-history.entity';
 import { KpiSharedContribution } from './entities/kpi-shared-contribution.entity';
 import { KpiSharedContributionUnit } from './entities/kpi-shared-contribution-unit.entity';
@@ -28,6 +32,7 @@ import {
 } from './kpi-reporting.types';
 import {
   ReciprocalCandidate,
+  EvidenceLinkInput,
   ReportRuleCode,
   ReportRuleError,
   ReportRules,
@@ -87,6 +92,19 @@ interface EntryRow {
   org_unit_id: number | string;
 }
 
+/** An evidence link as stored (`id`) or about to be added (`id` null); the history snapshots `{ url, label }` only. */
+interface EvidenceItem {
+  id: number | null;
+  url: string;
+  label: string | null;
+}
+
+interface EvidenceRow {
+  id: number | string;
+  url: string;
+  label: string | null;
+}
+
 type ReportChanges = Record<string, { old: unknown; new: unknown }>;
 
 const REPORTING_CLOSED = 'Reporting is closed.';
@@ -96,10 +114,16 @@ const REOPEN_NOT_SUBMITTED = 'Only a submitted report can be reopened.';
 const MISSING_TEXT: Record<SubmitMissingKey, string> = {
   value: 'a numeric value',
   description: 'an overall description',
-  evidence: 'at least one file or link',
+  evidence: 'at least one evidence link',
 };
 
 /** Decimal columns take a fixed 4-decimal string (never a float's own text). */
+/** The evidence item as the history and the diff compare it (the id is not part of the snapshot). */
+const evidenceSnapshot = (item: EvidenceItem) => ({
+  url: item.url,
+  label: item.label,
+});
+
 const decimal = (value: number | null): string | null =>
   value === null ? null : value.toFixed(4);
 
@@ -152,6 +176,14 @@ const ruleMessage = (
       return 'value is required';
     case 'description_required':
       return 'description is required';
+    case 'link_url_invalid':
+      return 'the link must be a web address starting with http:// or https://';
+    case 'link_url_too_long':
+      return 'the link is too long: at most 2048 characters';
+    case 'link_label_too_long':
+      return 'the label is too long: at most 255 characters';
+    case 'too_many_links':
+      return 'a report holds at most 10 evidence links; remove one to add another';
   }
 };
 
@@ -176,6 +208,15 @@ const toFieldError = (
       message: failure.ofSum
         ? message.replace(/^value/, 'the sum of the shared contributions')
         : message,
+    };
+  }
+  if (failure.field === 'links') {
+    const linkPart = failure.rule === 'link_label_too_long' ? 'label' : 'url';
+    return {
+      field: `links[${failure.index}].${linkPart}`,
+      rule: failure.rule,
+      index: failure.index,
+      message: `link ${failure.index + 1}: ${message}`,
     };
   }
   const part = ENTRY_FIELD[failure.rule] ?? 'value';
@@ -223,8 +264,11 @@ const snapshotOf = (entry: {
  * Scope: increments I1 (value and description) and I2 (shared contributions:
  * the whole entry list is validated by `ReportRules`, replaces the stored set,
  * is summed into the value (step 6) and is snapshotted whole in the history).
- * Evidence and the STAR source arrive with I3 and I4 and extend the snapshot,
- * the field rules and the diff.
+ * I3 (evidence LINKS, scope change 2026-12-15): `links` adds, `keepEvidenceIds`
+ * is a replace set (detaching deletes the row), the submit rule counts the set
+ * left AFTER the detach (JD-N4), and the history snapshots the whole list. The
+ * STAR source arrives with I4 and extends the snapshot, the field rules and
+ * the diff.
  */
 @Injectable()
 export class ReportWriteService {
@@ -340,6 +384,10 @@ export class ReportWriteService {
       let nextValue = storedValue;
       let nextDescription = stored?.description ?? null;
       let nextEntries = storedEntries;
+      const storedEvidence = stored
+        ? await this.loadEvidence(manager, Number(stored.id))
+        : [];
+      let nextEvidence = storedEvidence;
       if (kind !== 'REOPEN') {
         const input = dto as SaveReportDto;
         if (input.description !== undefined) {
@@ -398,18 +446,51 @@ export class ReportWriteService {
           this.assertFieldRules(snapshot, { value: nextValue });
           nextEntries = [];
         }
+        // Evidence (I3): keepEvidenceIds replaces the set, links are added after
+        // the kept items. The submit rule below reads THIS set (JD-N4).
+        const keep =
+          input.keepEvidenceIds === undefined
+            ? storedEvidence
+            : storedEvidence.filter((item) =>
+                (input.keepEvidenceIds as number[]).includes(item.id as number),
+              );
+        const added: EvidenceLinkInput[] = (input.links ?? []).map((link) => ({
+          url: link.url,
+          label: link.label ?? null,
+        }));
+        const evidenceFailures = this.rules.validateEvidence(
+          added,
+          keep.length + added.length,
+        );
+        if (evidenceFailures.length > 0) {
+          throw invalidFields(
+            evidenceFailures.map((failure) =>
+              toFieldError(failure, snapshot.unitMetadata),
+            ),
+          );
+        }
+        nextEvidence = [
+          ...keep,
+          ...added.map(
+            (link): EvidenceItem => ({
+              id: null,
+              url: link.url.trim(),
+              label: cleanText(link.label ?? ''),
+            }),
+          ),
+        ];
         if (kind === 'SUBMIT' || stored?.status === KpiReportStatus.SUBMITTED) {
           // R4, or an ODS editor's edit of a Submitted report, which must stay
-          // complete (R-RPT-008 AC.4, D-RPT-14). Before I3 evidence is never
-          // required (R-RPT-007).
+          // complete (R-RPT-008 AC.4, D-RPT-14). Evidence is counted on the set
+          // left after the detach (R-RPT-007, JD-N4).
           const missing = this.rules.missingForSubmit(
             snapshot,
             {
               value: nextValue,
               description: nextDescription,
-              evidenceCount: 0,
+              evidenceCount: nextEvidence.length,
             },
-            { evidenceRequired: false },
+            { evidenceRequired: true },
           );
           if (missing.length > 0) {
             const items = missing.map((key) => MISSING_TEXT[key]).join(', ');
@@ -459,6 +540,15 @@ export class ReportWriteService {
         JSON.stringify(storedEntries) !== JSON.stringify(nextEntries);
       if (entriesChanged) {
         changes.sharedContributions = { old: storedEntries, new: nextEntries };
+      }
+      const evidenceChanged =
+        JSON.stringify(storedEvidence.map(evidenceSnapshot)) !==
+        JSON.stringify(nextEvidence.map(evidenceSnapshot));
+      if (evidenceChanged) {
+        changes.evidence = {
+          old: storedEvidence.map(evidenceSnapshot),
+          new: nextEvidence.map(evidenceSnapshot),
+        };
       }
       if (stored && Object.keys(changes).length === 0) {
         return this.withWarnings(
@@ -526,6 +616,15 @@ export class ReportWriteService {
           manager,
           Number(saved.id),
           nextEntries,
+          userId,
+        );
+      }
+      if (evidenceChanged) {
+        await this.replaceEvidence(
+          manager,
+          Number(saved.id),
+          storedEvidence,
+          nextEvidence,
           userId,
         );
       }
@@ -633,6 +732,61 @@ export class ReportWriteService {
       entries.set(id, entry);
     }
     return [...entries.values()];
+  }
+
+  /** The stored evidence links of a report, in id order (the order they were added). */
+  private async loadEvidence(
+    manager: EntityManager,
+    reportId: number,
+  ): Promise<EvidenceItem[]> {
+    const rows = (await manager.query(
+      `SELECT id, url, label
+         FROM institutional_kpi_report_evidence
+        WHERE report_id = ?
+        ORDER BY id`,
+      [reportId],
+    )) as EvidenceRow[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      url: row.url,
+      label: row.label ?? null,
+    }));
+  }
+
+  /**
+   * Replaces the report's evidence as a set (design 5.1 step 7): the stored
+   * items outside the next set are deleted (detaching removes the row), the
+   * new links are inserted in order.
+   */
+  private async replaceEvidence(
+    manager: EntityManager,
+    reportId: number,
+    stored: EvidenceItem[],
+    next: EvidenceItem[],
+    userId: number,
+  ): Promise<void> {
+    const kept = new Set(next.map((item) => item.id));
+    const detached = stored
+      .filter((item) => !kept.has(item.id))
+      .map((item) => item.id as number);
+    if (detached.length > 0) {
+      await manager.delete(KpiReportEvidence, { id: In(detached) });
+    }
+    const fresh = next.filter((item) => item.id === null);
+    if (fresh.length > 0) {
+      await manager.insert(
+        KpiReportEvidence,
+        fresh.map((item) => ({
+          report_id: reportId,
+          kind: KpiEvidenceKind.LINK,
+          url: item.url,
+          label: item.label,
+          added_by: userId,
+          created_by: userId,
+          is_active: true,
+        })),
+      );
+    }
   }
 
   /**

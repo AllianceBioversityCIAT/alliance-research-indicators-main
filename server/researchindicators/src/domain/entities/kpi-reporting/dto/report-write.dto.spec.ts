@@ -183,3 +183,35 @@ describe('ReopenReportDto (R5 body)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('SaveReportDto evidence fields (I3, R-RPT-023)', () => {
+  it.each([
+    [{ rowVersion: null, links: [{ url: 'https://example.org' }] }],
+    [{ rowVersion: 1, links: [{ url: 'https://e.org', label: null }] }],
+    [{ rowVersion: 1, links: [], keepEvidenceIds: [] }],
+    [{ rowVersion: 1, keepEvidenceIds: [4, 9] }],
+  ])('accepts %j', async (input) => {
+    await expect(pipe.transform(input, body(SaveReportDto))).resolves.toEqual(
+      input,
+    );
+  });
+
+  it.each([
+    ['links not an array', { rowVersion: 1, links: 'https://e.org' }],
+    ['a link without url', { rowVersion: 1, links: [{ label: 'x' }] }],
+    ['a link with a numeric url', { rowVersion: 1, links: [{ url: 5 }] }],
+    [
+      'an unknown link field',
+      { rowVersion: 1, links: [{ url: 'u', kind: 'FILE' }] },
+    ],
+    [
+      'keepEvidenceIds with a string',
+      { rowVersion: 1, keepEvidenceIds: ['1'] },
+    ],
+    ['keepEvidenceIds with zero', { rowVersion: 1, keepEvidenceIds: [0] }],
+  ])('refuses %s with 400', async (_name, input) => {
+    await expect(
+      pipe.transform(input, body(SaveReportDto)),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

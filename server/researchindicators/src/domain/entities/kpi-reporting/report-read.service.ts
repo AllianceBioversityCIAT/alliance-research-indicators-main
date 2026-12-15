@@ -38,6 +38,7 @@ import {
   ReportUnitRef,
   ReportYearState,
   SelectorUnit,
+  EvidenceLinkView,
   SharedContributionView,
   SharedWithMeEntry,
   UnitHomeTiles,
@@ -305,6 +306,7 @@ export class ReportReadService {
     const entries = detail.jointReporting
       ? await this.loadEntries(detail.id)
       : [];
+    const evidence = await this.loadEvidence(detail.id);
     const computation = this.compute(detail, stored);
     const progressByUnit = new Map(
       (computation.unitProgress ?? []).map((p) => [p.orgUnitId, p]),
@@ -335,6 +337,7 @@ export class ReportReadService {
             : null,
         canEdit: inReportingYear && (isEditor || isMine),
         isMine,
+        evidence: evidence.get(unit.orgUnitId) ?? [],
         sharedContributions: entries
           .filter((entry) => entry.reportUnitId === unit.orgUnitId)
           .map(
@@ -588,6 +591,37 @@ export class ReportReadService {
       result.set(num(row.kpi_year_id), byUnit);
     }
     return result;
+  }
+
+  /**
+   * Every evidence link of the KPI-year's reports (one query), by the unit of
+   * the report that holds it, in the order they were added (R-RPT-023). Every
+   * signed-in user reads them (D-9).
+   */
+  private async loadEvidence(
+    kpiYearId: number,
+  ): Promise<Map<number, EvidenceLinkView[]>> {
+    const rows = (await this.dataSource.query(
+      `SELECT e.id, e.url, e.label, r.org_unit_id AS report_unit_id
+         FROM institutional_kpi_reports r
+         JOIN institutional_kpi_report_evidence e ON e.report_id = r.id
+        WHERE r.kpi_year_id = ?
+        ORDER BY r.org_unit_id, e.id`,
+      [kpiYearId],
+    )) as Array<{
+      id: number | string;
+      url: string;
+      label: string | null;
+      report_unit_id: number | string;
+    }>;
+    const byUnit = new Map<number, EvidenceLinkView[]>();
+    for (const row of rows) {
+      const unit = num(row.report_unit_id);
+      const list = byUnit.get(unit) ?? [];
+      list.push({ id: num(row.id), url: row.url, label: row.label ?? null });
+      byUnit.set(unit, list);
+    }
+    return byUnit;
   }
 
   /**

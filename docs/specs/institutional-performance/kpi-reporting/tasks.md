@@ -451,7 +451,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Kept for reopening:** design §7.2, R7/R8 (design §4), the Uploads row (design §9), DC-10 storage half, P-18 prerequisites. The Slack question to Manuel about the SharePoint folder URL (2026-12-15) is moot until then.
 
 ### T-22 — Evidence links: schema, R3/R4 links, submit rule
-- **Status:** todo · **Size:** M · **Depends:** T-20 *(was T-21; links only from 2026-12-15)*
+- **Status:** done (2026-12-15, Reviewer PASS — `execution.md`) · **Size:** M · **Depends:** T-20 *(was T-21; links only from 2026-12-15)*
 - **Requirements:** R-RPT-023 Details (links `http(s)` + optional label; add/remove while editable; locked with the report; every signed-in user opens them; STAR KPIs no evidence — I4; an invalid link names the problem), AC.1 server half; R-RPT-024 Details + AC.1 (submit needs at least one evidence link from I3); R-RPT-007 evidence clause; R-RPT-009 (evidence in history)
 - **Design:** §3.2 (evidence table — LINK columns only, per the 2026-12-15 note), §3.5 (`1797000000006`), §4 R3/R4 `links`/`keepEvidenceIds`; §17 JD-N4
 - **Scope:**

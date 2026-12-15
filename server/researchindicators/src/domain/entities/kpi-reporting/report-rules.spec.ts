@@ -526,3 +526,61 @@ describe('ReportRules shared contributions (R-RPT-020)', () => {
     });
   });
 });
+
+describe('ReportRules evidence (R-RPT-023, R-RPT-007 I3)', () => {
+  const rules = new ReportRules();
+
+  it.each([
+    ['https://example.org/a', true],
+    ['http://example.org', true],
+    ['ftp://example.org/a', false],
+    ['javascript:alert(1)', false],
+    ['data:text/html,x', false],
+    ['example.org', false],
+    ['https://', false],
+    ['https://a b.org', false],
+    ['', false],
+  ])('validateEvidence url %s -> ok=%s', (url, ok) => {
+    const errors = rules.validateEvidence([{ url }], 1);
+    expect(errors.map((e) => e.rule)).toEqual(ok ? [] : ['link_url_invalid']);
+  });
+
+  it('refuses a URL over 2048 characters and a label over 255, by link index', () => {
+    expect(
+      rules.validateEvidence(
+        [
+          { url: 'https://example.org' },
+          { url: `https://e.org/${'a'.repeat(2048)}`, label: 'x'.repeat(256) },
+        ],
+        2,
+      ),
+    ).toEqual([
+      { field: 'links', rule: 'link_url_too_long', index: 1 },
+      { field: 'links', rule: 'link_label_too_long', index: 1 },
+    ]);
+  });
+
+  it('allows ten items and refuses the eleventh', () => {
+    expect(rules.validateEvidence([], 10)).toEqual([]);
+    expect(rules.validateEvidence([], 11)).toEqual([
+      { field: 'links', rule: 'too_many_links' },
+    ]);
+  });
+
+  it('missingForSubmit lists evidence when required and none, and not when STAR or required=false', () => {
+    const input = { value: 1, description: 'd', evidenceCount: 0 };
+    expect(
+      rules.missingForSubmit(snap(COUNT), input, { evidenceRequired: true }),
+    ).toEqual(['evidence']);
+    expect(
+      rules.missingForSubmit(
+        snap(COUNT),
+        { ...input, evidenceCount: 1 },
+        { evidenceRequired: true },
+      ),
+    ).toEqual([]);
+    expect(
+      rules.missingForSubmit(snap(COUNT), input, { evidenceRequired: false }),
+    ).toEqual([]);
+  });
+});

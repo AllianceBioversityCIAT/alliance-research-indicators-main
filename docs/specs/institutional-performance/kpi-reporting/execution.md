@@ -1818,3 +1818,55 @@
   - Backward: design §2.2 `evidence-editor` stays; its scope is now links, per T-23.
 - **Side effect:** the Slack question to Manuel about the SharePoint folder URL (2026-12-15) is moot until T-21 is reopened.
 - **Approval:** the owner's instruction above is the pivot decision. The Leader resumes with T-22 once the owner sees this summary.
+
+### T-22 — Evidence links: schema, R3/R4 links, submit rule (2026-12-15) — PASS
+- **Attempt 1:** Implementer sonnet, effort medium, 48 calls, 229,736 tokens. Ended complete, with assumptions only.
+- **Files**, all server, under `server/researchindicators/`:
+  - New:
+    - `src/db/migrations/1797000000006-createKpiReportEvidence.ts`: LINK columns only; `down` = `DROP TABLE`.
+    - `src/db/migration-specs/1797000000006-createKpiReportEvidence.spec.ts`
+    - `entities/kpi-report-evidence.entity.ts`
+  - Modified:
+    - `dto/save-report.dto.ts`: `links`, `keepEvidenceIds`, `EvidenceLinkDto`.
+    - `report-rules.ts`: `validateEvidence`, with rule codes `link_url_invalid`, `link_url_too_long`, `link_label_too_long`, `too_many_links`.
+    - `report-write.service.ts`: replace set, 10-item cap on kept + new, JD-N4 check on the post-detach set, missing-item text *at least one evidence link*, and `changes.evidence` snapshots.
+    - `report-read.service.ts`: R2 `reports[].evidence`.
+    - Specs, plus the write/shared-with integration and HTTP e2e. Existing submit paths now carry a link.
+- **Contract for T-23 (copied from the report):**
+  - R3/R4 body: `links?: {url, label?}[]`; `keepEvidenceIds?: number[]` (omitted means unchanged, `[]` detaches all).
+  - R2: `reports[].evidence: {id, url, label|null}[]`.
+  - The R3/R4 response does not carry evidence, so the client re-reads R2.
+  - Errors: the 400 `missing` includes `'evidence'`; field errors are `links[i].url|label`, and `links` for the cap.
+- **Implementer verification:**
+  - `npm test` 561 suites / 7413 passed.
+  - `test:integration -- kpi-reporting` 7/101 passed. The full integration run has 9 non-KPI suites failing on pre-existing scratch drift.
+  - `test:e2e -- kpi-reporting` 41/41 passed.
+  - eslint and prettier clean; build OK.
+  - Migration on the scratch DB: up → down (`DROP TABLE`) → up. The shared Dev DB was not touched.
+- **Falsifiers:**
+  - (a) Check against the stored evidence set: red, "JD-N4: submitting while detaching the only stored link is refused … expected the write to be refused, but it succeeded".
+  - (b) URL check disabled: red, "validateEvidence url javascript:alert(1) -> ok=false … Array [ "link_url_invalid" ]" and "the link ftp://example.org/file is refused as invalid … succeeded".
+  - Restore confirmed by `cmp`.
+- **Leader re-run (non-author):**
+  - `npm test -- --silent`: 561 suites / 7414 tests passed.
+  - `test:integration -- kpi-reporting`: 7 suites / 101 passed.
+  - `test:e2e -- kpi-reporting`: 1 suite / 41 passed.
+  - `npm run build`: OK.
+  - **VERIFIED.** (7414 against 7413 reported: counted after the Implementer's final edit.)
+- **Reviewer (opus, full): PASS.**
+  - Checked and confirmed:
+    - Locked on Submitted for units.
+    - The cap counts kept + new.
+    - JD-N4 holds on R4 and on an ODS edit.
+    - History uses whole-list snapshots.
+    - No R7/R8/files are built.
+    - The migration is additive.
+    - The `keepEvidenceIds` lookup is filtered by `report_id`, so it is not an IDOR.
+  - All 6 assumptions accepted.
+  - ADVISORY, recorded:
+    - **Spec tension (D-14):** an ODS value-only edit of a Submitted report stored without evidence (pre-I3) gives `400 {missing:['evidence']}`, but R-RPT-008 AC.4 speaks of "an edit that removes a required item". Taken to the owner at this gate.
+    - The `evidenceSnapshot` const sits under the `decimal` JSDoc, which now documents the wrong const.
+    - No unit spec covers `ReportReadService.loadEvidence` (only the e2e does).
+    - Whitespace in the label becomes `null` and the URL is trimmed. T-23 must trim before it validates.
+- spawns: implementer 48 calls, 229,736 tokens, ended complete; reviewer 12 calls, 109,101 tokens, ended PASS.
+- Review rounds: +1 (35). LOC +≈ 1,063 net (server, about 70% tests). Total ≈ 26,430, against ≈ 24,000 planned for the whole spec. The +10% sits within the owner-accepted I1+I2 figure of 28,000, with I3 now smaller than planned and I4 blocked. Reported at this gate.

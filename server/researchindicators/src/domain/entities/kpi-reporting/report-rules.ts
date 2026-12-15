@@ -20,7 +20,11 @@ export type ReportRuleCode =
   | 'unit_not_in_structure'
   | 'duplicate_unit'
   | 'entry_value_required'
-  | 'description_required';
+  | 'description_required'
+  | 'link_url_invalid'
+  | 'link_url_too_long'
+  | 'link_label_too_long'
+  | 'too_many_links';
 
 export type SubmitMissingKey = 'value' | 'description' | 'evidence';
 
@@ -41,9 +45,9 @@ export interface ReportSnapshot {
 }
 
 export interface ReportRuleError {
-  field: 'value' | 'sharedContributions';
+  field: 'value' | 'sharedContributions' | 'links';
   rule: ReportRuleCode;
-  /** Zero-based position of the failing entry (`sharedContributions` only). */
+  /** Zero-based position of the failing entry or link (`sharedContributions`, `links`). */
   index?: number;
   /** The rule failed on the SUM of the entries, not on a typed value (A-7). */
   ofSum?: true;
@@ -55,6 +59,18 @@ export interface SharedContributionInput {
   description: string | null;
   orgUnitIds: number[];
 }
+
+/** One evidence link as the rules see it (R-RPT-023). */
+export interface EvidenceLinkInput {
+  url: string;
+  label?: string | null;
+}
+
+/** Longest URL and label accepted: the `url` and `label` column widths (design 3.2). */
+export const EVIDENCE_URL_MAX = 2048;
+export const EVIDENCE_LABEL_MAX = 255;
+/** At most this many evidence items per report (design 4 R3). */
+export const EVIDENCE_MAX_ITEMS = 10;
 
 export interface ReportInput {
   value?: number | null;
@@ -95,6 +111,20 @@ export const sumOfEntries = (
   Number(
     entries.reduce((sum, entry) => sum + (entry.value ?? 0), 0).toFixed(4),
   );
+
+/** `http(s)` with a host, no whitespace: `ftp:` and `javascript:` are refused (R-RPT-023). */
+const isHttpUrl = (text: string): boolean => {
+  if (text === '' || /\s/.test(text)) return false;
+  try {
+    const url = new URL(text);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.hostname !== ''
+    );
+  } catch {
+    return false;
+  }
+};
 
 const decimalsOf = (n: number): number => {
   const text = n.toFixed(10).replace(/0+$/, '');
@@ -168,6 +198,34 @@ export class ReportRules {
           ? 'out_of_range'
           : this.checkValue(sum, snapshot.unitMetadata);
       if (rule !== null) errors.push({ field: 'value', rule, ofSum: true });
+    }
+    return errors;
+  }
+
+  /**
+   * Evidence rules (design 5.1 step 4, R-RPT-023): each NEW link is an
+   * `http(s)` URL of at most 2048 characters with a label of at most 255, and
+   * the report holds at most 10 items once the new ones are added
+   * (`totalAfter`: the kept items plus the new links). Every failure is
+   * returned, in link order.
+   */
+  validateEvidence(
+    links: readonly EvidenceLinkInput[],
+    totalAfter: number,
+  ): ReportRuleError[] {
+    const errors: ReportRuleError[] = [];
+    links.forEach((link, index) => {
+      const fail = (rule: ReportRuleCode) =>
+        errors.push({ field: 'links', rule, index });
+      const url = link.url.trim();
+      if (url.length > EVIDENCE_URL_MAX) fail('link_url_too_long');
+      else if (!isHttpUrl(url)) fail('link_url_invalid');
+      if ((link.label ?? '').trim().length > EVIDENCE_LABEL_MAX) {
+        fail('link_label_too_long');
+      }
+    });
+    if (totalAfter > EVIDENCE_MAX_ITEMS) {
+      errors.push({ field: 'links', rule: 'too_many_links' });
     }
     return errors;
   }

@@ -251,7 +251,12 @@ describe('KPI reporting over HTTP on the real AppModule (kpi-reporting T-10)', (
 
   const saveUrl = (kpiYearId: number, unitId: number, tail = '') =>
     `${BASE}/${kpiYearId}/units/${unitId}${tail}`;
-  const saveBody = { rowVersion: null, value: 5, description: 'K10 text' };
+  const saveBody = {
+    rowVersion: null,
+    value: 5,
+    description: 'K10 text',
+    links: [{ url: 'https://example.org/evidence', label: 'Evidence' }],
+  };
 
   beforeAll(async () => {
     const { AppModule } = await import('../src/app.module');
@@ -924,8 +929,58 @@ describe('KPI reporting over HTTP on the real AppModule (kpi-reporting T-10)', (
         value: 3,
       });
       expect(res.status).toBe(400);
-      expect(res.body.errors.missing).toEqual(['description']);
+      expect(res.body.errors.missing).toEqual(['description', 'evidence']);
       expect(await reportsOf(ky, unitA)).toHaveLength(0);
+    });
+
+    it('R-RPT-024 AC.1: submit without evidence is 400 listing "at least one evidence link"; with one link it is 200; a bad link is 400 with the reason', async () => {
+      const ky = await kpiYear();
+      const noLink = {
+        rowVersion: null,
+        value: 3,
+        description: 'text',
+      };
+      const refused = await send(
+        'dirA',
+        'post',
+        saveUrl(ky, unitA, '/submit'),
+        noLink,
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.body.errors.missing).toEqual(['evidence']);
+      expect(refused.body.errors.description).toBe(
+        'To submit, add at least one evidence link.',
+      );
+      expect(await reportsOf(ky, unitA)).toHaveLength(0);
+
+      const bad = await send('dirA', 'post', saveUrl(ky, unitA, '/submit'), {
+        ...noLink,
+        links: [{ url: 'javascript:alert(1)' }],
+      });
+      expect(bad.status).toBe(400);
+      expect(JSON.stringify(bad.body.errors)).toContain('links[0].url');
+      expect(await reportsOf(ky, unitA)).toHaveLength(0);
+
+      const ok = await send('dirA', 'post', saveUrl(ky, unitA, '/submit'), {
+        ...noLink,
+        links: [{ url: 'https://example.org/report', label: 'Report' }],
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.body.data.status).toBe('SUBMITTED');
+
+      // R2 returns the stored link (every signed-in user reads it).
+      const page = await send('outsider', 'get', `${BASE}/${ky}`);
+      expect(page.status).toBe(200);
+      const report = page.body.data.reports.find(
+        (r: { id: number }) => r.id === unitA,
+      );
+      expect(report.evidence).toEqual([
+        {
+          id: expect.any(Number),
+          url: 'https://example.org/report',
+          label: 'Report',
+        },
+      ]);
     });
 
     it('R5: a unit member reopens its submitted report; outsiders, a user without a carnet and the machine token get 403; the switch off is 409 for the unit and 200 for ODS', async () => {

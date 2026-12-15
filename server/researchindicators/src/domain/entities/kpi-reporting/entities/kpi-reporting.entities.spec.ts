@@ -2,6 +2,7 @@
 import { getMetadataArgsStorage } from 'typeorm';
 import { AuditableEntity } from '../../../shared/global-dto/auditable.entity';
 import { KpiReport } from './kpi-report.entity';
+import { KpiReportEvidence } from './kpi-report-evidence.entity';
 import { KpiReportHistory } from './kpi-report-history.entity';
 import { KpiSharedContribution } from './kpi-shared-contribution.entity';
 import { KpiSharedContributionUnit } from './kpi-shared-contribution-unit.entity';
@@ -146,5 +147,49 @@ describe('Shared contribution entity metadata (T-17, design 3.2)', () => {
       'CASCADE',
     );
     expect(onDelete(KpiSharedContributionUnit, 'org_unit')).toBe('RESTRICT');
+  });
+});
+
+describe('Evidence entity metadata (T-22, design 3.2)', () => {
+  it('maps the table, extends AuditableEntity and ships LINK columns only', () => {
+    expect(table(KpiReportEvidence)).toBe('institutional_kpi_report_evidence');
+    expect(new KpiReportEvidence()).toBeInstanceOf(AuditableEntity);
+    expect(
+      Object.values(col(KpiReportEvidence, 'kind')?.enum as object),
+    ).toEqual(['LINK']);
+    const props = storage.columns
+      .filter((c) => c.target === KpiReportEvidence)
+      .map((c) => c.propertyName);
+    expect(props).toEqual(
+      expect.arrayContaining([
+        'report_id',
+        'kind',
+        'url',
+        'label',
+        'added_by',
+        'added_at',
+      ]),
+    );
+    expect(props).not.toContain('drive_item_id');
+    expect(props).not.toContain('file_name');
+  });
+
+  it('url is NOT NULL varchar(2048), label is nullable varchar(255)', () => {
+    expect(col(KpiReportEvidence, 'url')).toMatchObject({
+      type: 'varchar',
+      length: 2048,
+    });
+    expect(col(KpiReportEvidence, 'url')?.nullable).toBeUndefined();
+    expect(col(KpiReportEvidence, 'label')).toMatchObject({
+      length: 255,
+      nullable: true,
+    });
+  });
+
+  it('cascades from the report and names the foreign key', () => {
+    expect(onDelete(KpiReportEvidence, 'report')).toBe('CASCADE');
+    expect(joins(KpiReportEvidence)).toEqual([
+      ['report_id', 'FK_ikpire_report_id'],
+    ]);
   });
 });

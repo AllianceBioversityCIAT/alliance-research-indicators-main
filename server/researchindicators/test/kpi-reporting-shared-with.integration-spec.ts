@@ -49,6 +49,8 @@ import {
  */
 
 const PREFIX = '__KR18_';
+/** Every submit needs one evidence link (R-RPT-007, I3). */
+const LINK = { url: 'https://example.org/evidence' };
 const USER_BASE = 9118000000;
 const UOM_COUNT = 2;
 const L2 = 21;
@@ -397,8 +399,12 @@ describe('Shared with my unit, descendants and reciprocal warnings (kpi-reportin
         entry(4, [africa], 'Done with Africa'),
         entry(3, [other], 'Done with Other'),
       ],
+      links: [LINK],
     });
-    await write.submit(dirAfrica, ky, africa, { rowVersion: 1 });
+    await write.submit(dirAfrica, ky, africa, {
+      rowVersion: 1,
+      links: [LINK],
+    });
     const submitted = await read.page(dirAfrica, ky, africa);
     expect(submitted.sharedWithMe.map((e) => e.status)).toEqual(['SUBMITTED']);
     // 7 (SPEC) + 10 (Africa): the 4 shared with Africa is not added again.
@@ -577,6 +583,7 @@ describe('Shared with my unit, descendants and reciprocal warnings (kpi-reportin
     const africaSubmit = await write.submit(dirAfrica, ky, africa, {
       rowVersion: 1,
       sharedContributions: [entry(4, [spec])],
+      links: [LINK],
     });
     expect(africaSubmit.status).toBe('SUBMITTED');
     expect(africaSubmit.warnings).toEqual([
@@ -584,6 +591,7 @@ describe('Shared with my unit, descendants and reciprocal warnings (kpi-reportin
     ]);
     const specSubmit = await write.submit(dirSpec, ky, spec, {
       rowVersion: 1,
+      links: [LINK],
     });
     expect(specSubmit.status).toBe('SUBMITTED');
     // SPEC's own submit sees Africa's reciprocal entry (any status).
