@@ -48,6 +48,12 @@ export class AllianceUserStaff extends AuditableEntity {
   })
   position?: string;
 
+  @Column('text', {
+    name: 'orcidId',
+    nullable: true,
+  })
+  orcidId?: string;
+
   @OneToMany(() => ResultUser, (result_user) => result_user.user)
   result_users!: ResultUser[];
 

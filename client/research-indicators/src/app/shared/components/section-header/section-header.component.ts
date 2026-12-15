@@ -23,7 +23,8 @@ import { PLATFORM_CODES } from '@shared/constants/platform-codes';
 import {
   getStarReportViewerUrl,
   isStarPdfReportEligibleFromResultId,
-  openStarPdfReportInNewTab
+  openStarPdfReportInNewTab,
+  STAR_PDF_COMING_SOON_TOOLTIP
 } from '@shared/utils/star-pdf-report.util';
 import { isOicrTemplateDownloadHidden } from '@shared/utils/oicr-template-download.util';
 
@@ -75,10 +76,18 @@ export class SectionHeaderComponent implements OnDestroy, AfterViewInit, OnInit 
     if (statusId === PUBLISHED_STATUS_ID) return false;
     return this.cache.isMyResult() || this.rolesService.isAdmin() || OPEN_DELETE_STATUS_IDS.includes(statusId);
   });
+  // H36 — every STAR result shows the PDF icon. Indicators without a report yet get it
+  // greyed out with a "Coming soon" tooltip, instead of hiding it with no explanation.
   showStarPdfReport = computed(() => {
     const resultId = this.cache.currentResultId() || this.currentResultId();
-    return isStarPdfReportEligibleFromResultId(this.cache.currentMetadata()?.indicator_id, resultId);
+    return String(resultId ?? '').trim().toUpperCase().startsWith(`${PLATFORM_CODES.STAR}-`);
   });
+  starPdfReportDisabled = computed(() => {
+    const indicatorId = this.cache.currentMetadata()?.indicator_id;
+    const resultId = this.cache.currentResultId() || this.currentResultId();
+    return !isStarPdfReportEligibleFromResultId(indicatorId, resultId);
+  });
+  readonly starPdfComingSoonTooltip = STAR_PDF_COMING_SOON_TOOLTIP;
   /** OICR results only, and only when the portfolio resolves to 1 or 2. */
   showOicrTemplateDownload = computed(() => {
     const metadata = this.cache.currentMetadata();

@@ -58,12 +58,17 @@ export interface Lever {
   icon?: string;
   short_name?: string;
   other_names?: string;
+  full_name?: string;
+  /** Set when the selected item's control-list entry is inactive (see catalog-relation.util). */
+  is_catalog_inactive?: boolean;
 }
 /** Saved on result; list rows from GET lever-strategic-outcome/by-lever/:lever_id also include id + strategic_outcome. */
 export interface LeverStrategicOutcome {
   lever_strategic_outcome_id: number;
   id?: number;
   strategic_outcome?: string;
+  /** Set when the selected item's control-list entry is inactive (see catalog-relation.util). */
+  is_catalog_inactive?: boolean;
 }
 export interface StepTwo {
   primary_lever: Lever[];
@@ -117,12 +122,34 @@ export interface PatchOicr {
   result_impact_areas?: ResultImpactArea[];
   for_external_use: boolean;
   for_external_use_description: string;
+  // OICR Details 2026 (report_year >= 2026) — all optional so 2025 payloads stay as they are.
+  problem_statement?: string;
+  alliance_solution?: string;
+  beneficiaries?: string;
+  outcome_achieved?: string;
+  /** true once the user typed their own "outcome achieved"; false = it follows the Actual count narratives. */
+  outcome_achieved_edited?: boolean;
+  acknowledgments?: string;
+  audiences?: OicrAudienceSelection[];
+  thematic_keywords?: OicrThematicKeywordSelection[];
+}
+
+export interface OicrAudienceSelection {
+  oicr_audience_id: number;
+  name?: string;
+}
+
+export interface OicrThematicKeywordSelection {
+  oicr_thematic_keyword_id: number;
+  name?: string;
 }
 
 export interface QuantificationPayload {
   quantification_number: number | string;
   unit: string;
   description: string;
+  /** Macro-category of the unit (2026 only); `unit` keeps the category, or the free text when this is `Other`. */
+  unit_macro_category?: string | null;
 }
 
 export interface NotableReferencePayload {

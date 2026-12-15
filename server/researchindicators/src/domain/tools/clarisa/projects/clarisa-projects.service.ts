@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -6,8 +7,6 @@ import {
 import { HttpService } from '@nestjs/axios';
 import { Clarisa } from '../clarisa.connection';
 import { ClarisaProject } from './dto/clarisa-project.types';
-import { ClarisaProjectPhasesResponse } from './dto/clarisa-project-phase.types';
-import { MappingPhaseResolver } from './mapping-phase.resolver';
 import {
   ALLIANCE_CENTRE_SET,
   isAllianceProject,
@@ -37,8 +36,15 @@ import { ReportingYearResolver } from '../../../shared/utils/reporting-year.reso
 // instead of leaking an upstream stack trace.
 
 export interface ListBilateralProjectsOptions {
+  /** Carried reporting year (DD-10). Omitted → ReportingYearResolver. */
   phase?: number | string;
   onlyWithSciencePrograms?: boolean;
+}
+
+/** Cohort load for list() and the bilateral export (R-MFE-011, DD-3). */
+export interface BilateralCohort {
+  projects: ClarisaProject[];
+  available: boolean;
 }
 
 @Injectable()
@@ -55,7 +61,6 @@ export class ClarisaProjectsService {
 
   constructor(
     http: HttpService,
-    private readonly phaseResolver: MappingPhaseResolver,
     private readonly reportingYearResolver: ReportingYearResolver,
   ) {
     this.connection = new Clarisa(http);
@@ -80,11 +85,44 @@ export class ClarisaProjectsService {
     );
   }
 
+  /**
+   * Science Programs the picker shows for one project (R-MFE-004, DD-7).
+   * The precomputed flag wins, matching the picker. Each mapping is accepted
+   * through `hasSciencePrograms`, which reads `ENV.BILATERAL_ACCEPTED_SP_STATUSES`.
+   */
+  scienceProgramsFor(project: ClarisaProject): {
+    code: string | undefined;
+    name: string | undefined;
+    portfolio: string | undefined;
+    allocation: number | undefined;
+  }[] {
+    const flagged = (project as { has_science_programs?: boolean })
+      .has_science_programs;
+    const included = flagged ?? this.hasSciencePrograms(project);
+    if (!included) {
+      return [];
+    }
+
+    return (project.project_mappings_array ?? [])
+      .filter((mapping) =>
+        this.hasSciencePrograms({
+          project_mappings_array: [mapping],
+        } as ClarisaProject),
+      )
+      .map((mapping) => ({
+        code: mapping.global_unit_object?.smo_code,
+        name: mapping.global_unit_object?.name,
+        portfolio: mapping.global_unit_object?.portfolio_object?.acronym,
+        allocation: mapping.allocation,
+      }));
+  }
+
   async listBilateralProjects(
     options?: ListBilateralProjectsOptions,
+    limitMs?: number,
   ): Promise<ClarisaProject[]> {
-    const targetPhase = await this.phaseResolver.resolvePhase(options?.phase);
-    const all = await this.getCachedAll();
+    const targetPhase = await this.resolveListingYear(options?.phase);
+    const all = await this.getCachedAll(targetPhase, limitMs);
 
     const eligible = all.filter(
       (p) =>
@@ -112,57 +150,48 @@ export class ClarisaProjectsService {
     return withFlag;
   }
 
-  // @akili-spec docs/specs/bilateral/clarisa-phase-config-variable — T-02 / R-CPC-003, NFR-CPC-002, DD-2, DD-5
+  // @akili-spec docs/specs/bilateral/mapping-filtered-export — T-02 / R-MFE-011, DD-3, DD-12
   //
-  // Returns the distinct phases present in the ELIGIBLE cohort (bilateral +
-  // Alliance), each with a project count, plus a separate count of projects
-  // whose phase is absent — so an admin never sees a year with zero
-  // eligible projects (design.md §6.1 / DD-2).
-  //
-  // Deliberately applies isBilateralFunding + isAllianceProject only — NOT
-  // matchesPhase. Enumerating phases from a phase-filtered cohort
-  // (e.g. listBilateralProjects()) would be circular: it would only ever
-  // surface the phase already selected. Reads getCachedAll() directly so
-  // no additional CLARISA call is made (NFR-CPC-002).
-  async getEligiblePhases(): Promise<ClarisaProjectPhasesResponse> {
-    const all = await this.getCachedAll();
-    const eligible = all.filter(
-      (p) => isBilateralFunding(p.source_of_funding) && isAllianceProject(p),
-    );
-
-    const counts = new Map<number, number>();
-    let phaseAbsentCount = 0;
-
-    for (const p of eligible) {
-      const phase = p.phase;
-      const isBlank =
-        phase === null ||
-        phase === undefined ||
-        (typeof phase === 'string' && phase.trim() === '');
-      if (isBlank) {
-        phaseAbsentCount++;
-        continue;
-      }
-
-      const numericPhase = Number(phase);
-      if (Number.isNaN(numericPhase)) {
-        phaseAbsentCount++;
-        continue;
-      }
-
-      counts.set(numericPhase, (counts.get(numericPhase) ?? 0) + 1);
+  // The one cohort load for list() and the export. Every failure, including a
+  // malformed (non-array) feed, reports `available: false`. `limitMs` races
+  // only the CLARISA request; list() passes none. No call deduplication.
+  async loadBilateralCohort(
+    phase: number | string,
+    limitMs?: number,
+  ): Promise<BilateralCohort> {
+    try {
+      const projects = await this.listBilateralProjects({ phase }, limitMs);
+      return { projects, available: true };
+    } catch {
+      return { projects: [], available: false };
     }
+  }
 
-    const phases = Array.from(counts.entries())
-      .map(([phase, count]) => ({ phase, count }))
-      .sort((a, b) => b.phase - a.phase);
-
-    return { phases, phaseAbsentCount };
+  /**
+   * Carried year wins (DD-10). Otherwise the reporting-year resolver.
+   * A non-numeric carried year is the same 400 the old resolver raised.
+   */
+  private async resolveListingYear(carried?: number | string): Promise<number> {
+    if (
+      carried !== undefined &&
+      carried !== null &&
+      String(carried).trim() !== ''
+    ) {
+      const parsed = Number(carried);
+      if (Number.isNaN(parsed) || !Number.isFinite(parsed)) {
+        throw new BadRequestException(
+          `Invalid phase "${carried}": must be a numeric value.`,
+        );
+      }
+      return parsed;
+    }
+    return this.reportingYearResolver.resolve();
   }
 
   async findProjectById(id: number): Promise<ClarisaProject | null> {
     if (!Number.isFinite(id)) return null;
-    const all = await this.getCachedAll();
+    const year = await this.reportingYearResolver.resolve();
+    const all = await this.getCachedAll(year);
     return all.find((p) => p.id === id) ?? null;
   }
 
@@ -172,7 +201,8 @@ export class ClarisaProjectsService {
   ): Promise<ClarisaProject | null> {
     const { normalized } = normalizeExternalCode(externalCode);
     if (!normalized) return null;
-    const all = await this.getCachedAll();
+    const year = await this.reportingYearResolver.resolve();
+    const all = await this.getCachedAll(year);
     return (
       all.find(
         (p) => normalizeExternalCode(p.external_code).normalized === normalized,
@@ -181,13 +211,13 @@ export class ClarisaProjectsService {
   }
 
   // @sdd-spec docs/specs/bilateral/clarisa-project-automapping — T-02 / R-CPA-002
-  async listProjectsForCoverage(phase?: number | string): Promise<{
+  async listProjectsForCoverage(): Promise<{
     all: ClarisaProject[];
     slice: ClarisaProject[];
     phaseUsed: number;
   }> {
-    const targetPhase = await this.phaseResolver.resolvePhase(phase);
-    const all = await this.getCachedAll();
+    const targetPhase = await this.resolveListingYear();
+    const all = await this.getCachedAll(targetPhase);
 
     const slice = all.filter((p) => {
       if (
@@ -230,9 +260,45 @@ export class ClarisaProjectsService {
     this.cache = null;
   }
 
-  private async getCachedAll(): Promise<ClarisaProject[]> {
+  /**
+   * Races only the CLARISA request. A timeout rejects into `getCachedAll`'s
+   * catch, so a same-phase stale feed is served and any other cache is not.
+   * The abandoned request is left to settle and is not deduplicated.
+   */
+  private async fetchClarisaProjects(
+    path: string,
+    limitMs?: number,
+  ): Promise<ClarisaProject[]> {
+    const request = this.connection.get<ClarisaProject[]>(path);
+    if (limitMs == null) {
+      return request;
+    }
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error('CLARISA cohort load timed out'));
+      }, limitMs);
+    });
+
+    // A late rejection of the abandoned request must not surface unhandled.
+    // Promise.race still observes `request` itself.
+    void request.catch(() => undefined);
+
+    try {
+      return await Promise.race([request, timeout]);
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+    }
+  }
+
+  private async getCachedAll(
+    phase: number,
+    limitMs?: number,
+  ): Promise<ClarisaProject[]> {
     const now = Date.now();
-    const phase = await this.reportingYearResolver.resolve();
     if (
       this.cache?.phase === phase &&
       now - this.cache.fetchedAt < this.TTL_MS
@@ -241,14 +307,15 @@ export class ClarisaProjectsService {
     }
 
     try {
-      // `phase` is the reporting year the resolver just read, the same year
-      // TocIntegrationService sends. It is always sent. The cache records
-      // that phase: a different phase is a miss, so a year change cannot be
-      // served from another year's feed. On upstream error a cached feed is
-      // served only when its phase matches; a mismatch falls through to the
-      // cold-cache 503 below.
+      // `phase` is the year the caller already resolved: the carried year
+      // for a listing, otherwise the reporting-year resolver. It is always
+      // sent. The cache records that phase: a different phase is a miss, so
+      // a year change cannot be served from another year's feed. On upstream
+      // error a cached feed is served only when its phase matches; a
+      // mismatch falls through to the cold-cache 503 below. A `limitMs`
+      // timeout is the same kind of error: same-phase stale feed, or 503.
       const path = `api/projects?phase=${encodeURIComponent(String(phase))}`;
-      const data = await this.connection.get<ClarisaProject[]>(path);
+      const data = await this.fetchClarisaProjects(path, limitMs);
       this.cache = { data, fetchedAt: now, phase };
 
       let sourceCenterCount = 0;

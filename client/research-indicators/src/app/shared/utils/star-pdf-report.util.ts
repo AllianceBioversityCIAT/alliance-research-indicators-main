@@ -4,6 +4,9 @@ export const CAPACITY_SHARING_INDICATOR_ID = 1;
 export const INNOVATION_DEVELOPMENT_INDICATOR_ID = 2;
 export const POLICY_CHANGE_INDICATOR_ID = 4;
 
+/** Tooltip of the greyed PDF icon on STAR results whose indicator has no report yet (H36). */
+export const STAR_PDF_COMING_SOON_TOOLTIP = 'Coming soon';
+
 export type StarPdfReportName = 'cap_sharing' | 'inn_dev' | 'policy_change';
 export type StarResultCodeValue = number | string;
 export type StarResultIdValue = string | number | null;

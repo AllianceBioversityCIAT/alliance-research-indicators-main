@@ -1,19 +1,24 @@
 import { DataSource, EntityManager } from 'typeorm';
 import { AppConfigKey } from '../../app-config/enum/app-config-key.enum';
 import { LoggerUtil } from '../../../shared/utils/logger.util';
-import { ReportingYearResolver } from '../../../shared/utils/reporting-year.resolver';
+import {
+  currentReportingYearSql,
+  ReportingYearResolver,
+} from '../../../shared/utils/reporting-year.resolver';
 import { PrmsSyncOutcome } from '../../../tools/prms-normalizer/enum/prms-sync-outcome.enum';
 import { PolicyTypesEnum } from '../../policy-types/enum/policy-types.enum';
 import {
   PRMS_IN_FLIGHT_LIVE_WINDOW_MS,
   PRMS_TRANSPORT_CEILING_MS,
 } from '../result-prms-sync.constants';
+import { PrmsPushStatusReader } from '../prms-push-status.reader';
 import { ResultPrmsSyncLogRepository } from './result-prms-sync-log.repository';
 
 describe('ResultPrmsSyncLogRepository', () => {
   let query: jest.Mock;
   let transactionQuery: jest.Mock;
   let resolveYear: jest.Mock;
+  let pushStatusRead: jest.Mock;
   let repository: ResultPrmsSyncLogRepository;
   let manager: Pick<EntityManager, 'query'>;
 
@@ -21,6 +26,11 @@ describe('ResultPrmsSyncLogRepository', () => {
     query = jest.fn();
     transactionQuery = jest.fn();
     resolveYear = jest.fn().mockResolvedValue(2026);
+    pushStatusRead = jest.fn().mockResolvedValue({
+      year: 2026,
+      status: 'never_pushed',
+      resubmittable: true,
+    });
     manager = { query: transactionQuery };
     const dataSource = {
       query,
@@ -28,9 +38,11 @@ describe('ResultPrmsSyncLogRepository', () => {
         work(manager as EntityManager),
       ),
     } as unknown as DataSource;
-    repository = new ResultPrmsSyncLogRepository(dataSource, {
-      resolve: resolveYear,
-    } as unknown as ReportingYearResolver);
+    repository = new ResultPrmsSyncLogRepository(
+      dataSource,
+      { resolve: resolveYear } as unknown as ReportingYearResolver,
+      { read: pushStatusRead } as unknown as PrmsPushStatusReader,
+    );
   });
 
   const claim = (now = new Date('2026-09-15T12:00:00.000Z')) =>
@@ -576,9 +588,14 @@ describe('ResultPrmsSyncLogRepository', () => {
     };
 
     const flagCall = () =>
-      query.mock.calls.find((call) =>
-        String(call[0]).includes('FROM app_config'),
-      );
+      query.mock.calls.find((call) => {
+        const sql = String(call[0]);
+        // The gate snapshot now embeds currentReportingYearSql, which also
+        // reads app_config. The button read is the one that binds `key`.
+        return (
+          sql.includes('FROM app_config') && sql.includes('WHERE `key` = ?')
+        );
+      });
 
     it('stores disabled only when simple_value is the exact disable string', async () => {
       query
@@ -633,6 +650,78 @@ describe('ResultPrmsSyncLogRepository', () => {
       policy_type_id: null,
     };
 
+    it('loadGateSnapshot fills prms_push_status from the reader using the row platform and report_year_id', async () => {
+      query.mockResolvedValueOnce([
+        {
+          ...snapshotRow,
+          platform_code: null,
+          report_year_id: 2026,
+          result_official_code: 1001,
+        },
+      ]);
+      pushStatusRead.mockResolvedValue({
+        year: 2026,
+        status: 'pending_review',
+        resubmittable: false,
+      });
+
+      const snapshot = await repository.loadGateSnapshot(555);
+
+      expect(pushStatusRead).toHaveBeenCalledWith({
+        platformCode: 'STAR',
+        resultOfficialCode: '1001',
+        year: 2026,
+      });
+      expect(snapshot.prms_push_status).toEqual({
+        year: 2026,
+        status: 'pending_review',
+        resubmittable: false,
+      });
+    });
+
+    it('loadGateSnapshot passes a non-null platform_code through to the reader', async () => {
+      query.mockResolvedValueOnce([
+        {
+          ...snapshotRow,
+          platform_code: 'TIP',
+          report_year_id: 2025,
+          result_official_code: 19949,
+        },
+      ]);
+
+      await repository.loadGateSnapshot(555);
+
+      expect(pushStatusRead).toHaveBeenCalledWith({
+        platformCode: 'TIP',
+        resultOfficialCode: '19949',
+        year: 2025,
+      });
+    });
+
+    it('loadGateSnapshot does not call the reader when no result row exists', async () => {
+      query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+      const snapshot = await repository.loadGateSnapshot(555);
+
+      expect(snapshot.exists).toBe(false);
+      expect(snapshot.prms_push_status).toBeUndefined();
+      expect(pushStatusRead).not.toHaveBeenCalled();
+    });
+
+    it('loadGateSnapshot propagates a reader error', async () => {
+      query.mockResolvedValueOnce([
+        {
+          ...snapshotRow,
+          platform_code: 'STAR',
+          report_year_id: 2026,
+        },
+      ]);
+      const readError = new Error('history unread');
+      pushStatusRead.mockRejectedValue(readError);
+
+      await expect(repository.loadGateSnapshot(555)).rejects.toBe(readError);
+    });
+
     it('loadGateSnapshot selects r.platform_code and maps it, and does not set origin', async () => {
       query.mockResolvedValueOnce([
         {
@@ -662,6 +751,11 @@ describe('ResultPrmsSyncLogRepository', () => {
 
       const selectSql = query.mock.calls[0][0] as string;
       expect(selectSql).toContain('r.report_year_id');
+      expect(selectSql).toContain('bpm.reporting_year');
+      expect(selectSql).toContain(currentReportingYearSql);
+      expect(selectSql).toMatch(
+        /OR EXISTS \(\s*SELECT 1 FROM bilateral_project_mapping bpm\s*WHERE bpm\.agresso_agreement_id = ac\.agreement_id\s*AND bpm\.is_active = 1\s*AND bpm\.reporting_year =/,
+      );
       expect(snapshot.report_year).toBe(2025);
       expect(snapshot.reporting_year).toBe(2027);
     });

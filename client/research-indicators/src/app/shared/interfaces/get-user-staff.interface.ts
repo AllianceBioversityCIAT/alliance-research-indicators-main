@@ -11,4 +11,6 @@ export interface UserStaff {
   full_name?: string;
   user_id?: string;
   _search?: string;
+  /** ORCID iD from Agresso, when the person has one. */
+  orcidId?: string | null;
 }
