@@ -503,7 +503,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-24 — I3 Playwright, HITL, docs, opening rule
-- **Status:** todo · **Size:** S · **Depends:** T-23
+- **Status:** done (2026-12-15, Reviewer PASS + owner HITL on Dev) · **Size:** S · **Depends:** T-23
 - **Requirements:** R-RPT-024 Details (the switch is not turned on in production before I3 is deployed there — hand-over); NFR-RPT-006 (evidence-link flows)
 - **Design:** §11 (I3 may turn the switch on once deployed)
 - **Scope:** Playwright: add link, remove link, submit with one link, submit without → the message; owner HITL on Dev; hand-over note naming the opening rule (D-14) and that file upload is parked (T-21). `docs/infrastructure.md` is **not** changed (SharePoint parked).
