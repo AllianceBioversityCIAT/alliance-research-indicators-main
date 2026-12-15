@@ -1022,3 +1022,734 @@
 - **Published chip colour (T-12 ADVISORY 1):** the owner approved the screens as they saw them and asked for no colour change. The green Submitted pair is recorded in `design.md` §8.2 as the Published chip pair (execute-time spec edit; it fills a gap and changes no requirement).
 - **Commits:** two commits, one per task. Each was built from a snapshot of the working tree taken when that task's review closed (`git write-tree` on a temporary index). T-15's later uncommitted work, which replaced the T-13 page placeholder and extended `status-chip`, is therefore in neither commit.
 - **Still open, owner questions:** the badge text for an ODS editor with no units (T-13 ADVISORY 4, needed by T-14).
+
+### T-15 — S2 KPI page — attempt 1 FAIL (rework in progress)
+
+- **Date:** 2026-12-14
+- **Attempt 1:**
+  - Implementer: sonnet, effort high. 46 calls, 224,434 tokens, ended complete.
+  - Reviewer: opus, checklist.
+- **Files (attempt 1):** under `…/institutional-indicators/report-kpis/`:
+  - New: `kpi-report-page/kpi-report-page.component.{html,scss,spec.ts}`, `kpi-report-page/report-page.util{,.spec}.ts`, `components/report-form/*`, `components/other-department-card/*`.
+  - Modified: `kpi-report-page/kpi-report-page.component.ts` (was the T-13 placeholder), `components/status-chip/status-chip.component{,.spec}.ts` (optional `serverText`).
+- **Implementer verification:** 434 suites, 10310 tests; lint green.
+- **Reds (observed):**
+  - Falsifier 1, removing `[serverText]`: 2 tests went red. One expected "Complete · 2 of 2" and received "Partial".
+  - Falsifier 2, `[showEdit]="true"`: the unit-member card spec expected 0 and received 3.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `Test Suites: 434 passed, 434 total` / `Tests: 10310 passed, 10310 total`.
+  - Lint passes.
+  - The hex grep returns no hit.
+- **Reviewer verdict: FAIL** (verbatim):
+  > 1. **Discovered Issue:** The *Unit not contributing* state is unreachable in real use. `notContributing` in `kpi-report-page.component.ts` requires `this.pickedUnitId() === null`. But the server returns `selectedUnit.contributes === false` only when the caller passes `?unitId=`. In `report-read.service.ts`, `selectedId = unitId ?? <caller's first contributing unit>`, and with no query a non-contributing caller gets `selectedUnit: null`. `ngOnInit` copies `?unitId=` into `pickedUnitId`, so whenever the server sends a non-contributing unit the guard hides it. The page then shows "Choose a department to view or edit its report." instead of the required sentence. The spec "Unit not contributing: the sentence, and no form" mounts `selectedUnit {id 9, contributes:false}` with no query, which the server cannot produce, so the test is green for the wrong reason.
+  >    - **Violated Rule:** `requirements.md` R-RPT-014, States: *"Unit not contributing: '<unit> does not contribute to this KPI. You can view every department's report but cannot edit it.'"*; AC.1 *"Each state renders for its persona"*; design §8.1 *"Each state from R-RPT-014 has its own template branch and a test."*
+  >    - **Remediation Suggestion:** Base the check on the server's selection, not on whether the user picked something. For example: `page.selectedUnit?.contributes === false && page.selectedUnit.id === this.selectedUnitId() && this.myReport() === null`. Rewrite the test so it feeds a real server combination: `query: { unitId: '9' }` together with R2 `selectedUnit {id: 9, contributes: false}`. Assert both that `GET_KpiReportPage` was called with `(7, 9)` and that the sentence renders. Run a falsifier: put the old guard back and confirm the new test goes red.
+- **ADVISORY (attempt 1):**
+  1. **Spec gap, reachable:** R2 `PageReport` has no submitter name. After an ODS **Save changes** on a submitted report, the locked summary reads "Submitted on … by <admin>". R-RPT-007 requires the submitter, but the server stores `submitted_by` and does not send it. This is a server contract follow-up in the T-09 area. **Owner decision pending.**
+  2. Implementer assumption 4 is acceptable: PrimeNG controls are used instead of `app-input`, and the headings do not use `.section-title`. Suggested record: a row in the §8.2 mockup-deviation table.
+  3. A member of a non-contributing unit arriving without `?unitId=` sees "Choose a department…" with nothing to choose. This is carried into attempt 2 as `[advisory-grade]`.
+  4. `pickUnit` does not re-read R2 with `unitId`. That is harmless in I1; I2's `sharedWithMe` will need it. **Forward pointer T-19.**
+  5. Dark theme: `--ac-white-1` and `--ac-grey-900` collide. This is an existing repo pattern and out of scope.
+  6. `ng build` style budget not measured. The Leader measures it at the re-run.
+- **Attempt 2:** effort bumped high → xhigh (rework rule). The full FAIL report was passed verbatim.
+
+### T-15 — S2 KPI page — PASS on attempt 2 (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Attempts:** 2. Attempt 1 FAIL is recorded above.
+- **Attempt 2:**
+  - Implementer: sonnet, effort xhigh.
+  - Files changed:
+    - `…/report-kpis/kpi-report-page/kpi-report-page.component.ts`: `notContributing` rewritten.
+    - `…/report-kpis/kpi-report-page/kpi-report-page.component.spec.ts`: the not-contributing test was replaced by two tests whose data the server can produce.
+  - The fix:
+    - **Branch 1**, closing the FAIL: `selectedUnit?.contributes === false && selectedUnit.id === selectedUnitId()`.
+    - **Branch 2**, the `[advisory-grade]` item: R2 `selectedUnit` is null, nothing was picked, the caller is not an editor and no report has `isMine`. The unit named comes from the first entry of R0 `myUnits`. No server change.
+- **Red runs (observed):**
+  - Old guard restored: `✕ Unit not contributing, opened with ?unitId= (the only way R2 returns contributes:false)`. Expected the sentence, received `undefined`. 1 failed, 39 passed.
+  - R0 fallback removed: `✕ Member of a non-contributing unit, no ?unitId=…`. 1 failed, 39 passed.
+  - Both restored. The attempt-1 falsifier paths were not touched.
+- **Implementer verification:**
+  - 433/434 suites, 10298/10298 tests. One suite failed with zero failed tests (`impact-areas.service.spec.ts`), which is the runner flake; it passed alone (13/13).
+  - Lint green. `tsc -p tsconfig.spec.json`: no error in report-kpis.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `Test Suites: 434 passed, 434 total` / `Tests: 10311 passed, 10311 total`.
+  - Lint passes.
+  - `ng build`: Initial total 1.38 MB, under the 2 MB warning. No style-budget warning for any `report-kpis` file.
+  - `alliance-sidebar.component.scss` compiles to 7.58 kB, over the 4 kB warning and under the 8 kB error. It was already over the warning before T-13 (source 7,657 → 7,913 bytes after T-13).
+- **Reviewer (opus, checklist): PASS.**
+  - Branch 1 is driven by the server's selection, and its test is a combination the server can produce. It asserts the call `(7, 9)` and the sentence.
+  - Branch 2 adds no wrong case. Without `unitId`, a null `selectedUnit` with no `isMine` report happens exactly for a member of no contributing unit. `myUnits` is computed for the same reporting year.
+  - The other states did not regress. The named check, conformance to the §8.2 amendment, passes.
+- **ADVISORY (attempt 2):**
+  1. A non-editor with no unit at all (`myUnits: []`) sees "Choose a department…" with no selector. This is reachable, and no R-RPT-014 state covers it. A neutral read-only line was suggested.
+  2. A member of several non-contributing units sees only the first `myUnits` entry named. The sentence is still true.
+  3. A null `reportingYear` would send every non-editor into branch 2. Not reachable: the context load breaks first.
+- **Carried from attempt 1:**
+  - ADVISORY 1, the locked summary naming the admin instead of the submitter, needs a server change. **Owner decision pending.**
+  - ADVISORY 2: mockup deviation, to be recorded at archive.
+  - ADVISORY 4: forward pointer T-19, `pickUnit` must re-read R2 for `sharedWithMe`.
+  - Forward pointer T-14 (Implementer assumption 2): S1 must open S2 with `?unitId=` for a department row. The post-submit banner and *Just updated* belong to S1.
+- **Requirements covered:**
+  - R-RPT-013 Details + AC.1; R-RPT-014 Details + AC.1, every state.
+  - R-RPT-015 Details + AC.1; R-RPT-008 admin-edit UI and AC.2 client half.
+  - R-RPT-007 client half, except the submitter name (advisory 1); R-RPT-005 client half; R-RPT-006 AC.1 client half; R-RPT-010 (server chip text).
+- **spawns:**
+  - Implementer attempt 1: 46 calls, 224,434 tokens, ended complete.
+  - Reviewer attempt 1: 20 calls, 130,246 tokens, ended FAIL.
+  - Implementer attempt 2: 13 calls, 138,041 tokens, ended complete.
+  - Reviewer attempt 2: not reported by host, ended PASS.
+- **Budget running totals:**
+  - Tasks: 14 of 27, counting T-15 as reviewed.
+  - LOC: about 16,400 (T-15 is about +2,100).
+  - Review rounds: 20.
+  - The proportional allowance at 14/27 is about 12,440 LOC and 20.2 rounds, so LOC is about +32% and rounds are on plan. The tripwire check is at T-16.
+- **Still owed before the commit:** owner visual approval against `mockup/s2-kpi-page-submitted.jpg` and `s2-kpi-page-shared-with.jpg` (the parts outside *Shared with*).
+- **Approval gate:** routine progress is auto-approved under the owner's standing rule. The visual stop waits for the owner.
+
+### T-11 — Playwright setup, sign-in and a smoke test — IN PROGRESS (blocked on owner sign-in)
+
+- **Date:** 2026-12-14
+- **P-24 decision:** owner, in chat on 2026-12-14: *"para T-11 usa la opción 1"*. The session comes from a `storageState` saved after one manual SSO sign-in. The stub route is not built.
+- **Attempt 1:** Implementer sonnet, effort medium. 20 calls, 103,435 tokens. It ended partial: the report carried `Not Done` with a blocker.
+- **Files changed** (all under `client/research-indicators/`):
+  - New:
+    - `playwright.config.ts`, with three projects:
+      - `setup`: headed, 1440×900.
+      - `desktop-1024`: 1024×800.
+      - `desktop-1440`: 1440×900.
+      - The state file is `e2e/.auth/user.json`. `baseURL` is `http://localhost:4200`, overridable with `E2E_BASE_URL`.
+    - `e2e/auth.setup.ts`: waits up to 5 min for the human sign-in, then saves the state. It never types or stores credentials.
+    - `e2e/smoke.spec.ts`: asserts the header "Welcome, <name>" (Disqualifier guard), `.sidebar` visible and `.sidebar-title` "RESOURCES", after `document.fonts.ready`. *(Superseded by continuation 1 below: the sidebar assertion is now scoped to `alliance-sidebar` and checks text, not visibility.)*
+    - `e2e/tsconfig.json`
+    - `e2e/README.md`
+  - Modified:
+    - `package.json`: devDeps `@playwright/test ^1.66.0` and `@axe-core/playwright ^4.14.1`; scripts `e2e` and `e2e:auth`.
+    - `package-lock.json`
+    - `jest.config.ts`: `<rootDir>/e2e/` added to `testPathIgnorePatterns`.
+    - `.gitignore`: `/e2e/.auth/`, `/e2e/.results/`, `/playwright-report/`.
+  - Not changed: `tsconfig.app.json` and `tsconfig.spec.json`. They already include only `src/**`.
+- **Deviation:** the viewport projects do not declare `dependencies: ['setup']`. Declaring it would force the 5-minute headed sign-in on every run, so the sign-in is a separate script. Accepted: this narrows the run and adds no scope.
+- **Baseline red:** the grep for `playwright` returned 0 hits before the change, as tasks.md says.
+- **Before and after:**
+  - `npm test`: 434 suites / 10311 tests before. After: 432 passed, plus 2 suites (`organizational-structure.component.spec.ts`, `jwt.interceptor.spec.ts`) that failed with zero failed tests, which is the runner flake. Re-run alone, they passed (74 tests). The total reconciles to 10311.
+  - `ng build`: Initial total 1.38 MB before and after.
+  - Lint passes.
+  - `npx tsc -p e2e/tsconfig.json` exits 0.
+- **`npx playwright test --list`:** 3 tests. `[setup] › manual SSO sign-in…` and `[desktop-1024|1440] › smoke.spec.ts › platform home renders the sidebar for a signed-in user`.
+- **Environment side effect:**
+  - `npm i -D` removed the native build of `node_modules/canvas`. With the binary missing, jsdom crashed with `Cannot find module '../build/Release/canvas.node'`.
+  - The Implementer moved the folder out of `node_modules`, to the session scratchpad.
+  - The Leader checked: `npm ls canvas` reports `(empty)`. `canvas` is not in `package.json` or the dependency tree, so it was an extraneous leftover, and jsdom runs without it.
+  - Risk: if a later install recreates a `canvas` folder without the binary, delete it.
+- **Not done** (owed; KZ-014, nothing asserted):
+  - The owner signs in with `npm run e2e:auth` on the native stack.
+  - Then `npm run e2e` gives the green run, expected 2 passed.
+  - The falsifier changes 'RESOURCES' to 'NOPE', expecting 2 failures quoted, then is restored and green.
+- **UNVERIFIED:**
+  - That `storageState` captures the Cognito session. If the tokens live in sessionStorage, the session cannot be reused, which is a Pivot.
+  - The sidebar at 1024 px, given the `hasSmallScreen` mode.
+- **Evidence re-run and Reviewer:** deferred until the sign-in and smoke run exist.
+- **QA hand-off stop:** owner rule from 2026-12-14. Point A (T-01…T-12, commit `98c83f655`) was announced. No new task starts until the owner confirms the Dev deploy.
+- **Point A in Dev:** owner, 2026-12-14: "ya quedo en dev puedes seguir". Execution resumes with T-14.
+
+### T-14 — S1 Report KPIs home — attempt 1 FAIL (rework in progress)
+
+- **Date:** 2026-12-14
+- **Attempt 1:**
+  - Implementer: sonnet, effort high. 34 calls, 232,565 tokens, ended partial (assumption 1 is a cross-task gap, see below).
+  - Reviewer: opus, checklist.
+- **Files (attempt 1):** under `…/report-kpis/`:
+  - Modified: `report-kpis.component.ts`.
+  - New: `report-kpis.component.{html,scss,spec.ts}`, `report-home.util{,.spec}.ts`, `components/reporting-year-strip/*.{ts,scss}`, `components/department-selector/*.ts`.
+  - Diff: +1820 / −5, taken against the pre-T-14 tree snapshot.
+- **Reds (observed):**
+  - F1, `defaultUnitId` branch disabled: 5 of 35 page tests went red, for example `Expected: 2026, 1 / Received: 2026, null`.
+  - F2, `every` instead of `some`: 2 tests went red (util and page, KPI-003).
+  - Both restored.
+  - Not falsified: Show all and the no-match text.
+- **Evidence re-run (Leader inline): VERIFIED.**
+  - `Test Suites: 1 failed, 435 passed` / `Tests: 10348 passed`. The failed suite, `metadata-panel`, had zero failed tests; re-run alone it gave 4/4. With those, the total of 10352 matches the Implementer.
+  - Lint passes. The hex grep returns no hit.
+  - `ng build`: Initial total 1.38 MB, no budget warning for report-kpis files.
+- **Reviewer verdict: FAIL** (verbatim):
+  > 1. **Discovered Issue:** The search filter is a raw native control (`report-kpis.component.html`, `<input id="homeSearch" type="search" class="filter__input">`), styled by hand in `.filter__input`. The same module's `report-form.component.html:77` already uses `pInputText`.
+  >    * **Violated Rule:** `design.md` §8.2, *STAR form conventions*: "controls are STAR's wrapped PrimeNG components (`app-input`, `dropdown`, `custom-tag`, `custom-progress-bar`), not native controls." §8.3 repeats it: "Native selects and inputs stay in the mockup; the build uses STAR's components (§8.2)."
+  >    * **Remediation Suggestion:** Render the search with `pInputText` (as report-form does), or with STAR's wrapped input if one works without a form body. Then delete the hand-rolled `.filter__input` border, colour and focus rules. Keep `id`, `label for`, `data-testid` and the `(input)` binding so the tests stay valid. `p-select` for the filters and the selector can stay, since this spec has already accepted it as precedent.
+- **The Reviewer confirmed the following against the server:**
+  - The `fakeServer` mirrors `report-read.service.ts` `home()`, so KZ-001 does not apply.
+  - Status filter semantics match per mode.
+  - No numbers are computed on the client.
+  - The selector defaults and the R-RPT-002/003 banners conform.
+  - The heading "KPI Reporting <year>" follows R-RPT-012, which takes precedence over the mockup.
+- **ADVISORY (attempt 1):**
+  1. `history.state.justSubmitted` stays on the history entry, so the banner comes back after a reload or going back. The fix is `history.replaceState` on read or dismiss. Carried into attempt 2 as `[advisory-grade]`.
+  2. Dark mode: `--ac-grey-900` on `--ac-white-1` is about 1:1. This is systemic, in 11 files; to check at the visual review or `/akili-validate`.
+  3. The tile label shows the acronym, not "Your department", for a unit the user cannot edit. Recorded for the owner.
+  4. `pickUnit` does not reset filters or sort; `pickYear` does.
+- **Cross-task gap (Implementer assumption 1):** R-RPT-007 needs the home banner and *Just updated* after a submit. S1 reads `history.state.justSubmitted`, but T-15's S2 never sends it. **Routed as a T-15 follow-up** (an owed item in T-15's own requirements: R-RPT-007 client half), with its own review, after T-14 closes.
+- **Attempt 2:** effort bumped high → xhigh. The FAIL report was passed verbatim.
+
+### T-14 — S1 Report KPIs home — PASS on attempt 2 (awaiting owner visual approval; not committed)
+
+- **Date:** 2026-12-14
+- **Attempts:** 2. Attempt 1 FAIL is recorded above.
+- **Attempt 2:**
+  - Implementer: sonnet, effort xhigh. 13 calls, 103,653 tokens, ended complete.
+  - Files changed:
+    - `report-kpis.component.{html,scss,ts,spec.ts}`: the search uses `pInputText`, and `.filter__input` is deleted. `history.replaceState` clears `justSubmitted` once read, with a new test.
+    - `components/reporting-year-strip/*.{ts,scss}`: the hand-styled native year buttons became `p-selectbutton`, with `optionDisabled` for the next year and `[allowEmpty]="false"`.
+- **Red (observed):** removing the `clearHistoryState()` call turned the new history test red. Restored → green.
+- **Implementer verification:** 436 suites / 10353 tests. Lint clean. tsc reports no error in touched files. `ng build` shows no warning for these files.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `Test Suites: 1 failed, 435 passed` / `Tests: 10348 passed`. The failed suite, `portfolio-2026-sdg-targets.service.spec.ts`, had zero failed tests; re-run alone it gave 5/5. The total of 10353 matches.
+  - Lint passes. The hex grep returns no hit.
+  - `ng build` Initial total 1.38 MB, no report-kpis warning.
+- **Reviewer (opus, checklist): PASS.**
+  - The FAIL is closed, and no new native control was added.
+  - The `p-selectbutton` keeps R-RPT-003 (tags, earlier year read-only, next year disabled) and its keyboard access.
+  - `replaceState` spreads the existing state, so the router's `navigationId` is kept. This is the Reviewer's reading of Angular 19's router, not a run.
+- **ADVISORY (attempt 2):**
+  1. Two nested `role="group"` elements carry the same label, so a screen reader announces "Reporting year" twice.
+  2. The selected-year look now comes from the Aura theme. Check the contrast of the tag inside the selected toggle, in light and dark, at the visual check.
+  3. The §8.2 wording was ambiguous for non-form filters and toggle groups. Fixed by the spec edit below.
+- **Carried from attempt 1:**
+  - Dark-mode `--ac-grey-900` on `--ac-white-1` (systemic).
+  - Tile label for a unit the user cannot edit (owner).
+  - `pickUnit` does not reset filters.
+- **Decisions made:** execute-time spec edit to `design.md` §8.2, STAR form conventions. A clarifying sentence: where a STAR wrapper is bound to the result form machinery or does not fit (page filter, toggle group, stand-alone report field), the PrimeNG component or directive is used directly; never a native control styled by hand. This records what T-15 and T-14 both shipped and both Reviewers accepted; no requirement's meaning changes. Named check for the next Reviewer brief.
+- **Requirements covered:**
+  - R-RPT-012 Details, scenario, AC.1–AC.3 (client).
+  - R-RPT-003 year strip; R-RPT-002 home banner; R-RPT-010; R-RPT-019 badge mounted.
+  - R-RPT-007 receiving half. The sending half is the T-15 follow-up.
+  - NFR-RPT-004 automated part, deferred to T-16.
+- **spawns:**
+  - Implementer attempt 1: 34 calls, 232,565 tokens, ended partial.
+  - Reviewer attempt 1: 20 calls, 126,438 tokens, ended FAIL.
+  - Implementer attempt 2: 13 calls, 103,653 tokens, ended complete.
+  - Reviewer attempt 2: not reported by host, ended PASS.
+- **Budget running totals:**
+  - Tasks: 15 of 27, counting T-14 as reviewed.
+  - LOC: about 18,300 (T-14 is about +1,850; T-11's tooling is about +100).
+  - Review rounds: 22.
+  - The proportional allowance at 15/27 is about 13,330 LOC and 21.7 rounds, so LOC is about +37% and rounds are on plan. The trend is rising again (+32% → +37%). The tripwire check is at T-16; reported to the owner now.
+- **Still owed before the commit:** owner visual approval against `mockup/s1-home-unit.jpg`.
+
+### T-15 — continuation: submit notifies the home (R-RPT-007 AC.2 sending half) — PASS
+
+- **Date:** 2026-12-14
+- **Why:** owed by T-15, since its own requirements carry the R-RPT-007 client half. Surfaced by T-14 Implementer assumption 1. This is a continuation of T-15, not a rework attempt and not a new task.
+- **continuations:** 2.
+  - (1) Send `justSubmitted` on going home after a successful submit.
+  - (2) Leader decision: a successful Reopen clears it, because the report is a Draft again and the banner would be false.
+- **Files changed** (under `…/report-kpis/kpi-report-page/`):
+  - `kpi-report-page.component.ts`: a `justSubmitted` signal armed only on R4 success and cleared on R5 success, a `homeState` computed, `backHome()` with state, and an optional `onSuccess` on `run()`.
+  - `kpi-report-page.component.html`: the breadcrumb gets `[state]="homeState()"`.
+  - `kpi-report-page.component.spec.ts`: 4 tests: Submit then Back; failed submit gives no state; breadcrumb after submit; Submit then Reopen gives no state.
+  - 144-line diff.
+- **Reds (observed):**
+  - `homeState` always undefined: 2 tests went red (one-argument call received; breadcrumb state undefined).
+  - Reopen clear skipped: 1 test went red (`Received: {"justSubmitted": {"kpiCode": "KPI-003", "kpiYearId": 7}}`).
+  - Both restored.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - `Test Suites: 1 failed, 435 passed` / `Tests: 10293 passed`. The failed suite, `alliance-navbar`, had zero failed tests; re-run alone it gave 64/64. The total of 10357 matches the Implementer.
+  - Lint passes.
+- **Reviewer (opus, checklist): PASS, no issues.**
+  - The contract matches S1's read exactly, on both the `navigate` path and the `RouterLink [state]` path.
+  - There is no auto-navigation.
+  - Only a successful submit arms it, and Reopen disarms it.
+  - `kpiCode` is read before the reload.
+- **ADVISORY:** the error-screen *Back to home* also carries the state when a submit succeeded and the reload after it failed. Reachable, and harmless: the report was really submitted.
+- **spawns:** Implementer 11 + 16 calls, 96,454 + 101,218 tokens (two continuations, resumed by message), ended complete. Reviewer not reported by host, ended PASS.
+- **Budget:** review rounds 23. LOC about +150, about 18,450 in total.
+- **T-15 status:** still review PASS. Owner visual approval still owed.
+
+### Owner decisions — 2026-12-14 (Friday deadline)
+
+- **Deadline:** the owner wants the spec finished before **Friday 2026-12-18**.
+- **Visual check, partial:** the owner saw the S1 home in its empty state ("No KPIs are published for 2026 yet", which is correct after the I1 migration) and said it is fine to start. S2 could not be seen, because no KPI-year is published: every 2026 KPI-year is Draft and incomplete, and R2 returns `404` "KPI year not found" for a Draft one.
+- **Commit T-14 and T-15 now:** owner choice. The full visual pass with data moves to T-16 (owner HITL on Dev). Anything found there is fixed in a later commit.
+- **T-17 starts before T-16:** owner choice, a deviation from the approved dependency graph. T-17 is server-only and I1's gate (T-16) waits on the owner's SSO sign-in and a published KPI. Nothing is pushed past point B without the owner.
+- **Fixes requested from the Leader's Chrome check:**
+  1. KPI setup *Data* column: "2 missing" wraps as "missin / g", and the *Objective* header wraps, at 1512 px. This started with T-12's Status column.
+  2. S1 subtitle reads "deadline deadline end of February 2027…". The stored deadline text already starts with "deadline". The client must not repeat the word.
+- **I3 and I4:** the owner has neither SharePoint prerequisites (P-18) nor the Q-13 answer. The plan for Friday is I1 + I2. I3 (T-21…T-24) and I4 (T-25, T-26) stay blocked and are documented as such.
+
+### Owner-requested client fixes (2026-12-14) — PASS, awaiting owner visual approval before commit
+
+- **Scope:** Fix 1, the KPI setup table (T-12 surface): the Data column broke "missin/g" mid-word and the Objective header wrapped badly. Fix 2, the Report KPIs home (T-14 surface): the subtitle read "deadline deadline …" because the stored deadline text already starts with that word.
+- **Attempts:** 1 (akili-implementer, sonnet, medium). **Reviewer:** akili-reviewer (opus): **PASS**, no issues.
+- **Files changed:**
+  - `kpi-setup/components/kpi-table/kpi-table.component.{html,scss}`
+  - `kpi-setup/kpi-setup-list.component.spec.ts`
+  - `report-kpis/report-home.util{,.spec}.ts`
+  - `report-kpis/report-kpis.component.{ts,html,spec.ts}`
+- **Change:**
+  - Fix 1: `overflow-wrap: anywhere` → `break-word`; `kpi-col--objective|data|status` min-widths; Data `nowrap`; table min-width 72rem.
+  - Fix 2: pure `normalizeDeadline` strips a leading whole word "deadline"; one `deadline()` computed feeds both the subtitle and the tile.
+- **Red observed (Implementer):** removing the strip regex failed 4 tests (3 helper cases, plus the page spec counting "deadline" 2 vs 1).
+- **Evidence re-run (Leader, non-author):** **VERIFIED**
+  - jest on report-kpis + kpi-setup: 20 suites / 680 tests passed.
+  - `npx eslint` on both folders: clean.
+  - Implementer full suite: 10354 passed. One SIGSEGV runner flake was re-run green.
+  - `ng build`: no new budget warning.
+  - The full client suite re-measure is deferred until the T-17 server worker reports (concurrency rule).
+- **Leader visual check (Chrome, 1512 px, live Dev data):**
+  - The subtitle reads "Annual report · deadline end of February 2027 (to be confirmed) · …", with one "deadline".
+  - KPI setup: "2 missing", "3 missing" and "4 missing" each sit on one line; the Objective header is on one line; the Status chip fits.
+  - Not checked at 1024 px: the window resize did not apply.
+  - Not checked: dark theme.
+- **ADVISORY (reviewer, recorded only):**
+  - (1) "deadline-driven …" would lose "deadline-".
+  - (2) `overflow-wrap: break-word` applies to every resizable cell, so a long unbroken token can widen the table instead of wrapping.
+  - (3) The repeated `:host ::ng-deep` selectors follow the file's existing pattern.
+- spawns: implementer 13 calls, 100451 tokens, ended complete; reviewer 7 calls, 52950 tokens, ended complete.
+- **Full client suite re-measure (Leader, after the T-17 worker finished):**
+  - 434 of 436 suites passed, 10319 tests passed, 0 failed.
+  - The 2 failed suites were `person-name.util`, `date-format.util`. They are runner flakes, with zero failed tests. Re-run alone, 49/49 passed.
+  - Total 10368, which is the Implementer's 10354 plus the 14 `custom-tag` tests its run lost to a SIGSEGV. **VERIFIED.**
+
+## T-17 — Shared contributions: schema, rules, write, provider count (2026-12-14) — PASS
+
+- **Order deviation:** T-17 was started before T-16, at the owner's decision on 2026-12-14 (Friday deadline; T-16 waits on the owner's SSO sign-in and a published KPI-year).
+- **Attempt 1:** akili-implementer (sonnet, effort high). No client files were touched.
+- **Files:**
+  - New: `db/migrations/1797000000005-createKpiSharedContributions.ts` and its spec in `db/migration-specs/`; `entities/kpi-shared-contribution.entity.ts`; `entities/kpi-shared-contribution-unit.entity.ts`.
+  - Modified: `report-rules{,.spec}.ts`, `report-write.service{,.spec}.ts`, `dto/save-report.dto.ts`, `dto/report-write.dto.spec.ts`, `kpi-report-count.provider.ts`, `kpi-report.calculator{,.spec}.ts`, `entities/kpi-reporting.entities.spec.ts`, `test/kpi-reporting-write.integration-spec.ts`, `test/kpi-reporting-providers.integration-spec.ts`.
+- **P-8 settle check:**
+  - `origin/dev` latest migration: `1797000000004`.
+  - `origin/staging` and `origin/main` latest migration: `1796915981034`.
+  - So `…005` is newest.
+- **Migration:** run on the scratch DB only (`ari_scratch_test`, 127.0.0.1:3307): up, then down, then up again.
+  - FK `report_id` CASCADE, `contribution_id` CASCADE, `org_unit_id` RESTRICT.
+  - Scratch DB is left with `…005` applied.
+- **Reds observed (K-004):**
+  - Rules spec: stub ignoring entries; expected `value_with_entries`, received `[]`.
+  - Service spec: 16 new tests red.
+  - Integration falsifiers on scratch MySQL, each restored after:
+    - (a) `value_with_entries` dropped → 200 instead of 400.
+    - (b) own-unit check dropped → 200.
+    - (c) provider returns 0 → child-4 update 200 instead of 409.
+  - Calculator mutation: 7 + 4 → 10 instead of 11.
+- **Disqualifier:** met. Fixture values 1 and 3 assert 4, never 2.
+- **Evidence re-run (Leader, non-author): VERIFIED.**
+  - Server `npm test -- --silent`: 560 suites / 7365 tests passed.
+  - `npm run test:integration -- kpi-reporting institutional-kpis`: 12 suites / 169 tests passed.
+  - `npx eslint`: clean on all 16 touched files.
+  - `npm run build`: OK.
+  - The Implementer's full integration run had 9 failing non-KPI suites, all pre-existing. Eight are the known `result_id` drift list. `org-structure-lifecycle` was reproduced failing on a clean `7e003a636`.
+- **Reviewers (parallel lens mode, migration surface, akili-reviewer opus ×2):**
+  - Lens A (conformance + reliability + risk): **PASS**.
+  - Lens B (conformance + resilience/data integrity): **PASS**.
+- **Judgment calls, accepted by both reviewers:**
+  - `duplicate_unit`: otherwise the composite primary key gives a 500.
+  - `out_of_range` for a sum ≥ 1e14: protects `decimal(18,4)`.
+  - Missing entry value or description: refused with a 400 at the DTO.
+  - `[]` with no typed value: the derived value is nulled.
+  - Migration `down` refuses while entries exist.
+  - 4 orphan scratch change-log rows deleted; the `afterAll` now cleans up.
+- **Assumptions (Implementer, verbatim summary):**
+  - The R3/R4 response does not carry entries.
+  - The joint-off test turns the KPI-year Draft by SQL.
+  - `test:e2e` was not run (T-17 adds no HTTP surface).
+- **Execute-time spec edit (Leader, 2026-12-14):**
+  - Lens B found that no task returns a unit's own stored entries. T-18's scope had only `sharedWithMe[]`. Without the entries, T-19's editor cannot show saved entries after a reload, and the *Shared with …* card text (R-RPT-015) has no data.
+  - Amended `design.md` §4 R2 row and `tasks.md` T-18 Scope: R2 `reports[].sharedContributions[]`. This fulfils R-RPT-020 and R-RPT-015 and does not change their meaning.
+  - Correction-closure sweep: `reports[]` and `KpiReportPage` appear nowhere else in the spec.
+  - To be carried as a named conformance check into the T-18 Reviewer brief.
+- **Leader-directed fix (KZ-014):**
+  - Lens A showed that the joint-off test comment claims Draft is needed "so completeness does not answer first". In `kpi-write.service.ts` the joint-off check runs first, so the claim is unseen and wrong.
+  - Sent back to the same Implementer: assert the 409 on Published, correct the comments, re-run falsifier (c). Spy restore moved to `try/finally` [advisory-grade].
+  - This is not a FAIL, so no attempt is consumed. Recorded as a continuation.
+- **ADVISORY (recorded only):**
+  - A3: `loadEntries` INNER JOIN hides an entry that has no units. Unreachable, because `unit_required` refuses it.
+  - A4 / B3: float summation drifts near 1e14. No new exposure.
+  - A5: re-ordered entries count as a change; T-19 should send entries in a stable order.
+  - B2: design §5.8 says "one grouped query"; the code runs two queries.
+  - B4: T-20 HITL should cover joint-off on a real Published KPI-year.
+  - B5: `replaceEntries` hard-deletes and does not write `updated_by`. Accepted: the history row's whole-list snapshot is the audit record.
+  - B6: carried-over entries are not re-checked against the year structure. Note for I4 or any future structure-edit path.
+- **continuations: 1** (KZ-014 comment fix + `try/finally` spy restore):
+  - The Implementer observed the ordering: on the **Published** year, 409 `{field:'jointReporting', sharedContributions:1}` with no SQL status change.
+  - With the entry removed, Published is still refused with `published_incomplete`, so only the success half turns the year Draft by SQL, after the Published assertions.
+  - Falsifier (c) re-run against the new assertion: red on `expect(refused.message).toMatchObject({ field: 'jointReporting', sharedContributions: 1 })`. With the count at 0 the response is a 409 `published_incomplete`, so the shape check is the discriminator.
+  - Comments now state only observed behaviour.
+  - Leader re-run: integration on kpi-reporting + institutional-kpis 12 suites / 169 tests passed; eslint clean; the false wording is gone (`grep` returns 0). **VERIFIED.**
+- **spawns:**
+  - implementer 92 calls, 281950 tokens, ended partial (assumptions only);
+  - implementer continuation 5 calls, ended complete (cumulative 293583 tokens);
+  - reviewer lens A 16 calls, 124322 tokens, ended complete;
+  - reviewer lens B 17 calls, 130639 tokens, ended complete.
+- **Requirements covered:** R-RPT-020 server half (AC.1, AC.2), R-RPT-017 AC.1, R-KPI-012 (joint-off fires), A-7, B-7, R-RPT-009 (whole-list history).
+- **Budget running totals:**
+  - Tasks: 16 of 27 (T-17 done; T-16 still owed).
+  - LOC: about 21,100 (the client fixes are about +70; T-17 is about +2,550).
+  - Review rounds: 25 (client fixes 1, T-17 two lenses).
+  - The proportional allowance at 16/27 is about 14,220 LOC and 23.1 rounds, so LOC is about **+48%** and rounds about +8%.
+  - Projection for the in-scope remainder (T-16, T-18, T-19, T-20) is about 7,000 LOC, so about 28,000 for I1+I2 alone against the 24,000 budgeted for all four increments. **Budget tripwire reached — escalated to the owner (not auto-approved).**
+
+### Owner decision — budget tripwire (2026-12-14)
+- The owner accepted the re-sized budget: **≈ 28,000 LOC for I1+I2** ("si dale"), and execution continues with T-18. The next budget check is at the end of T-20 (I2).
+
+## T-18 — Sub-units, *Shared with my unit*, reciprocal warnings (2026-12-14) — PASS
+
+- **Attempts:** 1 (akili-implementer, sonnet, effort high). Server only.
+- **Files:**
+  - `organizational-structure/repositories/org-unit-version.repository.ts` (`findParentLinksCoveringYear`)
+  - `organizational-structure/org-structure-read.service{,.spec}.ts` (`descendants`)
+  - `kpi-reporting/report-rules{,.spec}.ts` (`reciprocalWarnings`)
+  - `kpi-reporting/report-write.service{,.spec}.ts` (`warnings[]` on R3 and R4, also on a no-op save, not on R5)
+  - `kpi-reporting/report-read.service.ts` (R2 `reports[].sharedContributions[]` in position order, and `sharedWithMe[]`)
+  - `kpi-reporting/kpi-reporting.types.ts`, `dto/report-swagger.dto.ts`
+  - new `test/kpi-reporting-shared-with.integration-spec.ts` (6 tests; fixture P→CH→G plus M, F, X)
+- **Reds observed (K-004):**
+  - Stubbed: all 6 new integration tests red. The first run failed on the stub's SQL error and is not counted.
+  - Falsifier 1 (from-year rule like `findActiveChildren`): 2 failed (`+ 2089`; unit F, moved under P only from next year, is counted).
+  - Falsifier 2 (R4 returns no warnings): 1 failed (`Received: undefined`).
+  - Both falsifiers restored, verified by diff.
+- **Generated SQL:** quoted in the Implementer report, from the source templates.
+  - `descendants`: one parameterised query using the covering-year predicate.
+  - Reciprocal warnings and R2: a single join query each. The OR match ("names this unit or a sub-unit") is done in the pure rule, so the SQL has no precedence risk.
+  - The `descendants` SQL runs against real MySQL in the integration suite.
+- **Evidence re-run (Leader, non-author): VERIFIED**
+  - Server `npm test`: 560 / 7371 passed.
+  - Integration (`kpi-reporting institutional-kpis org-structure`): 19 suites passed, 1 failed, 1 skipped. The failure is `org-structure-lifecycle`, `read ECONNRESET`. It is pre-existing: reproduced on a clean `7e003a636` during T-17, and on baseline by the Implementer.
+  - eslint clean on 11 files; build OK.
+- **Hygiene note:** the Implementer used `git stash` (shared stack) to run the baseline. Only `server/researchindicators` was stashed, then restored and dropped. Leader checked `git stash list` afterwards: no entry from this session remains.
+- **Reviewer** (akili-reviewer opus, lens checklist): **PASS**.
+  - The named conformance check on the 2026-12-14 R2 amendment conforms and changes no requirement's meaning.
+- **Implementer assumptions (accepted by the Reviewer):**
+  - The mid-year-inactivation case does not discriminate the two rules; fixture F does.
+  - `sharedWithMe.date` is the sharing report's `last_saved_at`.
+  - `sharedWithMe` ordering is KPI-setup order, then position.
+  - `[]` when no unit is selected or the KPI is not joint.
+  - One warning per matching entry; the label is acronym, else name.
+  - No new unit test for the read service; covered by integration.
+- **Execute-time spec edit (factual correction, Correction Closure):**
+  - Reviewer showed that design §5.7 ("built on `findActiveChildren`") and the T-18 Falsifier/Tests wording contradicted B-4 and the arithmetic. `findActiveChildren` filters only `to > fromYear`, so a mid-year inactivation is counted by both rules.
+  - Corrected `design.md` §5.7 and B-4, and `tasks.md` T-18 Falsifier and Tests, to name the "moved under the parent from next year" case.
+  - Forward sweep: `grep` for the old wording returns 0 outside `execution.md`.
+  - Backward sweep: B-4 and §5.7 are only cited by T-18.
+  - Carry as a named conformance check into the T-19 Reviewer brief.
+- **ADVISORY (recorded only):**
+  - The `kpi-reporting-write.integration-spec.ts` header scope note "without the reciprocal warning (T-18)" is still accurate as a scope note; that coverage lives in the new file.
+  - `expect(queriesBefore).toBeGreaterThan(0)` in `report-write.service.spec.ts` proves nothing.
+  - Warnings are computed inside the write transaction, so a DB fault on that non-blocking read would roll back the save. Needs a DB fault to reach. Risk accepted on record.
+  - The label fallback `acronym ?? name` shows a blank for an empty-string acronym. Not constructed.
+- **spawns:** implementer 52 calls, 244167 tokens, ended partial (assumptions only); reviewer 14 calls, 88364 tokens, ended complete.
+- **Requirements covered:** R-RPT-021 (Details, AC.1, AC.2 server half), R-RPT-022 (Details, AC.1), B-4, B-6, P-12.
+- **Budget running totals:**
+  - Tasks: 17 of 27.
+  - LOC: about 22,500 (T-18 is about +1,380).
+  - Review rounds: 26.
+  - Against the owner-accepted ≈28,000 for I1+I2: remaining T-16, T-19, T-20, projected about 5,500. On plan.
+
+## T-19 — spec gap and owner decision (2026-12-14)
+- **What attempt 1 found (client only, Implementer report):**
+  - R2 does not expose `jointReporting`, so the client cannot choose between the editor and the non-joint text.
+  - The only unit source for the picker is child 4's K10 `GET institutional-kpis/units`, which is `@Roles(ODS_ADMIN, SYSTEM_ADMIN)`. A department member gets a 403 and cannot pick units.
+  - Neither source was specified in `design.md`.
+- **Leader non-author re-run of attempt 1: VERIFIED.** Client `npm test`: 437/437 suites, 10401 tests. Lint clean.
+- **Owner decision (AskUserQuestion):** "R2 carries it". The alternative of opening K10 to every user was declined: it would change another spec's authorization.
+- **Execute-time spec edit:**
+  - `design.md` §4 R2 row: `jointReporting` plus `structure[]` `{id, name, acronym, parentId}`, the units covering the reporting year (B-4), only for joint KPI-years, `[]` otherwise.
+  - `tasks.md` T-19 Scope gains the server half.
+  - This fulfils R-RPT-020 ("chips, search, *Browse* tree" for every unit user) without changing its meaning.
+  - Correction-closure sweep: `KpiReportPage`/R2 appear nowhere else.
+- **Next:** server half (R2 additions) and client switch (from K10 to R2 `structure`, flag from R2) run in parallel in their two packages, then one Reviewer over the whole T-19 diff.
+
+## T-19 — Client shared contributions editor, *Shared with*, warnings (+ R2 server half) — Reviewer PASS; awaiting a continuation, the Leader visual check, and owner approval
+
+- **Spawns:**
+  - Client attempt 1: akili-implementer (sonnet, high), then continuation 1, which switched the unit source to R2 after the owner decision.
+  - Server half: akili-implementer (sonnet, medium).
+- **Files, server** (`kpi-reporting/`): `report-read.service.ts` (`jointReporting`, `structureOf(year)` via `OrgStructureReadService.getYearView`, covering-year, `ORDER BY u.id`), `kpi-reporting.types.ts`, `dto/report-swagger.dto.ts`, `test/kpi-reporting-shared-with.integration-spec.ts` (+3 tests).
+- **Files, client:**
+  - `kpi-unit.util{,.spec}.ts` (`withoutUnits`)
+  - `kpi-unit-picker/*`, `unit-browse-dialog/*` (`excludeIds`)
+  - `shared/interfaces/kpi-reporting.interface.ts`
+  - new `shared-contributions-editor/*`, `shared-with-me/*`
+  - `report-form/*`, `other-department-card/*`, `kpi-report-page/*`
+- **Reds observed:**
+  - Client falsifier (the dialog ignores `excludeIds`): 2 of 17 failed (`+ "Africa"`, `+ "Americas"`); restored to 17/17. Re-run after the continuation: same red.
+  - Server: structure returned for non-joint gives `+ 764`; the from-year rule gives `Expected 2592 / Received 2591`.
+- **Evidence re-run (Leader, non-author, packages run one after the other): VERIFIED**
+  - Server `npm test`: 560/7371.
+  - Server integration: 19 passed; the only failure is the known `org-structure-lifecycle`.
+  - Server eslint and build: ok.
+  - Client `npm test`: 437/10402. Lint clean. `ng build` complete.
+  - The server Implementer's in-run failures (`institutional-kpis.controller.spec`, `org-structure-save`) did not reproduce in isolation. They are attributed to the concurrent runs.
+- **Reviewer** (akili-reviewer opus, checklist): **PASS**.
+  - Named checks: R2 amendment conforms; the T-18 correction is not contradicted.
+  - All UI strings are verbatim.
+- **Leader adjudication of reviewer advisories:**
+  - **Non-joint sentence missing in the read-only state.** R-RPT-020 is unconditional ("Otherwise the section reads …"), so this is a conformance gap. Sent as a continuation, not a FAIL (the reviewer passed it as advisory), with `acronym || name` alignment [advisory-grade].
+  - **design §8.3 vs R-RPT-022 (spec tension).** §8.3 says the reciprocal warning shows each entry's status, value, description, units, date and author. R3/R4 `warnings[]` carries `{unitId, unitName, value}`, which is enough for the R-RPT-022 sentence. To present to the owner at the visual check as a one-line amendment: keep R-RPT-022 and trim §8.3, or extend the warning.
+- **ADVISORY (recorded only):**
+  - `shared-with-me.component.scss` hand-sets the font instead of using STAR classes.
+  - A Yes/No unit on a joint KPI would get a text input per entry. Not constructible: C-10's joint KPIs are counts.
+  - `getYearView` loads delegates, one extra query per joint R2 read.
+- **Visual check blocked:** S2 needs a published KPI-year, and all 72 are Draft (Dev). The owner was asked to complete and publish a joint KPI-year, and to restart the :3001 server with the new `dist/main`.
+- **continuations:** 2 in total.
+  - 1: unit source switched to R2.
+  - 2: non-joint sentence shown in read-only states, plus `acronym || name`.
+- **Continuation 2:**
+  - Red observed with the old condition: `Expected: "This KPI is reported by each department on its own: …" / Received: undefined`, 1 failed of 67.
+  - Leader re-run: report-kpis specs 7 suites / 144 tests passed; lint clean. **VERIFIED.**
+- **Leader Chrome check on Dev (2026-12-14)** — KPI-039 (kpiYearId 30, joint, ADG Research + PISA) published by the Leader from KPI setup at the owner's request (frequency Annual; owner and custodian = the owner). `KPI.REPORTING_OPEN` opened by the owner. Migration `1797000000005` applied to Dev by the owner (R1 returned 500 before it: table missing).
+  - Seen working: read-only value "Sum of your 1 shared contribution"; unit search; other-department card "Shared with ADG Research"; R2 `jointReporting: true`, `structure` 117 units, `sharedWithMe` for `?unitId=2`.
+  - **R-RPT-022 warning validated by the owner** in the UI: PISA draft names ADG Research; ADG Research saving an entry naming PISA showed *"Policy, Inclusion and Socio-Economic Analyses for Impact and Learning already reported a shared contribution with ADG Research (1). If it is the same result, do not add it again."*, and the save succeeded (both drafts confirmed read-only in the DB). The Leader's own Save draft click was refused by the auto-mode classifier; the owner clicked both saves.
+  - **Defect found:** an editor picking a department did not re-read R2, so *Shared with <unit> by other units* never showed (server answers it only for `?unitId=`).
+- **Continuation 3 (unit switch re-reads R2, R-RPT-021):** `kpi-report-page.component.ts` `pickUnit` reloads when the unit changes; 2 tests in the spec.
+  - Red observed before the fix: `toHaveBeenLastCalledWith(7, 2)` — Expected: 7, 2 / Received: 7, null. The "same unit again" test was never seen red (guard only).
+  - Leader re-run: report-kpis 7 suites / 146 tests passed; lint clean. **VERIFIED.** Full client suite: 436/437 suites, 10391 tests; the 1 failed suite (innovation-use-level-stepper, 0 failed tests) passed 14/14 alone → 10405.
+  - Reviewer (opus): **PASS** — no regression on the member `?unitId=`, save or not-contributing paths; KZ-015 transition arranged.
+  - ADVISORY (recorded, not a task): out-of-order R2 answers if two units are picked quickly can show unit A's *Shared with* section under unit B's form (read by inspection, not reproduced; nothing is written wrongly). Possible guard: drop responses whose `unitId` no longer equals `pickedUnitId()`.
+  - Review rounds +1 (T-19: 2).
+
+### Owner-requested client fix — year strip styling (2026-12-14) — awaiting owner visual approval
+- Owner: the 2026 and 2027 segments looked like different styles, one bigger. Measured: same 42px height, widths 123 vs 164px, different fills, no common track.
+- Implementer (sonnet): `reporting-year-strip.component.scss` only — `p-selectbutton` restyled as the Pooled Funding Monitor "Viewing" segmented control (one rounded track, equal-width segments, selected navy with surface text and an outlined tag, disabled muted with a dashed tag). Tokens only.
+- Leader re-run: report-kpis 7 suites / 146 tests; lint clean. **VERIFIED.** jsdom cannot judge colour (KZ-017).
+- Leader Chrome check (1512px, light): both segments 184×32 in one track; selected rgb(13,43,78) / white; disabled transparent / grey. Dark theme not checked. stylelint: `::ng-deep` and BEM `selector-class-pattern` hits, same rules as the file's pre-existing ones. SCSS 2.4 kB (< 4 kB warning).
+- Review: none spawned — 1-file style change, verified in the rendered output; recorded as a Leader decision.
+- **Rework (owner: "estaba mejor como antes pero dejarlos del mismo tamaño y estilo"):** navy look dropped; back to the original light look with the grey tag pill, and only size and style unified: every segment `flex: 0 0 11.5rem`, 1px `--ac-grey-300` border, 6px radius, `--ac-grey-100` surface; selected white (`--ac-pfm-surface`) + bold; disabled muted text, `cursor: not-allowed`. Leader Chrome check: both 184×36, same border; selected rgb(255,255,255), disabled rgb(244,247,249). Leader re-run: 7 suites / 146 tests; lint clean. **VERIFIED.**
+
+### Owner-requested client fix — legend icon alignment (2026-12-14) — awaiting owner visual approval
+- Owner: in the Report KPIs status legend the icons sat below the text's centre line.
+- Implementer (sonnet): `report-kpis.component.scss` `.legend` — `li { display: inline-flex; align-items: center; gap: 4px }`, `.pi { font-size: 13px; line-height: 1 }` (same pattern as `.unit-chip`).
+- Leader Chrome check: icon centre = item centre (464.5px) for all three items; icons 13px. Leader re-run: 7 suites / 146 tests; lint clean. **VERIFIED.** No Reviewer: 2-line style change verified in rendered output (Leader decision).
+
+### Owner-requested client fix — Report KPIs table headers (2026-12-14) — awaiting owner visual approval
+- Owner: header labels wrapped at different heights ("Dimension · indicator / ↑↓", "2026 / target", "Value reported to date / ↑↓").
+- Implementer (sonnet): `report-kpis.component.html` adds `col-kpi|indicator|departments|target|value` classes to the header `th` (testids untouched); `report-kpis.component.scss`: header `th` `white-space: nowrap; vertical-align: middle`, sort icon inline-flex with 6px gap; min-widths KPI 18rem, indicator 13rem, departments 14rem, target 8rem, value 12rem (pattern of the approved `kpi-table` fix).
+- Leader Chrome check (1728px viewport): all headers one line, all 49px tall, no horizontal scroll (1558/1558). 1024px not checked (window resize does not apply in this browser); below ~65rem the existing `overflow-x: auto` wrap scrolls the table.
+
+### T-19 — closed (2026-12-14)
+- Owner visual approval: "apruebo dale commit y siguamos" (2026-12-14), covering T-19 and the owner-requested client fixes (Data column, deadline, year strip, legend alignment, table headers).
+- Running totals at T-19 close: tasks done T-01…T-10, T-06a, T-12…T-15, T-17…T-19; LOC ≈ 23,300 (T-19 ≈ +800 tracked plus 2 new components) against the owner-accepted ≈ 28,000 for I1+I2; review rounds 28. Within budget.
+- Committed as two commits: owner-requested client fixes, then T-19.
+
+### T-11 — closed (2026-12-14) — PASS
+- **Owner sign-in:** the owner ran `npm run e2e:auth`, which printed `✓ [setup] › e2e/auth.setup.ts › manual SSO sign-in, then save storage state (2.6m) — 1 passed`. That is the P-24 option 1 path, and it works.
+- **First smoke run was red:** `locator('.sidebar')` hit a strict-mode violation because it matched 2 elements: the layout wrapper in `platform.component.html:6` and the panel inside `<alliance-sidebar>`. The Welcome assertion passed.
+- **Continuation 1:** Implementer sonnet, 12 calls, 87,484 tokens, ended complete. Only `e2e/smoke.spec.ts` changed.
+  - The sidebar locator is `page.locator('alliance-sidebar')` → `.sidebar-header .sidebar-title`, with `toHaveText('RESOURCES')`.
+  - It checks text, not visibility: the host has no box, and the collapsed panel hides the title with CSS `display:none`. There is also a second `.sidebar-title` (the PI section), which `.sidebar-header` excludes.
+  - The Welcome guard is kept.
+- **Falsifier:** label `RESOURCES-NOPE` gave `Error: expect(locator).toHaveText(expected) failed  Expected: "RESOURCES-NOPE"  Received: " RESOURCES"` on both viewports, 2 failed. Restored, the run gave 2 passed (38.0s).
+- **Leader re-run (non-author):** **VERIFIED**.
+  - `npm run e2e`: 2 passed (desktop-1024 18.6s, desktop-1440 18.9s).
+  - `npx jest --listTests | grep -c e2e/`: 0.
+  - `npm run lint -- --quiet`: All files pass linting.
+  - Full client `npm test -- --silent`: 437/437 suites, 10405/10405 tests. Same count as after T-19, so T-11 adds no jest tests.
+  - Implementer ran `ng build` and it completed. Initial 1.38 MB, unchanged.
+- **Reviewer (opus, checklist):** **PASS**. Every scope line, consumer and done criterion is covered, and the P-24 decision is recorded.
+- **ADVISORY** (recorded; none is a task):
+  1. "Fonts loaded" lives in the test body, not in the config. A shared `test.extend` fixture would stop later specs from forgetting it.
+  2. KZ-017: `npm run lint` cannot see `e2e/` or `playwright.config.ts`, because `angular.json` `lintFilePatterns` covers only `src/**`. Playwright transpiles without type-checking, so a green lint says nothing about the e2e code.
+  3. K-004: the Disqualifier guard (Welcome) was never seen red. A run with an empty or expired storageState would show it.
+  4. The drift in the attempt 1 file list is corrected above.
+  5. `e2e/tsconfig.json` uses `types: ["node"]`, but `@types/node` is not a direct devDependency; it resolves transitively today.
+- **Visual approval:** not needed, because this is tooling and adds no UI. The commit was pre-approved by the owner ("apruebo dale commit y siguamos").
+- **Running totals:**
+  - Tasks done: T-01…T-15 (incl. T-06a) and T-17…T-19.
+  - LOC: ≈ 23,500 (T-11 is ≈ 160 lines, plus lockfile) against ≈ 28,000 accepted.
+  - Review rounds: 29. Within budget.
+
+### T-16 — I1 Playwright flows, Dev checks, docs and HITL — IN PROGRESS (blocked: local server stalled)
+- **Date:** 2026-12-14
+- **Attempt 1, spawn 1:** Implementer sonnet, effort high, 63 calls, 231,112 tokens. Ended `STATUS: CHECKPOINT` and named a blocker. checkpoints: 1 (blocker: local server on :3001 not answering).
+- **Files** (uncommitted, all under `client/research-indicators/`):
+  - New: `e2e/fixtures.ts` (fonts-ready plus a no-login-redirect `app.open` and a `writeGuard` auto fixture that aborts non-GET `/api/` calls), `e2e/reporting-fake.ts` (a stateful `page.route` fake of `/api/kpi-reporting*`), and `e2e/{us01-home,us02-save-draft,us03-submit,us04-reopen,us06-unit-target,us08-follow,us09-admin-edit,live-readonly,a11y-layout,perf}.spec.ts`.
+  - Modified: `e2e/README.md` (adds a hand-over note section) and `playwright.config.ts` (`timeout: 90_000`).
+  - No production code changed.
+- **Approach:** nothing writes to the shared Dev DB. Every story that writes runs on the fake, and each spec asserts the write call it made. `live-readonly` does real GETs only.
+  - The stored session is an ODS editor with no unit, so the member stories use stubbed `myUnits`.
+  - **KZ-017, what this cannot reach:** the server half of R-RPT-007 AC.2 (the server recomputes totals) and the server's 409/400 rules. The stubs prove what the client sends and renders, not that the server accepts the body or recomputes.
+- **Evidence reported by the Implementer. Not yet re-run by the Leader.**
+  - Stories at 1440: 8 passed.
+  - `live-readonly`: 4/4 at both widths.
+  - `a11y-layout`: 8/8 green before the last helper edit.
+  - Falsifiers seen red, each quoted in the report: us01, us02, us03, us04 (the first mutation did not bite), us06 (the first mutation hit the title), us08, us09, live-readonly, a11y, perf.
+  - Lint and `tsc -p e2e/tsconfig.json` are clean. `jest --listTests | grep -c e2e/` gives 0.
+- **Axe, serious/critical:**
+  - S1: `color-contrast` 2.37:1 on the `p-select` placeholders `#homeArea` and `#homeDimension`.
+  - S2 (real data): the same finding on `#reportUnit`.
+  - S2 (stubbed member form): 0.
+  - The three selectors are listed in `KNOWN_PLACEHOLDER_CONTRAST`, which prints `KNOWN-DEFECT`.
+  - Platform shell findings (button-name, link-name, contrast) are logged and not asserted; they are outside this spec.
+- **Timing (local server over the link to Dev MySQL, 1 published KPI-year):**
+  - Home: 2250, 4079 and 6486 ms; spread 104%, **INCONCLUSIVE**.
+  - Page: 593, 540 and 941 ms; spread 68%, **INCONCLUSIVE**.
+  - Not at NFR scale (72 KPI-years).
+- **Geometry baseline:**
+  - At 1024: the page scrollWidth is 1024 and the table, 1104 px wide, scrolls inside PrimeNG's `.p-datatable-table-container`, which is 886 px.
+  - At 1440: page scrollWidth 1440, the same as the viewport.
+- **Not done:**
+  - The widen-to-2000 px falsifier has not been seen red. Attempts failed on `kpi-row` count 0 while the server was stalling.
+  - The final full `npm run e2e` has not run since the last edits.
+- **Blocker:** the Leader confirmed it with `curl -m 10 http://localhost:3001/api/configuration/date-format`, which returned `000 10.0s`. PID 90668 is still listening. This is the same stale-pool stall seen earlier today. The server is the owner's process, so the owner restarts it.
+- **Attempt 1, spawn 2 (after checkpoint 1):**
+  - The blocker was the owner's VPN dropping. With the VPN back, the server was restarted, and the Leader saw `curl` return 200 in about 40 ms.
+  - Implementer: sonnet, effort high, 24 calls, 107,927 tokens. Ended complete with `Not Done`, no files changed.
+  - Widen falsifier: red at `a11y-layout.spec.ts:115`, "a table with no scrolling container must fit the viewport. Expected <= 1024, Received 2000". `pageScrollWidth` stayed 1024 and was not seen red.
+  - Full `npm run e2e`: 30 passed, 2 failed. Both failures are perf: home 5960/5674/6246 ms, spread 10%, **OVER BUDGET** against 2 s. The page measured 739/614/564 ms, within budget.
+  - tsc, lint and the jest-ignore check are clean.
+- **Leader re-run (non-author):**
+  - `npx playwright test --project=desktop-1024 --project=desktop-1440 --grep-invert "NFR-RPT-001"`: **30 passed (6.5m)**. **VERIFIED.**
+  - The perf failure was not re-run. It is a measurement of the local server over the VPN link, and the server's `home` reads the whole year through `kpiRead.readYear` (`loadYear` + `attachSeam`), whose queries run one after another.
+- **Reviewer (opus, full): FAIL**, issues 1 of 1:
+  1. No observed red backs the page-overflow property. `pageScrollWidth <= viewport` cannot go red because the shell clips. `offenders` was never falsified. The table-fit red does not cover S2. Violated rule: the T-16 Falsifier, K-004/KZ-014, and reviewer.md §5. Remediation: inject a 2000 px non-table element into `.report-home` and `.kpi-page`, quote the `offenders` red at 1024, and replace the inert `documentElement.scrollWidth` check with the clipping ancestor's `scrollWidth <= clientWidth`, or delete it.
+  - ADVISORY, recorded:
+    - The perf comment contradicts the code. An inconclusive reading shows as a green row.
+    - The fake's 400 description differs from the server's ("To submit, add an overall description.").
+    - The guard is `page.route` only: no popups, no WebSocket, and the service worker is not blocked.
+    - The known contrast exception matches by id, so it would also excuse the selected-value text.
+    - S2-real does not assert `fonts.status` after navigation.
+- Review rounds: +1 (T-16: 1).
+- **Attempt 2 (rework):** Implementer sonnet, effort xhigh, 12 calls, 98,092 tokens. Ended complete.
+  - `a11y-layout.spec.ts`: the inert `pageScrollWidth` is replaced by `pageScrollers`. Every ancestor of the screen root with `overflow-x` not `visible`, plus `html`, must have `scrollWidth <= clientWidth`. The clipping element is `div.content` (`overflow-x:auto`).
+  - Red with an injected 2000 px div at 1024: "S1-real: div.content … must not hold content wider than its box. Expected: <= 1024 Received: 2080", and the same for S2 with 2096.
+  - `offenders` alone, scroller check temporarily off: `+ Array [ "div. right=2080", ]` / `"div. right=2096"`.
+  - Restored: a11y-layout 8 passed. `grep -c FALSIFY` returns 0.
+  - [advisory-grade] done:
+    - The perf comment now matches the code.
+    - The fake's 400 description is the server's text (`report-write.service.ts:96-100, 415-420`).
+- **Owner decision (chat 2026-12-14, "dale sigue"):**
+  - The local perf readings are not representative: a local server over VPN to Dev MySQL. NFR-RPT-001 is measured on deployed Dev at point B.
+  - Implementer sonnet, medium, 6 calls, 82,774 tokens: perf.spec moved to projects `perf-1024`/`perf-1440`, run by `npm run e2e:perf` (honours `E2E_BASE_URL`). The desktop projects `testIgnore` it, and the README documents the deployed-host storageState limit.
+- **Leader re-run (non-author):**
+  - `npx playwright test --project=desktop-1024 --project=desktop-1440 --grep-invert "NFR-RPT-001"` gave **30 passed (6.4m)**, and `tsc -p e2e/tsconfig.json` was OK. This was after attempt 2 and before the perf split.
+  - After the split: the default `--list` gives `Total: 30 tests in 10 files`, with 0 perf. `npm run e2e:perf -- --list` gives 2 tests (perf-1024, perf-1440).
+  - **VERIFIED.**
+- **Reviewer (opus, full): PASS.** Issue 1 is resolved: both parts of the page-overflow check were seen red on S1 and S2, and the split adds no regression.
+  - ADVISORY:
+    - The falsifier wording cannot hold as written. **Execute-time spec edit:** the tasks.md T-16 Falsifier was amended to name the table-fit red plus the injected-element red. Reason: the shell clips inside `div.content`. The requirement's meaning is unchanged.
+    - The `playwright.config.ts:3` comment said `:3000`. The Leader fixed it to `:3001`.
+    - If the deployed Dev API is not under `/api/`, the perf filter and the writeGuard would miss it. Confirm at the HITL.
+    - `overflow-x: clip` ancestors are a theoretical false negative.
+- **KZ-017, what the suite cannot reach:**
+  - The server half of R-RPT-007 AC.2 and the server's 409/400 rules (the specs stub writes).
+  - NFR-RPT-001 at Dev and at NFR scale.
+  - Keyboard order, and contrast over the bars and tinted chips: owner HITL.
+- **Known exception:** p-select placeholder contrast 2.37:1 (`#homeArea`, `#homeDimension`, `#reportUnit`) is listed in `KNOWN_PLACEHOLDER_CONTRAST`. It follows the owner's standing preference for visual consistency.
+- **Still owed before T-16 is done (point B):**
+  - The owner deploys to Dev.
+  - Owner HITL on Dev: keyboard pass, contrast over bars, wording.
+  - `E2E_BASE_URL=<dev> npm run e2e:perf`, which needs a signed-in storageState for Dev.
+- **I1 budget check:**
+  - Tasks done: T-01…T-15 (incl. T-06a), T-17…T-19, plus T-16 code.
+  - LOC: ≈ 24,700 (T-16 ≈ 1,150) against the owner-accepted ≈ 28,000 for I1+I2.
+  - Review rounds: 31.
+  - Within budget.
+
+### T-20 — I2 Playwright (US-05) and HITL — IN PROGRESS (code Reviewer PASS; owner HITL owed)
+- **Date:** 2026-12-14. Owner chose to start T-20 locally while T-16 waits at point B (chat answer: "Start T-20 locally").
+- **Attempt 1:** Implementer sonnet, effort medium. Ended complete; its report carries `Not Done / Assumptions` with assumptions only, no owed item and no blocker.
+- **Files**, all under `client/research-indicators/e2e/`. No production code changed.
+  - New: `us05-shared-contributions.spec.ts` (3 tests), `us05-shared-with-me.spec.ts` (6), `a11y-shared.spec.ts` (3), `shared-entry.helper.ts`, `a11y-helpers.ts` (T-16's `scan`/`geometry`/`assertFits`/known list, moved verbatim; `scan` gains an optional `extraKnown`).
+  - Modified: `reporting-fake.ts` (joint KPIs; units DMOS 108, SPEC 110, Africa West 111; `jointReporting`, `structure[]`, `reports[].sharedContributions[]`, `sharedWithMe[]`; `warnings[]` on R3/R4), `a11y-layout.spec.ts` (imports the helpers; tests unchanged), `README.md` (I2 section).
+- **Implementer verification:** full `npx playwright test --project=desktop-1024 --project=desktop-1440` → 54 passed (12.0m). The first full run gave 52 passed and 2 failed: `a11y-layout` real data at 1024, `home-tiles` not visible within 30 s on a cold start against the VPN-backed server. Both were green when re-run. tsc exit 0; `npx eslint e2e` clean; `jest --listTests | grep -c e2e/` → 0; `grep -c FALSIFY` → 0 after restore.
+- **Reds observed, quoted:**
+  1. Task falsifier (KPI-039 expect 3): `Locator: getByTestId('value-sum') Expected: "3" Received: "2"`.
+  2. us05-shared-with-me: `shared-with-value Expected: "5" Received: "4"`.
+  3. a11y-shared with `[]` as the known list: `aria-input-field-name`, impact `serious`.
+- **Axe:**
+  - *Shared with* section: serious/critical 0 at 1024 and 1440. Whole `.kpi-page` of KPI-127: 0 (incomplete: `aria-required-children`).
+  - Shared-contributions editor: **3 serious, listed in `KNOWN_I2` and printed as `KNOWN-DEFECT` on every run**:
+    - `aria-input-field-name` and `nested-interactive` on the PrimeNG autocomplete in the KPI unit picker, which is reused from KPI setup.
+    - `color-contrast` on the danger "Remove" text-button label and on `#sharedUnits<N>Hint`.
+  - **NFR-RPT-004 is NOT met for the I2 editor.** This is an open product defect for the owner to decide, not coverage.
+  - Geometry (`assertFits`) passes on both joint pages at both widths.
+- **Leader re-run (non-author):** `npx playwright test --project=desktop-1024 --project=desktop-1440 e2e/us05-shared-contributions e2e/us05-shared-with-me e2e/a11y-shared e2e/a11y-layout` → **32 passed (7.4m)**; `tsc -p e2e/tsconfig.json` OK; `npx eslint e2e` OK; no `FALSIFY` left. **VERIFIED.**
+- **Reviewer (opus, checklist): PASS.**
+  - The specs assert the R-RPT-020/021/022 scenarios, including their BUT/MUST NOT clauses.
+  - The fake matches the server shapes (`kpi-reporting.types.ts`, `report-write.service.ts` `withWarnings`, `report-rules.ts` `reciprocalWarnings`). The only drift is ordering, and no assertion depends on it.
+  - The refactor is behavior-preserving.
+  - The `KNOWN_I2` whitelist is acceptable as test design, on the T-16 precedent, but must be recorded as not met.
+  - ADVISORY, recorded:
+    - RISK: two `KNOWN_I2` patterns are broader than the defect. The `.kpi-page` scan would also hide any `.p-button-danger` contrast failure or any `.p-autocomplete-input-multiple` name failure. Tie them to `[data-testid=shared-entry]` / `#sharedUnits\d+`.
+    - RELIABILITY: the fake refuses a `value` key even when it is `null`, where the server refuses only a non-null one (`report-rules.ts:129`). This can give a false red, never a false green.
+    - SPEC: "7 + 4 = 11" in the R-RPT-022 scenario conflicts with R-RPT-020. Once Africa has an entry of 4, its value is the sum of its entries. **Wording question for the owner.**
+    - RELIABILITY: the save-success check reads Draft, which it was already. A `last-saved` assertion would make success explicit, and the submit test does not assert the body sent.
+    - SPEC: R-RPT-021 AC.1 names ADG Research/KPI-039, but it is covered through the Africa/KPI-127 case.
+- **KZ-017, what the suite cannot reach:** the server's sum, the own-unit and typed-value 400s and the 409 (writes are stubbed; covered only by server Jest and integration); the reciprocal derivation (the fake computes it); the overlays (picker, Browse), which axe never scans; keyboard order; real Dev data.
+- **Assumptions (verbatim gist):** the stored session is an ODS editor with no unit, so member stories stub `myUnits`. The KPI-127 seed (Africa draft 7, SPEC draft 4 naming Africa, Americas submitted 2 naming Africa West) is the Implementer's, shaped after the scenario.
+- spawns: implementer 104 calls, 252,129 tokens, ended complete (over the 60-call checkpoint bound without checkpointing; noted, not gated); reviewer 16 calls, 115,014 tokens, ended complete.
+- Review rounds: +1 (T-20: 1).
+- **I2 budget check:** LOC ≈ 24,700 + ≈ 580 (T-20 net) ≈ 25,300, against the owner-accepted ≈ 28,000 for I1+I2. Review rounds: 32. **Within budget.**
+- **Still owed before T-20 is done (point C):** an owner HITL on the I2 sections (keyboard, the picker/Browse overlays, contrast over chips, wording), plus the owner's decision on the 3 `KNOWN_I2` a11y defects and on the 7 + 4 = 11 wording.
+
+### T-20a — A11y fixes in the shared-contributions editor and the unit picker — Reviewer PASS (attempt 2); owner visual approval owed before commit
+- **Date:** 2026-12-14. **Origin:** the owner's decision on the T-20 finding ("fix the a11y defects in a production task"). The task was added to tasks.md by that decision.
+- **Attempt 1:** Implementer sonnet, effort medium. Ended complete with assumptions only.
+  - Files, all under `client/research-indicators/`:
+    - `kpi-unit-picker.component.{ts,scss,spec.ts}`
+    - `shared-contributions-editor.component.{html,scss}`
+    - `shared-contributions-editor.component.spec.ts` (new)
+    - `e2e/a11y-shared.spec.ts`: `KNOWN_I2` removed, so the scans gate on `[]`.
+  - Fixes:
+    - PrimeNG 19.0.6 has no pass-through for the multiple-autocomplete `ul[role=listbox] > li[role=option] > input`. `flattenEmptyListbox()` sets `role="none"` on that `ul`/`li` and removes `aria-orientation`. The combobox input keeps its role, `aria-label`, `aria-describedby` and `label[for]`.
+    - The Remove label uses `var(--ac-pfm-danger-fg)`.
+    - The picker count/hint moves from `--ac-grey-600` to `--ac-grey-800`, at the source, so KPI setup changes too.
+  - Contrast:
+    - Remove: 3.49 → 5.10 light (axe); 7.02 dark (computed).
+    - Hint: 2.91 → 7.44 light (axe); 7.95 dark (computed).
+  - Falsifiers:
+    - Hint revert → `color-contrast … 2.91 (foreground color: #8d9299, background color: #f4f7f9)` red.
+    - Remove selector broken → `color-contrast … 3.49 (foreground color: #ef4444 …)` red.
+    - Roles off → `aria-input-field-name` red, but the `nested-interactive` line was cut by an output filter.
+  - Implementer verification: Playwright a11y-shared + us05 ×2 at both widths, 24 passed; jest 15 + 8 suites green; lint passed; e2e tsc clean.
+  - **Leader re-run (non-author):**
+    - `npx jest …/kpi-setup …/institutional-indicators --silent` → 22 suites, 720 tests passed.
+    - `npx playwright test --project=desktop-1024 --project=desktop-1440 e2e/a11y-shared e2e/us05-shared-contributions e2e/us05-shared-with-me` → 24 passed (5.6m).
+    - `npm run lint -- --quiet` → All files pass linting.
+    - **VERIFIED.**
+  - The Implementer was stopped by the Leader after it reported, because it still had a background job. This avoided an overlapping Playwright run.
+  - **Reviewer (opus, checklist): FAIL**, 1 issue, evidence only:
+    1. **Discovered Issue:** the roles falsifier quotes only `aria-input-field-name`. The `nested-interactive` red was never seen.
+       - **Violated Rule:** T-20a Falsifier and Done criteria; CLAUDE.md §4.3 K-004/KZ-014; K-014.
+       - **Remediation:** disable `flattenEmptyListbox()` again, run unfiltered, quote both rules, restore.
+    - The Reviewer judged `role="none"` NOT a Disqualifier hit. It checked the PrimeNG template in `primeng-autocomplete.mjs` around lines 2250-2319: the `li` has no handlers or tabindex; the combobox's `aria-controls` and `aria-activedescendant` to the overlay are intact; the bindings are static, so the patch persists.
+- **Attempt 2 (rework, evidence only):** Implementer sonnet, effort high, 6 calls.
+  - Falsifier: an early `return;` in `flattenEmptyListbox()`, then `npx playwright test --project=desktop-1440 e2e/a11y-shared -g KPI-039 --reporter=line`, unfiltered (scratchpad `t20a-roles-red.txt`) → `1 failed`.
+  - The red, quoted: `AXE shared-editor @1440 scoped([data-testid=shared-editor]): serious/critical=2 :: serious:aria-input-field-name[… .p-autocomplete-input-multiple[role="listbox"][aria-orientation="horizontal"] …]; serious:nested-interactive[… .p-autocomplete-input-multiple[role="listbox"][aria-orientation="horizontal"] > .p-autocomplete-input-chip[role="option"] …]`.
+  - Restored: the file diff is IDENTICAL to the one before the falsifier, and the re-run gave `1 passed (14.1s)` with serious/critical=0.
+  - The Leader checked: the tree diff is byte-identical to the reviewed diff (`diff -q`), and `grep` finds the `nested-interactive` line in the red file. **VERIFIED.**
+  - **Reviewer (opus, same context, resumed): PASS.** Issue 1 is resolved: the red was read in full, and lines 118-177 hold the `nested-interactive` detail.
+- **ADVISORY, recorded:**
+  - The PrimeNG `ul` keeps `tabindex="-1"`, so `role="none"` may be ignored. That gives a minor `presentation-role-conflict`; it is harmless.
+  - The SCSS comment says 3.6:1, but the measured value is 3.49.
+  - `--ac-pfm-danger-fg` is a Pooled Funding Monitor token reused as a generic danger colour.
+  - The Remove button's hover colour depends on stylesheet order (equal specificity with Aura's hover rule). Check it at the HITL.
+- **KZ-017, what the checks cannot reach:** dark-mode contrast was computed, not run through axe; jsdom cannot run axe; screen-reader announcement and keyboard order go to the owner HITL.
+- spawns:
+  - implementer: not reported by host (≈ 43 calls, 149,330 tokens), ended complete, stopped by the Leader afterwards;
+  - reviewer: 9 calls, 74,733 tokens, ended FAIL;
+  - implementer: 6 calls, 89,069 tokens, ended complete;
+  - reviewer (resumed): not reported by host, ended PASS.
+- Review rounds: +2 (T-20a: 2). Running total 34. LOC ≈ 25,300 + ≈ 70 ≈ 25,370, against ≈ 28,000 for I1+I2. Within budget.
+- **Still owed:** owner visual approval of the KPI setup picker's "N selected" count (now grey-800) and of the editor's Remove colour, plus a hover check in both themes. Only then commit and set `[x]`.
+- **Owner visual check (2026-12-15), two follow-ups on the owner's feedback:**
+  1. "the hover isn't showing at all". Implementer sonnet, low, 5 calls, 88,322 tokens.
+     - Hover and `:focus-visible` on Remove got `var(--ac-pfm-danger-bg)`, an inset 1px `var(--ac-pfm-danger-fg)` outline and an underline.
+     - `:not(:disabled)` outranks Aura's hover rule.
+     - Contrast (computed): 4.80:1 light, 7.06:1 dark.
+     - The SCSS comment was corrected to 3.49:1 (Reviewer advisory).
+     - Checks: jest editor 8 tests passed; lint passed; `a11y-shared -g KPI-039` @1440 1 passed.
+     - Stylelint: 18 → 20 errors, and the 2 new ones are of the kinds the file already had (`selector-class-pattern` BEM, `::ng-deep`). The Leader confirmed this by comparing against HEAD.
+  2. "remove the underline from the text". Implementer sonnet, low, 5 calls, 83,619 tokens. The underline was removed; lint passed.
+  - The Leader saw both hovers in Chrome on the Dev data (PISA, KPI-039).
+  - These are style-only continuations after the Reviewer PASS, made at the owner's request; no new review round.
+- **Owner visual approval (chat 2026-12-15):** "ya se ve bien, haz el commit". This covers the KPI setup "N selected" grey-800, the Remove colour, and the hover (outline + fill, no underline).
+- **Incident:** during the check, the owner clicked Remove by accident. It is client-side only; the page was reloaded without saving, and the entry is intact.
+- **Final status: PASS.**
+
+### Execute-time spec edit (2026-12-15): R-RPT-022 scenario wording
+- **Owner decision** (chat, 2026-12-15): "4 + 4 = 8". This settles the T-20 Reviewer advisory (SPEC/readability) that "7 + 4 = 11" conflicts with R-RPT-020.
+- **Edit:** `requirements.md` R-RPT-022, scenario *Warning on a reciprocal entry*. The BUT line now reads "the value is 4 + 4 = 8 (each value is the sum of its own entries, R-RPT-020; nothing is subtracted)".
+  - The meaning is unchanged: a plain sum with no deduction.
+- **Correction Closure sweep:**
+  - Forward: `grep '7 + 4|= 11'` over the spec folder finds one more site, `tasks.md:378`. That is T-17's calculator test, "reciprocal submitted entries 7 and 4 → 11". It is left as is: the calculator sums submitted report values, and the values used there do not depend on R-RPT-020's entry-sum rule. It is a done task's record.
+  - Backward: the T-20 specs never asserted 11 (the T-20 KZ-017 note), so no test cites the old text.

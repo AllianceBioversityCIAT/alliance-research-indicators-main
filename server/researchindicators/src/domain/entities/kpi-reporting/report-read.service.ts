@@ -27,6 +27,7 @@ import {
   HomeRow,
   HomeRowUnit,
   KpiReportPage,
+  KpiReportStructureUnit,
   KpiReportStatus,
   PageReport,
   ReportChipStatus,
@@ -37,6 +38,8 @@ import {
   ReportUnitRef,
   ReportYearState,
   SelectorUnit,
+  SharedContributionView,
+  SharedWithMeEntry,
   UnitHomeTiles,
 } from './kpi-reporting.types';
 import { ReportingAccessService } from './reporting-access.service';
@@ -65,6 +68,28 @@ interface StoredReport {
   lastSavedBy: string | null;
   lastSavedCapacity: string | null;
   submittedAt: string | null;
+}
+
+interface EntryRawRow {
+  entry_id: number | string;
+  report_unit_id: number | string;
+  status: KpiReportStatus;
+  last_saved_at: Date | string | null;
+  value: string;
+  description: string;
+  position: number | string;
+  org_unit_id: number | string;
+}
+
+/** An entry with the units it names, as read (one row per entry-unit pair). */
+interface StoredEntry {
+  reportUnitId: number;
+  status: KpiReportStatus;
+  lastSavedAt: string | null;
+  value: number;
+  description: string;
+  position: number;
+  orgUnitIds: number[];
 }
 
 interface PortfolioRow {
@@ -275,6 +300,11 @@ export class ReportReadService {
         : this.membership(user, reportingYear),
     ]);
     const stored = reports.get(detail.id) ?? new Map<number, StoredReport>();
+    // Entries are read for joint-reporting KPI-years only: a non-joint one
+    // cannot hold any (B-7).
+    const entries = detail.jointReporting
+      ? await this.loadEntries(detail.id)
+      : [];
     const computation = this.compute(detail, stored);
     const progressByUnit = new Map(
       (computation.unitProgress ?? []).map((p) => [p.orgUnitId, p]),
@@ -305,12 +335,25 @@ export class ReportReadService {
             : null,
         canEdit: inReportingYear && (isEditor || isMine),
         isMine,
+        sharedContributions: entries
+          .filter((entry) => entry.reportUnitId === unit.orgUnitId)
+          .map(
+            (entry): SharedContributionView => ({
+              value: entry.value,
+              description: entry.description,
+              orgUnitIds: entry.orgUnitIds,
+            }),
+          ),
       };
     });
 
     const selectedId =
       unitId ??
       detail.units.find((u) => membership.ids.has(u.orgUnitId))?.orgUnitId;
+    const sharedWithMe =
+      selectedId === undefined || entries.length === 0
+        ? []
+        : await this.sharedWithMe(detail, entries, selectedId);
     return {
       kpiYearId: detail.id,
       kpiId: detail.kpiId,
@@ -353,7 +396,28 @@ export class ReportReadService {
         selectedId === undefined
           ? null
           : await this.selectedUnit(detail, selectedId),
+      sharedWithMe,
+      jointReporting: detail.jointReporting,
+      structure: detail.jointReporting
+        ? await this.structureOf(detail.year)
+        : [],
     };
+  }
+
+  /**
+   * R2 `structure[]` (R-RPT-020, design 4 R2 amended 2026-12-14): the org units
+   * COVERING `year`, each with its parent in that year's version, by the same
+   * covering-year rule as `descendants` (B-4). Reuses the org-structure year
+   * view (B1, ended units excluded), ordered by unit id ascending.
+   */
+  private async structureOf(year: number): Promise<KpiReportStructureUnit[]> {
+    const view = await this.orgStructure.getYearView(year);
+    return view.map((row) => ({
+      id: row.id,
+      name: row.version.name,
+      acronym: row.version.acronym,
+      parentId: row.version.parentId,
+    }));
   }
 
   /**
@@ -524,6 +588,85 @@ export class ReportReadService {
       result.set(num(row.kpi_year_id), byUnit);
     }
     return result;
+  }
+
+  /**
+   * Every shared contribution of the KPI-year's reports, with the units it
+   * names (one query), in report-unit then entry order (`position`), units
+   * ascending. The page derives both `reports[].sharedContributions` and
+   * `sharedWithMe` from this one read.
+   */
+  private async loadEntries(kpiYearId: number): Promise<StoredEntry[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT s.id AS entry_id, r.org_unit_id AS report_unit_id, r.status,
+              r.last_saved_at, s.value, s.description, s.position, u.org_unit_id
+         FROM institutional_kpi_reports r
+         JOIN institutional_kpi_shared_contributions s ON s.report_id = r.id
+         JOIN institutional_kpi_shared_contribution_units u
+           ON u.shared_contribution_id = s.id
+        WHERE r.kpi_year_id = ?
+        ORDER BY r.org_unit_id, s.position, u.org_unit_id`,
+      [kpiYearId],
+    )) as EntryRawRow[];
+    const entries = new Map<number, StoredEntry>();
+    for (const row of rows) {
+      const id = num(row.entry_id);
+      const entry = entries.get(id) ?? {
+        reportUnitId: num(row.report_unit_id),
+        status: row.status,
+        lastSavedAt: iso(row.last_saved_at),
+        value: num(row.value),
+        description: row.description,
+        position: num(row.position),
+        orgUnitIds: [],
+      };
+      entry.orgUnitIds.push(num(row.org_unit_id));
+      entries.set(id, entry);
+    }
+    return [...entries.values()];
+  }
+
+  /**
+   * *Shared with <unit>* (R-RPT-021, design 5.7): entries of OTHER units'
+   * reports, in any status, that name the selected unit or one of its
+   * sub-units in the KPI-year's year (`descendants`, B-4). In KPI setup order
+   * of the sharing unit, then entry order. Never added to any value (BR-13).
+   */
+  private async sharedWithMe(
+    detail: KpiYearDetail,
+    entries: StoredEntry[],
+    unitId: number,
+  ): Promise<SharedWithMeEntry[]> {
+    const mine = new Set([
+      unitId,
+      ...(await this.orgStructure.descendants(unitId, detail.year)),
+    ]);
+    const sharing = new Map(detail.units.map((u) => [u.orgUnitId, u]));
+    const order = detail.units.map((u) => u.orgUnitId);
+    return entries
+      .filter(
+        (entry) =>
+          entry.reportUnitId !== unitId &&
+          entry.orgUnitIds.some((id) => mine.has(id)),
+      )
+      .sort(
+        (a, b) =>
+          order.indexOf(a.reportUnitId) - order.indexOf(b.reportUnitId) ||
+          a.position - b.position,
+      )
+      .flatMap((entry) => {
+        const from = sharing.get(entry.reportUnitId);
+        if (!from) return [];
+        return [
+          {
+            fromUnit: unitRef(from),
+            status: entry.status as unknown as ReportChipStatus,
+            value: entry.value,
+            description: entry.description,
+            date: entry.lastSavedAt,
+          },
+        ];
+      });
   }
 
   // ------------------------------------------------------------------ numbers

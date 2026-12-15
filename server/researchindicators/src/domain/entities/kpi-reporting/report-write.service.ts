@@ -11,6 +11,8 @@ import { SaveReportDto } from './dto/save-report.dto';
 import { ReopenReportDto } from './dto/reopen-report.dto';
 import { KpiReport } from './entities/kpi-report.entity';
 import { KpiReportHistory } from './entities/kpi-report-history.entity';
+import { KpiSharedContribution } from './entities/kpi-shared-contribution.entity';
+import { KpiSharedContributionUnit } from './entities/kpi-shared-contribution-unit.entity';
 import {
   badRequest,
   conflict,
@@ -22,12 +24,17 @@ import {
   KpiReportCapacity,
   KpiReportStatus,
   KpiReportView,
+  ReciprocalWarning,
 } from './kpi-reporting.types';
 import {
+  ReciprocalCandidate,
   ReportRuleCode,
+  ReportRuleError,
   ReportRules,
   ReportSnapshot,
+  SharedContributionInput,
   SubmitMissingKey,
+  sumOfEntries,
 } from './report-rules';
 import { ReportingAccessService } from './reporting-access.service';
 import { ReportingSwitchResolver } from './reporting-switch.resolver';
@@ -40,6 +47,7 @@ interface YearRow {
   year: number | string;
   status: KpiYearStatus;
   unit_value_id: number | string | null;
+  joint_reporting: number | boolean;
 }
 
 interface ReportRow {
@@ -62,6 +70,21 @@ interface PersonRow {
   last_name: string | null;
   email: string | null;
   carnet: string | null;
+}
+
+/** A shared contribution as stored and as the history snapshots it (units sorted). */
+interface EntrySnapshot {
+  value: number;
+  description: string;
+  orgUnitIds: number[];
+}
+
+interface EntryRow {
+  id: number | string;
+  value: string;
+  description: string;
+  position: number | string;
+  org_unit_id: number | string;
 }
 
 type ReportChanges = Record<string, { old: unknown; new: unknown }>;
@@ -111,8 +134,72 @@ const ruleMessage = (
         : `value allows at most ${String(meta.decimals ?? 4)} decimals`;
     case 'not_yes_no':
       return 'value must be Yes (1) or No (0)';
+    case 'out_of_range':
+      return 'the sum of the shared contributions is too large';
+    case 'value_with_entries':
+      return 'value is the sum of the shared contributions and cannot be typed';
+    case 'entries_not_joint':
+      return 'shared contributions are not allowed: joint reporting is not enabled for this KPI';
+    case 'unit_required':
+      return 'choose at least one unit';
+    case 'own_unit':
+      return "a report's own unit cannot be named in its shared contributions";
+    case 'unit_not_in_structure':
+      return 'a unit named is not in the organizational structure of the reporting year';
+    case 'duplicate_unit':
+      return 'a unit is named more than once';
+    case 'entry_value_required':
+      return 'value is required';
+    case 'description_required':
+      return 'description is required';
   }
 };
+
+/** The field path of a rule error: `sharedContributions[i].<part>` for an entry (the client puts the message there). */
+const ENTRY_FIELD: Partial<Record<ReportRuleCode, string>> = {
+  unit_required: 'orgUnitIds',
+  own_unit: 'orgUnitIds',
+  unit_not_in_structure: 'orgUnitIds',
+  duplicate_unit: 'orgUnitIds',
+  description_required: 'description',
+};
+
+const toFieldError = (
+  failure: ReportRuleError,
+  meta: ReportSnapshot['unitMetadata'],
+): KpiFieldError & { index?: number } => {
+  const message = ruleMessage(failure.rule, meta);
+  if (failure.index === undefined) {
+    return {
+      field: failure.field,
+      rule: failure.rule,
+      message: failure.ofSum
+        ? message.replace(/^value/, 'the sum of the shared contributions')
+        : message,
+    };
+  }
+  const part = ENTRY_FIELD[failure.rule] ?? 'value';
+  return {
+    field: `sharedContributions[${failure.index}].${part}`,
+    rule: failure.rule,
+    index: failure.index,
+    message:
+      part === 'value'
+        ? `shared contribution ${failure.index + 1}: ${message}`
+        : message,
+  };
+};
+
+/** The entry as the history and the diff compare it: value at storage scale, units sorted, text trimmed. */
+const snapshotOf = (entry: {
+  value: number;
+  description: string;
+  orgUnitIds: number[];
+}): EntrySnapshot => ({
+  value: normalize(entry.value) as number,
+  description: entry.description,
+  orgUnitIds: [...entry.orgUnitIds].sort((a, b) => a - b),
+});
 
 /**
  * Write pipeline of a unit's KPI report: save draft (R3), submit (R4) and
@@ -133,9 +220,11 @@ const ruleMessage = (
  * cached (D-RPT-6, K-016): the switch, the reporting year and the access
  * rights are read again on every call.
  *
- * Scope: increment I1 (value and description). Shared contributions, evidence
- * and the STAR source arrive with I2 to I4 and extend the snapshot, the field
- * rules and the diff.
+ * Scope: increments I1 (value and description) and I2 (shared contributions:
+ * the whole entry list is validated by `ReportRules`, replaces the stored set,
+ * is summed into the value (step 6) and is snapshotted whole in the history).
+ * Evidence and the STAR source arrive with I3 and I4 and extend the snapshot,
+ * the field rules and the diff.
  */
 @Injectable()
 export class ReportWriteService {
@@ -245,20 +334,70 @@ export class ReportWriteService {
         stored?.value === null || stored?.value === undefined
           ? null
           : Number(stored.value);
+      const storedEntries = stored
+        ? await this.loadEntries(manager, Number(stored.id))
+        : [];
       let nextValue = storedValue;
       let nextDescription = stored?.description ?? null;
+      let nextEntries = storedEntries;
       if (kind !== 'REOPEN') {
         const input = dto as SaveReportDto;
-        if (input.value !== undefined) nextValue = input.value;
         if (input.description !== undefined) {
           nextDescription =
             input.description === null ? null : cleanText(input.description);
         }
+        // Entries omitted = the stored ones stay; given = the new set (R-RPT-020).
+        const sent: SharedContributionInput[] | undefined =
+          input.sharedContributions?.map((entry) => ({
+            value: entry.value,
+            description: entry.description,
+            orgUnitIds: entry.orgUnitIds,
+          }));
+        const rulesEntries: SharedContributionInput[] =
+          sent ??
+          storedEntries.map((entry) => ({
+            value: entry.value,
+            description: entry.description,
+            orgUnitIds: entry.orgUnitIds,
+          }));
         const snapshot: ReportSnapshot = {
           unitMetadata: await this.unitMetadata(kpiYear.unit_value_id),
           isStar: false,
+          jointReporting: Boolean(Number(kpiYear.joint_reporting)),
+          ownUnitId: Number(orgUnitId),
+          // Units the entries name that the reporting year structure covers
+          // (B-7); carried-over entries were checked when they were saved.
+          structureUnitIds: await this.unitsInStructure(
+            sent ?? [],
+            storedEntries,
+            sent === undefined,
+            year,
+          ),
         };
-        this.assertFieldRules(snapshot, nextValue);
+        if (rulesEntries.length > 0) {
+          // The value is the sum of the entries (step 6); only a typed value
+          // is checked against the "no typed value with entries" rule.
+          this.assertFieldRules(snapshot, {
+            value: input.value,
+            sharedContributions: rulesEntries,
+          });
+          nextValue = sumOfEntries(rulesEntries);
+          nextEntries = rulesEntries.map((entry) =>
+            snapshotOf({
+              value: entry.value as number,
+              description: cleanText(entry.description ?? '') as string,
+              orgUnitIds: entry.orgUnitIds,
+            }),
+          );
+        } else {
+          if (input.value !== undefined) nextValue = input.value;
+          // The sum of removed entries was derived, not typed: it goes with them.
+          else if (storedEntries.length > 0 && sent !== undefined) {
+            nextValue = null;
+          }
+          this.assertFieldRules(snapshot, { value: nextValue });
+          nextEntries = [];
+        }
         if (kind === 'SUBMIT' || stored?.status === KpiReportStatus.SUBMITTED) {
           // R4, or an ODS editor's edit of a Submitted report, which must stay
           // complete (R-RPT-008 AC.4, D-RPT-14). Before I3 evidence is never
@@ -316,8 +455,20 @@ export class ReportWriteService {
       if ((stored?.status ?? null) !== nextStatus) {
         changes.status = { old: stored?.status ?? null, new: nextStatus };
       }
+      const entriesChanged =
+        JSON.stringify(storedEntries) !== JSON.stringify(nextEntries);
+      if (entriesChanged) {
+        changes.sharedContributions = { old: storedEntries, new: nextEntries };
+      }
       if (stored && Object.keys(changes).length === 0) {
-        return this.view(stored);
+        return this.withWarnings(
+          kind,
+          this.view(stored),
+          manager,
+          kpiYearId,
+          year,
+          nextEntries,
+        );
       }
 
       const userId = user.sec_user_id;
@@ -370,6 +521,14 @@ export class ReportWriteService {
       }
 
       const saved = await this.loadReport(manager, kpiYearId, orgUnitId);
+      if (entriesChanged) {
+        await this.replaceEntries(
+          manager,
+          Number(saved.id),
+          nextEntries,
+          userId,
+        );
+      }
       const actor = await this.person(manager, userId);
       await manager.insert(KpiReportHistory, {
         report_id: Number(saved.id),
@@ -382,7 +541,14 @@ export class ReportWriteService {
         created_by: userId,
         is_active: true,
       });
-      return this.view(saved);
+      return this.withWarnings(
+        kind,
+        this.view(saved),
+        manager,
+        kpiYearId,
+        year,
+        nextEntries,
+      );
     });
   }
 
@@ -393,7 +559,7 @@ export class ReportWriteService {
     kpiYearId: number,
   ): Promise<YearRow> {
     const rows = (await manager.query(
-      `SELECT id, kpi_id, year, status, unit_value_id
+      `SELECT id, kpi_id, year, status, unit_value_id, joint_reporting
          FROM institutional_kpi_years WHERE id = ? FOR UPDATE`,
       [kpiYearId],
     )) as YearRow[];
@@ -441,6 +607,88 @@ export class ReportWriteService {
     return rows[0] ?? null;
   }
 
+  /** The stored entries of a report, in position order, units sorted (the history snapshot shape). */
+  private async loadEntries(
+    manager: EntityManager,
+    reportId: number,
+  ): Promise<EntrySnapshot[]> {
+    const rows = (await manager.query(
+      `SELECT s.id, s.value, s.description, s.position, u.org_unit_id
+         FROM institutional_kpi_shared_contributions s
+         JOIN institutional_kpi_shared_contribution_units u
+           ON u.shared_contribution_id = s.id
+        WHERE s.report_id = ?
+        ORDER BY s.position, u.org_unit_id`,
+      [reportId],
+    )) as EntryRow[];
+    const entries = new Map<number, EntrySnapshot>();
+    for (const row of rows) {
+      const id = Number(row.id);
+      const entry = entries.get(id) ?? {
+        value: normalize(Number(row.value)) as number,
+        description: row.description,
+        orgUnitIds: [],
+      };
+      entry.orgUnitIds.push(Number(row.org_unit_id));
+      entries.set(id, entry);
+    }
+    return [...entries.values()];
+  }
+
+  /**
+   * The units named by `sent` entries that have a version covering the
+   * reporting year (B-7); carried-over entries are trusted as they were
+   * validated when saved. Reads the structure through the singleton read
+   * service, outside the transaction (reference data, not report state).
+   */
+  private async unitsInStructure(
+    sent: SharedContributionInput[],
+    storedEntries: EntrySnapshot[],
+    carriedOver: boolean,
+    year: number,
+  ): Promise<number[]> {
+    const named = [...new Set(sent.flatMap((entry) => entry.orgUnitIds))];
+    const covered: number[] = carriedOver
+      ? storedEntries.flatMap((entry) => entry.orgUnitIds)
+      : [];
+    if (named.length === 0) return covered;
+    const resolved = await this.orgStructure.resolve(named, year);
+    for (const row of resolved) {
+      if (!('missing' in row) && row.version) covered.push(row.id);
+    }
+    return covered;
+  }
+
+  /** Replaces the report's entries as a set: delete, then insert in position order (design 5.1 step 7). */
+  private async replaceEntries(
+    manager: EntityManager,
+    reportId: number,
+    entries: EntrySnapshot[],
+    userId: number,
+  ): Promise<void> {
+    await manager.delete(KpiSharedContribution, { report_id: reportId });
+    for (const [index, entry] of entries.entries()) {
+      const inserted = await manager.insert(KpiSharedContribution, {
+        report_id: reportId,
+        value: decimal(entry.value) as string,
+        description: entry.description,
+        position: index + 1,
+        created_by: userId,
+        is_active: true,
+      });
+      const entryId = Number(inserted.identifiers[0].id);
+      await manager.insert(
+        KpiSharedContributionUnit,
+        entry.orgUnitIds.map((orgUnitId) => ({
+          shared_contribution_id: entryId,
+          org_unit_id: orgUnitId,
+          created_by: userId,
+          is_active: true,
+        })),
+      );
+    }
+  }
+
   private async unitMetadata(
     unitValueId: number | string | null,
   ): Promise<ReportSnapshot['unitMetadata']> {
@@ -467,6 +715,100 @@ export class ReportWriteService {
     return full === '' ? null : full;
   }
 
+  /**
+   * R3 and R4 carry `warnings[]` (B-6); R5 does not. A save that changes
+   * nothing still warns: the warning describes the report, not the write.
+   */
+  private async withWarnings(
+    kind: WriteKind,
+    view: KpiReportView,
+    manager: EntityManager,
+    kpiYearId: number,
+    year: number,
+    entries: EntrySnapshot[],
+  ): Promise<KpiReportView> {
+    if (kind === 'REOPEN') return view;
+    return {
+      ...view,
+      warnings: await this.reciprocalWarnings(
+        manager,
+        kpiYearId,
+        view.orgUnitId,
+        year,
+        entries,
+      ),
+    };
+  }
+
+  /**
+   * Design 5.6: for each unit X the saved entries name, X's entries (any
+   * status) that name this unit or one of its sub-units in the reporting year.
+   * ONE query over the entries of the same KPI-year; non-blocking, so a
+   * report that has no entries runs no query. The rule itself is
+   * `ReportRules.reciprocalWarnings` (pure).
+   */
+  private async reciprocalWarnings(
+    manager: EntityManager,
+    kpiYearId: number,
+    orgUnitId: number,
+    year: number,
+    entries: EntrySnapshot[],
+  ): Promise<ReciprocalWarning[]> {
+    const named = [...new Set(entries.flatMap((entry) => entry.orgUnitIds))];
+    if (named.length === 0) return [];
+    const ownUnitIds = [
+      orgUnitId,
+      ...(await this.orgStructure.descendants(orgUnitId, year)),
+    ];
+    const rows = (await manager.query(
+      `SELECT r.org_unit_id AS report_unit_id, s.id, s.value, s.position, u.org_unit_id
+         FROM institutional_kpi_reports r
+         JOIN institutional_kpi_shared_contributions s ON s.report_id = r.id
+         JOIN institutional_kpi_shared_contribution_units u
+           ON u.shared_contribution_id = s.id
+        WHERE r.kpi_year_id = ?
+          AND r.org_unit_id IN (${named.map(() => '?').join(', ')})
+        ORDER BY r.org_unit_id, s.position, u.org_unit_id`,
+      [kpiYearId, ...named],
+    )) as Array<{
+      report_unit_id: number | string;
+      id: number | string;
+      value: string;
+      org_unit_id: number | string;
+    }>;
+    const candidates = new Map<number, ReciprocalCandidate>();
+    for (const row of rows) {
+      const id = Number(row.id);
+      const candidate = candidates.get(id) ?? {
+        reportUnitId: Number(row.report_unit_id),
+        entryId: id,
+        value: normalize(Number(row.value)) as number,
+        orgUnitIds: [] as number[],
+      };
+      (candidate.orgUnitIds as number[]).push(Number(row.org_unit_id));
+      candidates.set(id, candidate);
+    }
+    const hits = this.rules.reciprocalWarnings({
+      ownUnitIds,
+      entries,
+      candidates: [...candidates.values()],
+    });
+    if (hits.length === 0) return [];
+    const labels = new Map<number, string>();
+    for (const row of await this.orgStructure.resolve(
+      [...new Set(hits.map((hit) => hit.unitId))],
+      year,
+    )) {
+      if ('missing' in row) continue;
+      labels.set(row.id, row.version?.acronym ?? row.version?.name ?? row.code);
+    }
+    return hits.map((hit) => ({
+      unitId: hit.unitId,
+      unitName: labels.get(hit.unitId) ?? `Unit ${hit.unitId}`,
+      value: hit.value,
+    }));
+  }
+
   /** The unit's acronym (or name, or code) in the year, for the refusal texts. */
   private async unitLabel(orgUnitId: number, year: number): Promise<string> {
     const [row] = await this.orgStructure.resolve([orgUnitId], year);
@@ -478,16 +820,13 @@ export class ReportWriteService {
 
   private assertFieldRules(
     snapshot: ReportSnapshot,
-    value: number | null,
+    input: Parameters<ReportRules['validate']>[1],
   ): void {
-    const failures = this.rules.validate(snapshot, { value });
+    const failures = this.rules.validate(snapshot, input);
     if (failures.length === 0) return;
-    const errors: KpiFieldError[] = failures.map((failure) => ({
-      field: failure.field,
-      rule: failure.rule,
-      message: ruleMessage(failure.rule, snapshot.unitMetadata),
-    }));
-    throw invalidFields(errors);
+    throw invalidFields(
+      failures.map((failure) => toFieldError(failure, snapshot.unitMetadata)),
+    );
   }
 
   private async versionConflict(

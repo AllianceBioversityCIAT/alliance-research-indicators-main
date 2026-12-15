@@ -14,13 +14,20 @@ import { UnitBrowseDialogComponent } from './unit-browse-dialog.component';
   imports: [UnitBrowseDialogComponent],
   template: `
     <button type="button" id="opener" data-testid="opener" (click)="open.set(true)">Browse</button>
-    <app-unit-browse-dialog [(visible)]="open" [options]="options" [selectedIds]="ids()" [year]="2026" (selectionChange)="ids.set($event)" />
+    <app-unit-browse-dialog
+      [(visible)]="open"
+      [options]="options"
+      [selectedIds]="ids()"
+      [excludeIds]="excluded()"
+      [year]="2026"
+      (selectionChange)="ids.set($event)" />
   `
 })
 class HostComponent {
   options: KpiUnitOption[] = UNIT_TREE;
   open = signal(false);
   ids = signal<number[]>([]);
+  excluded = signal<number[]>([]);
 }
 
 describe('UnitBrowseDialogComponent (T-17)', () => {
@@ -79,6 +86,25 @@ describe('UnitBrowseDialogComponent (T-17)', () => {
     expect(body('browse-sub')?.textContent?.trim()).toBe('2026 structure · 0 selected');
     // Roots are open, deeper levels closed.
     expect(nodeLabels()).toEqual(['ALL · Alliance', 'Africa', 'Americas', 'Legal Office']);
+  });
+
+  // T-19: a report's own unit is not in the tree at all; the rest of the structure keeps its shape (its children move up).
+  it('excludeIds leaves the unit out of the tree and keeps the units under it, moved up to the next unit that stays', async () => {
+    host.excluded.set([20]);
+    await open();
+    button('browse-expand')?.click();
+    await flush();
+    expect(nodeLabels()).toEqual(['ALL · Alliance', 'Americas', 'Kenya office', 'Ethiopia office', 'Legal Office']);
+    expect(nodeLabels()).not.toContain('Africa');
+  });
+
+  it('excludeIds on a leaf leaves every other unit in the tree', async () => {
+    host.excluded.set([21]);
+    await open();
+    expect(nodeLabels()).toEqual(['ALL · Alliance', 'Africa', 'Legal Office']);
+    button('browse-expand')?.click();
+    await flush();
+    expect(nodeLabels()).toEqual(['ALL · Alliance', 'Africa', 'Kenya office', 'Ethiopia office', 'Legal Office']);
   });
 
   it('selecting a parent leaves its children and grandchildren unselected (three levels)', async () => {

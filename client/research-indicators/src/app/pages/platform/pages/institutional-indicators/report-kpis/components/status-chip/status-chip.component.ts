@@ -17,8 +17,12 @@ export class StatusChipComponent {
   submitted = input<number | null>(null);
   /** Contributing units; read by Partial and Complete. */
   total = input<number | null>(null);
+  /** T-15: the server's `completenessChip`, shown as is (R-RPT-010: the client shows what the server returns). */
+  serverText = input<string | null>(null);
 
   readonly text = computed(() => {
+    const fromServer = this.serverText();
+    if (fromServer) return fromServer;
     const total = this.total();
     switch (this.status()) {
       case 'NOT_STARTED':

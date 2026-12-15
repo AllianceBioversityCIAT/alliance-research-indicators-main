@@ -27,6 +27,7 @@ describe('OrgStructureReadService', () => {
     findDetailedByUnit: jest.fn(),
     findCoveringByUnits: jest.fn(),
     countChildEntries: jest.fn(),
+    findParentLinksCoveringYear: jest.fn(),
   };
   const delegateRepo = { findStaffByVersionIds: jest.fn() };
   /** A delegate row of a VERSION (D-ORG-24), joined with its staff row. */
@@ -834,6 +835,33 @@ describe('OrgStructureReadService', () => {
         unitRepo.find.mockResolvedValue([unit({ id: 1 })]);
         await expect(service.assertExists([1, 2, 3])).rejects.toThrow(
           new NotFoundException('Organizational units 2, 3 not found'),
+        );
+      });
+    });
+
+    describe('descendants (kpi-reporting T-18, B-4)', () => {
+      it('walks the links of the year at any depth, ascending, without the unit itself, and never loops', async () => {
+        versionRepo.findParentLinksCoveringYear.mockResolvedValue([
+          { org_unit_id: '12', parent_id: '10' },
+          { org_unit_id: '13', parent_id: '12' },
+          { org_unit_id: '11', parent_id: '10' },
+          { org_unit_id: '10', parent_id: '13' }, // a cycle back to the start
+          { org_unit_id: '99', parent_id: '98' }, // another tree
+        ]);
+        expect(await service.descendants(10, 2026)).toEqual([11, 12, 13]);
+        expect(versionRepo.findParentLinksCoveringYear).toHaveBeenCalledWith(
+          2026,
+        );
+      });
+
+      it('a leaf has none, and a year outside the range is a 400 before any query', async () => {
+        versionRepo.findParentLinksCoveringYear.mockResolvedValue([]);
+        expect(await service.descendants(10, 2026)).toEqual([]);
+        await expect(service.descendants(10, 1999)).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        expect(versionRepo.findParentLinksCoveringYear).toHaveBeenCalledTimes(
+          1,
         );
       });
     });

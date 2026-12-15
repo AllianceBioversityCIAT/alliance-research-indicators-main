@@ -1,0 +1,49 @@
+<article class="dept-card" [attr.aria-label]="name() + ' report'" data-testid="other-card">
+  <header class="dept-card__head">
+    <div>
+      <h3 class="dept-card__name" data-testid="card-name">{{ name() }}</h3>
+      @if (report().acronym) {
+        <p class="dept-card__full" data-testid="card-full-name">{{ report().name }}</p>
+      }
+    </div>
+    <app-status-chip [status]="report().status" data-testid="card-status" />
+  </header>
+
+  @if (started()) {
+    <p class="dept-card__value" data-testid="card-value">
+      <span class="dept-card__number">{{ shownValue() }}</span>
+      @if (unitProgress(); as progress) {
+        <span class="dept-card__progress" data-testid="card-unit-progress">{{ progress }}</span>
+      }
+    </p>
+    @if (sharedLine(); as line) {
+      <p class="dept-card__shared" data-testid="card-shared">
+        <i class="pi pi-users" aria-hidden="true"></i>
+        {{ line }}
+      </p>
+    }
+    <p class="dept-card__description" data-testid="card-description">{{ report().description || 'No description yet.' }}</p>
+    <p class="dept-card__meta" data-testid="card-meta">
+      {{ date() }}
+      @if (report().lastSavedBy) {
+        · Last updated by {{ report().lastSavedBy }}
+      }
+    </p>
+  } @else {
+    <p class="dept-card__description" data-testid="card-description">This department has not started its report.</p>
+    @if (unitProgress(); as progress) {
+      <p class="dept-card__progress" data-testid="card-unit-progress">{{ progress }}</p>
+    }
+  }
+
+  @if (showEdit()) {
+    <p-button
+      label="Edit this report"
+      icon="pi pi-pencil"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      (onClick)="edit.emit(report().id)"
+      data-testid="card-edit" />
+  }
+</article>

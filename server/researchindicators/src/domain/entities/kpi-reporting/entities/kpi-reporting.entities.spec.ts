@@ -3,6 +3,8 @@ import { getMetadataArgsStorage } from 'typeorm';
 import { AuditableEntity } from '../../../shared/global-dto/auditable.entity';
 import { KpiReport } from './kpi-report.entity';
 import { KpiReportHistory } from './kpi-report-history.entity';
+import { KpiSharedContribution } from './kpi-shared-contribution.entity';
+import { KpiSharedContributionUnit } from './kpi-shared-contribution-unit.entity';
 
 /**
  * Entity metadata of T-02 (design 3.2). Metadata only: the real DDL, the
@@ -96,5 +98,53 @@ describe('KPI report entity metadata (T-02, design 3.2)', () => {
     expect(
       Object.values(col(KpiReportHistory, 'action')?.enum as object),
     ).toEqual(['SAVE_DRAFT', 'SUBMIT', 'REOPEN', 'ADMIN_EDIT']);
+  });
+});
+
+describe('Shared contribution entity metadata (T-17, design 3.2)', () => {
+  it('maps the two table names and extends AuditableEntity', () => {
+    expect(table(KpiSharedContribution)).toBe(
+      'institutional_kpi_shared_contributions',
+    );
+    expect(table(KpiSharedContributionUnit)).toBe(
+      'institutional_kpi_shared_contribution_units',
+    );
+    expect(new KpiSharedContribution()).toBeInstanceOf(AuditableEntity);
+    expect(new KpiSharedContributionUnit()).toBeInstanceOf(AuditableEntity);
+  });
+
+  it('maps value as decimal(18,4) NOT NULL and the description as required text', () => {
+    expect(col(KpiSharedContribution, 'value')).toMatchObject({
+      type: 'decimal',
+      precision: 18,
+      scale: 4,
+    });
+    expect(col(KpiSharedContribution, 'value')?.nullable).toBeUndefined();
+    expect(col(KpiSharedContribution, 'description')?.type).toBe('text');
+    expect(col(KpiSharedContribution, 'description')?.nullable).toBeUndefined();
+  });
+
+  it('keys the unit table on both columns and names every foreign key', () => {
+    const primaries = storage.columns
+      .filter(
+        (c) => c.target === KpiSharedContributionUnit && c.options.primary,
+      )
+      .map((c) => c.propertyName);
+    expect(primaries).toEqual(['shared_contribution_id', 'org_unit_id']);
+    expect(joins(KpiSharedContribution)).toEqual([
+      ['report_id', 'FK_ikpisc_report_id'],
+    ]);
+    expect(joins(KpiSharedContributionUnit)).toEqual([
+      ['shared_contribution_id', 'FK_ikpiscu_contribution_id'],
+      ['org_unit_id', 'FK_ikpiscu_org_unit_id'],
+    ]);
+  });
+
+  it('cascades report to entry to unit and restricts the unit reference', () => {
+    expect(onDelete(KpiSharedContribution, 'report')).toBe('CASCADE');
+    expect(onDelete(KpiSharedContributionUnit, 'shared_contribution')).toBe(
+      'CASCADE',
+    );
+    expect(onDelete(KpiSharedContributionUnit, 'org_unit')).toBe('RESTRICT');
   });
 });

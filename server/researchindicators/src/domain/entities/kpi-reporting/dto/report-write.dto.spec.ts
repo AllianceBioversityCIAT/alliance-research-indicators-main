@@ -2,7 +2,11 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import type { ArgumentMetadata } from '@nestjs/common';
 import { ReopenReportDto } from './reopen-report.dto';
-import { REPORT_DESCRIPTION_MAX, SaveReportDto } from './save-report.dto';
+import {
+  REPORT_DESCRIPTION_MAX,
+  SaveReportDto,
+  SharedContributionDto,
+} from './save-report.dto';
 
 /**
  * R3 / R4 / R5 bodies through the pipe the controller will install (whitelist +
@@ -73,6 +77,87 @@ describe('SaveReportDto (R3 and R4 body)', () => {
     await expect(
       pipe.transform(input, body(SaveReportDto)),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('SaveReportDto shared contributions (R-RPT-020)', () => {
+  const entry = { value: 1, description: 'Joint trial', orgUnitIds: [51, 52] };
+
+  it.each([
+    [{ rowVersion: null, sharedContributions: [] }],
+    [{ rowVersion: 1, sharedContributions: [entry] }],
+    [{ rowVersion: 1, sharedContributions: [entry, { ...entry, value: 3 }] }],
+  ])('accepts %j', async (input) => {
+    await expect(pipe.transform(input, body(SaveReportDto))).resolves.toEqual(
+      input,
+    );
+  });
+
+  it('turns each entry into a SharedContributionDto instance', async () => {
+    const out = (await pipe.transform(
+      { rowVersion: 1, sharedContributions: [entry] },
+      body(SaveReportDto),
+    )) as SaveReportDto;
+    expect(out.sharedContributions?.[0]).toBeInstanceOf(SharedContributionDto);
+  });
+
+  it.each([
+    ['not an array', { rowVersion: 1, sharedContributions: entry }],
+    [
+      'an entry with a string value',
+      { rowVersion: 1, sharedContributions: [{ ...entry, value: '1' }] },
+    ],
+    [
+      'an entry with a null value',
+      { rowVersion: 1, sharedContributions: [{ ...entry, value: null }] },
+    ],
+    [
+      'an entry with 5 decimals',
+      { rowVersion: 1, sharedContributions: [{ ...entry, value: 1.00001 }] },
+    ],
+    [
+      'an entry without a description',
+      {
+        rowVersion: 1,
+        sharedContributions: [{ value: 1, orgUnitIds: [51] }],
+      },
+    ],
+    [
+      'an entry with units that are not integers',
+      {
+        rowVersion: 1,
+        sharedContributions: [{ ...entry, orgUnitIds: ['51'] }],
+      },
+    ],
+    [
+      'an entry with unit id 0',
+      { rowVersion: 1, sharedContributions: [{ ...entry, orgUnitIds: [0] }] },
+    ],
+    [
+      'an entry without orgUnitIds',
+      {
+        rowVersion: 1,
+        sharedContributions: [{ value: 1, description: 'x' }],
+      },
+    ],
+    [
+      'an unknown entry field',
+      { rowVersion: 1, sharedContributions: [{ ...entry, status: 'X' }] },
+    ],
+  ])('refuses %s with 400', async (_name, input) => {
+    await expect(
+      pipe.transform(input, body(SaveReportDto)),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('keeps a blank description for the rules to refuse (field error with its index)', async () => {
+    const input = {
+      rowVersion: 1,
+      sharedContributions: [{ ...entry, description: '' }],
+    };
+    await expect(
+      pipe.transform(input, body(SaveReportDto)),
+    ).resolves.toMatchObject(input);
   });
 });
 

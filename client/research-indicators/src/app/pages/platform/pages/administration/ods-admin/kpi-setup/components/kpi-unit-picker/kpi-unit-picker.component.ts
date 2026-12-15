@@ -40,6 +40,8 @@ export class KpiUnitPickerComponent {
   readonly label = input('');
   readonly aside = input('');
   readonly required = input(false);
+  /** Units that can never be picked, in the search or in Browse (T-19: a report's own unit). KPI setup leaves it empty. */
+  readonly excludeIds = input<number[]>([]);
   readonly valueChange = output<number[]>();
 
   readonly hintId = computed(() => `${this.inputId()}Hint`);
@@ -64,7 +66,20 @@ export class KpiUnitPickerComponent {
       this.chips();
       const input = this.host.nativeElement.querySelector(`[id="${this.inputId()}"]`);
       input?.setAttribute('aria-describedby', this.hintId());
+      this.flattenEmptyListbox();
     });
+  }
+
+  /**
+   * PrimeNG 19 multiple mode hard-codes `ul[role=listbox] > li[role=option] > input`. The chips live in our own list, so that listbox never
+   * holds an option: it is a nameless listbox (aria-input-field-name) whose single "option" holds the focusable search input (nested-interactive).
+   * The two wrappers are dropped from the tree (role=none); the input keeps its combobox role, its label and its focus. T-20a.
+   */
+  private flattenEmptyListbox(): void {
+    const list = this.host.nativeElement.querySelector('.p-autocomplete-input-multiple');
+    list?.setAttribute('role', 'none');
+    list?.removeAttribute('aria-orientation');
+    this.host.nativeElement.querySelector('.p-autocomplete-input-chip')?.setAttribute('role', 'none');
   }
 
   typeClass(type: KpiUnitType): string {
@@ -72,13 +87,13 @@ export class KpiUnitPickerComponent {
   }
 
   search(query: string): void {
-    this.suggestions.set(suggestUnits(this.options(), query, new Set(this.ids())));
+    this.suggestions.set(suggestUnits(this.options(), query, new Set([...this.ids(), ...this.excludeIds()])));
   }
 
   /** A suggestion click. Only a unit of the year's structure becomes a chip. */
   pick(value: unknown): void {
     const id = (value as KpiUnitSuggestion | null)?.id;
-    if (typeof id === 'number' && this.options().some(option => option.id === id) && !this.ids().includes(id)) {
+    if (typeof id === 'number' && !this.excludeIds().includes(id) && this.options().some(option => option.id === id) && !this.ids().includes(id)) {
       this.valueChange.emit([...this.ids(), id]);
     }
     // Multiple mode stores the pick on the autocomplete. The chips live in our list.

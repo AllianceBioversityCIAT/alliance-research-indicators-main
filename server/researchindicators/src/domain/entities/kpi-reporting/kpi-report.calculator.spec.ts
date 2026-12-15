@@ -436,6 +436,39 @@ describe('KpiReportCalculator (R-RPT-010, R-RPT-011, DC-1)', () => {
     expect([asSum.value, asAvg.value]).toStrictEqual([30, 15]);
   });
 
+  describe.each(passes)(
+    'reciprocal shared contributions (%s, R-RPT-022 AC.2)',
+    (_name, tweak) => {
+      // KPI-127: BOF reports 7 (4 naming POD + 3 naming DT); POD reports 4 naming BOF.
+      const reciprocal = (): CalcReport[] => [
+        {
+          ...sub(BOF, 7),
+          entries: [
+            { value: 4, orgUnitIds: [POD] },
+            { value: 3, orgUnitIds: [DT] },
+          ],
+        },
+        { ...sub(POD, 4), entries: [{ value: 4, orgUnitIds: [BOF] }] },
+      ];
+
+      it('is the plain sum 7 + 4 = 11: nothing is subtracted or paired', () => {
+        const out = calc.compute(tweak(kpi()), reciprocal());
+        expect(out.value).toBe(11);
+        expect(out.methodLine).toBe('Sum of submitted');
+      });
+
+      it('a Draft reciprocal entry never counts: BOF 7 submitted, POD 4 in Draft gives 7', () => {
+        const [bof, pod] = reciprocal();
+        expect(
+          calc.compute(tweak(kpi()), [
+            bof,
+            { ...pod, status: KpiReportStatus.DRAFT },
+          ]).value,
+        ).toBe(7);
+      });
+    },
+  );
+
   it('does not mutate its inputs', () => {
     const k = kpi({ target: 10 });
     const reports = [sub(BOF, 1), draft(POD, 2)];

@@ -1,0 +1,278 @@
+<div class="report-home" data-testid="report-home">
+  <header class="report-home__header">
+    <div class="report-home__heading">
+      @if (year(); as shownYear) {
+        <h1 class="report-home__title" data-testid="home-title">KPI Reporting {{ shownYear }}</h1>
+        @if (home()) {
+          <p class="report-home__subtitle" data-testid="home-subtitle">
+            Annual report · {{ deadlineText() }} · everyone can see every department's contributions
+          </p>
+        }
+      } @else {
+        <h1 class="report-home__title" data-testid="home-title">KPI Reporting</h1>
+      }
+      @if (context(); as ctx) {
+        <app-reporting-year-strip [years]="ctx.years" [selected]="year() ?? ctx.reportingYear" (yearChange)="pickYear($event)" />
+      }
+    </div>
+    <div class="report-home__side">
+      <app-report-role-badge [context]="context()" data-testid="role-badge" />
+      @if (home()) {
+        <app-department-selector [units]="units()" [selected]="selectedUnitId()" (unitChange)="pickUnit($event)" />
+      }
+    </div>
+  </header>
+
+  @if (closedBanner(); as banner) {
+    <p class="report-home__banner" role="status" data-testid="closed-banner">
+      <i class="pi pi-lock" aria-hidden="true"></i>
+      {{ banner }}
+    </p>
+  }
+
+  @if (submittedBanner(); as banner) {
+    <div class="report-home__banner report-home__banner--done" role="status" data-testid="submitted-banner">
+      <span><i class="pi pi-check-circle" aria-hidden="true"></i> {{ banner }}</span>
+      <p-button
+        icon="pi pi-times"
+        severity="secondary"
+        [text]="true"
+        size="small"
+        ariaLabel="Dismiss the confirmation"
+        (onClick)="dismissSubmitted()"
+        data-testid="submitted-dismiss" />
+    </div>
+  }
+
+  @if (loadError() !== null) {
+    <div class="report-home__error" role="alert" data-testid="home-error">
+      <p class="m-0">{{ loadError() }}</p>
+      <p-button label="Retry" icon="pi pi-refresh" severity="secondary" size="small" (onClick)="retry()" data-testid="home-retry" />
+    </div>
+  } @else if (loading() && !home()) {
+    <div role="status" aria-label="Loading KPIs" data-testid="home-loading">
+      <app-custom-progress-bar></app-custom-progress-bar>
+    </div>
+  } @else if (emptyYear()) {
+    <p class="report-home__empty" data-testid="home-empty">No KPIs are published for {{ year() }} yet.</p>
+  } @else if (home()) {
+    @if (selectedUnitReadOnly()) {
+      <p class="report-home__note" data-testid="read-only-note">
+        You can view {{ selectedUnit() ? selectedUnit()?.name : 'this department' }} but cannot edit its reports.
+      </p>
+    }
+
+    <section class="report-home__tiles" aria-label="Summary" [attr.aria-busy]="refreshing()" data-testid="home-tiles">
+      @if (unitTiles(); as tiles) {
+        <article class="tile" data-testid="tile-department">
+          <h2 class="tile__label" data-testid="tile-department-label">{{ tileOwner() }}</h2>
+          <p class="tile__value">{{ tiles.submitted }} of {{ tiles.total }} KPIs submitted</p>
+          <p class="tile__sub">{{ tiles.draft }} in draft, {{ tiles.notStarted }} not started</p>
+        </article>
+        <article class="tile" data-testid="tile-left">
+          <h2 class="tile__label">Left to report</h2>
+          <p class="tile__value">{{ tiles.left }} {{ tiles.left === 1 ? 'KPI' : 'KPIs' }}</p>
+          <p class="tile__sub">{{ deadline() ? 'Due ' + deadline() : 'Deadline not set' }}, {{ tiles.draft }} in draft</p>
+        </article>
+        <article class="tile" data-testid="tile-last-update">
+          <h2 class="tile__label">Last update</h2>
+          @if (tiles.lastUpdate; as last) {
+            <p class="tile__value">{{ lastDate(last.at) }}</p>
+            <p class="tile__sub">{{ last.kpiCode }}{{ last.by ? ', saved by ' + last.by : '' }}</p>
+          } @else {
+            <p class="tile__value">—</p>
+            <p class="tile__sub">Nothing saved yet</p>
+          }
+        </article>
+      } @else if (allTiles()) {
+        @let tiles = allTiles()!;
+        <article class="tile" data-testid="tile-departments">
+          <h2 class="tile__label">Departments fully reported</h2>
+          <p class="tile__value">{{ tiles.departmentsFullyReported.done }} of {{ tiles.departmentsFullyReported.total }}</p>
+        </article>
+        <article class="tile" data-testid="tile-kpis">
+          <h2 class="tile__label">KPIs fully reported</h2>
+          <p class="tile__value">{{ tiles.kpisFullyReported.done }} of {{ tiles.kpisFullyReported.total }}</p>
+        </article>
+        <article class="tile" data-testid="tile-target">
+          <h2 class="tile__label">KPIs reaching their {{ year() }} target</h2>
+          <p class="tile__value">{{ tiles.kpisReachingTarget.done }} of {{ tiles.kpisReachingTarget.total }}</p>
+          <p class="tile__sub">with a target</p>
+        </article>
+      }
+    </section>
+
+    <section class="report-home__list" aria-labelledby="kpiListTitle" [attr.aria-busy]="refreshing()">
+      <div class="report-home__list-head">
+        <h2 id="kpiListTitle" class="report-home__list-title">
+          KPIs <span data-testid="kpi-count">({{ matching().length }})</span>
+        </h2>
+        <ul class="legend" aria-label="Department status" data-testid="legend">
+          <li><i class="pi pi-check-circle" aria-hidden="true"></i> Submitted</li>
+          <li><i class="pi pi-pencil" aria-hidden="true"></i> Draft</li>
+          <li><i class="pi pi-minus-circle" aria-hidden="true"></i> Not started</li>
+        </ul>
+      </div>
+
+      <div class="report-home__filters" role="group" aria-label="Filters" data-testid="home-filters">
+        <div class="filter filter--search">
+          <label for="homeSearch" class="label">Search</label>
+          <input
+            pInputText
+            id="homeSearch"
+            type="search"
+            class="w-full"
+            placeholder="Search by name, Id, indicator or dimension"
+            [value]="filters().search"
+            (input)="patchFilters({ search: $any($event.target).value })"
+            data-testid="home-search" />
+        </div>
+        <div class="filter">
+          <label for="homeArea" class="label">Performance area</label>
+          <p-select
+            inputId="homeArea"
+            [options]="areas()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="filters().areaId"
+            (onChange)="patchFilters({ areaId: $event.value ?? null })"
+            placeholder="All performance areas"
+            [showClear]="true"
+            appendTo="body"
+            styleClass="w-full min-w-[200px]"
+            ariaLabel="Performance area"
+            data-testid="filter-area" />
+        </div>
+        <div class="filter">
+          <label for="homeDimension" class="label">Dimension</label>
+          <p-select
+            inputId="homeDimension"
+            [options]="dimensions()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="filters().dimensionId"
+            (onChange)="patchFilters({ dimensionId: $event.value ?? null })"
+            placeholder="All dimensions"
+            [showClear]="true"
+            appendTo="body"
+            styleClass="w-full min-w-[200px]"
+            ariaLabel="Dimension"
+            data-testid="filter-dimension" />
+        </div>
+        <div class="filter">
+          <label for="homeStatus" class="label">{{ selectedUnitId() === null ? 'Status in any department' : 'Status' }}</label>
+          <p-select
+            inputId="homeStatus"
+            [options]="statusOptions"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="filters().status"
+            (onChange)="patchFilters({ status: $event.value })"
+            appendTo="body"
+            styleClass="w-full min-w-[160px]"
+            ariaLabel="Status"
+            data-testid="filter-status" />
+        </div>
+        <p-button
+          label="Clear filters"
+          icon="pi pi-filter-slash !text-[12px]"
+          severity="secondary"
+          size="small"
+          [disabled]="!filtersActive()"
+          (onClick)="clearFilters()"
+          data-testid="clear-filters" />
+      </div>
+
+      @if (matching().length === 0) {
+        <p class="report-home__empty" data-testid="no-match">No KPIs match these filters.</p>
+      } @else {
+        <div class="report-home__table-wrap" data-testid="table-scroll">
+          <p-table
+            [value]="visible()"
+            [customSort]="true"
+            (sortFunction)="onSort($event)"
+            [sortField]="sort()?.field ?? undefined"
+            [sortOrder]="sort()?.order ?? 1"
+            [tableStyle]="{ 'min-width': '60rem' }">
+            <ng-template #header>
+              <tr>
+                <th class="col-kpi" pSortableColumn="kpi" data-testid="column-header-kpi">KPI <p-sortIcon field="kpi" /></th>
+                <th class="col-indicator" pSortableColumn="indicator" data-testid="column-header-indicator">Dimension · indicator <p-sortIcon field="indicator" /></th>
+                <th class="col-departments" data-testid="column-header-departments">Departments</th>
+                <th class="col-target" pSortableColumn="target" data-testid="column-header-target">{{ year() }} target <p-sortIcon field="target" /></th>
+                <th class="col-value" pSortableColumn="value" data-testid="column-header-value">Value reported to date <p-sortIcon field="value" /></th>
+                <th class="col-open"><span class="sr-only">Open</span></th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-row>
+              <tr
+                class="kpi-row"
+                tabindex="0"
+                data-testid="kpi-row"
+                [attr.aria-label]="'Open ' + row.code"
+                (click)="open(row)"
+                (keydown.enter)="open(row)"
+                (keydown.space)="$event.preventDefault(); open(row)">
+                <td data-testid="cell-kpi">
+                  <p class="kpi-statement" data-testid="kpi-statement">{{ row.statement }}</p>
+                  <p class="kpi-meta">
+                    {{ row.area?.name ?? 'No performance area' }} · <span data-testid="kpi-code">{{ row.code }}</span>
+                    @if (justSubmitted()?.kpiYearId === row.kpiYearId) {
+                      <span class="just-updated" data-testid="just-updated">Just updated</span>
+                    }
+                  </p>
+                </td>
+                <td data-testid="cell-indicator">
+                  <p class="kpi-dimension">{{ row.dimension?.name ?? '—' }}</p>
+                  <p class="kpi-meta">{{ row.indicator.name }}</p>
+                </td>
+                <td data-testid="cell-units">
+                  <ul class="unit-chips">
+                    @for (unit of row.units; track unit.id) {
+                      <li
+                        [class]="unitClass(unit)"
+                        [attr.title]="unit.name + ': ' + statusLabel(unit)"
+                        [attr.data-status]="unit.status"
+                        data-testid="unit-chip">
+                        <i [class]="'pi ' + unitIcon(unit.status)" aria-hidden="true"></i>
+                        {{ unitName(unit) }}
+                        <span class="sr-only">: {{ statusLabel(unit) }}{{ unit.isMine ? ', your department' : '' }}</span>
+                      </li>
+                    }
+                  </ul>
+                </td>
+                <td data-testid="cell-target">
+                  @if (row.targetValue === null) {
+                    <span class="not-set">Not set</span>
+                  } @else {
+                    {{ row.targetValue }}
+                  }
+                </td>
+                <td data-testid="cell-value">
+                  <p class="kpi-value">{{ row.value === null ? '—' : row.value }}</p>
+                  <p class="kpi-meta">{{ row.value === null ? 'Nothing submitted yet' : row.methodLine }}</p>
+                  @if (row.percentOfTarget !== null) {
+                    <p class="kpi-meta" data-testid="percent">{{ row.percentOfTarget }}% of target</p>
+                  }
+                  <app-status-chip [status]="row.partial ? 'PARTIAL' : 'COMPLETE'" [serverText]="row.completenessChip" />
+                </td>
+                <td class="col-open" aria-hidden="true"><i class="pi pi-angle-right"></i></td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+        @if (!showAll() && matching().length > pageSize) {
+          <div class="report-home__more">
+            <p-button
+              [label]="'Show all (' + matching().length + ')'"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              (onClick)="showAll.set(true)"
+              data-testid="show-all" />
+          </div>
+        }
+      }
+    </section>
+  }
+</div>

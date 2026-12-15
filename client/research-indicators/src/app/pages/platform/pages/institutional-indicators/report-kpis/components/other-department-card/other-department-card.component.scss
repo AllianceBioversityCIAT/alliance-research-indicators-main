@@ -1,0 +1,76 @@
+// @akili-spec institutional-performance/kpi-reporting T-15 — tokens only. No one-sided colour bar (design review 2026-12-07).
+:host {
+  display: block;
+}
+
+.dept-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 10px;
+  background: var(--ac-white-1);
+}
+
+.dept-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dept-card__name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ac-grey-900);
+}
+
+.dept-card__full,
+.dept-card__meta,
+.dept-card__progress {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ac-grey-800);
+}
+
+.dept-card__value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.dept-card__number {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ac-grey-900);
+}
+
+.dept-card__description {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-grey-900);
+  white-space: pre-wrap;
+}
+
+.dept-card__shared {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-pfm-info-fg);
+  background: var(--ac-pfm-info-bg);
+}
+
+p-button {
+  align-self: flex-start;
+}

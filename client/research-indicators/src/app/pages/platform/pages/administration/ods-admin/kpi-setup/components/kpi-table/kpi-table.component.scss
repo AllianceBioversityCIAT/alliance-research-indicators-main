@@ -14,12 +14,29 @@
 :host ::ng-deep .p-datatable-resizable-table > .p-datatable-thead > tr > th,
 :host ::ng-deep .p-datatable-resizable-table > .p-datatable-tbody > tr > td {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   vertical-align: top;
 }
 
 :host ::ng-deep .p-datatable-thead > tr > th[data-testid='column-header-kpi'] {
   width: 38%;
+}
+
+// Never break a word mid-word: fixed-content columns keep their words whole (KZ-017: layout is checked in Chrome).
+:host ::ng-deep .p-datatable-thead > tr > th.kpi-col--objective,
+:host ::ng-deep .kpi-row > td.kpi-col--objective {
+  min-width: 9rem;
+}
+
+:host ::ng-deep .p-datatable-thead > tr > th.kpi-col--data,
+:host ::ng-deep .kpi-row > td.kpi-col--data {
+  min-width: 8rem;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .p-datatable-thead > tr > th.kpi-col--status,
+:host ::ng-deep .kpi-row > td.kpi-col--status {
+  min-width: 8rem;
 }
 
 :host ::ng-deep .kpi-table__open {
@@ -181,6 +198,7 @@
 
 .kpi-data {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 4px;
   font-weight: 600;

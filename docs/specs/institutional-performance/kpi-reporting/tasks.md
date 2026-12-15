@@ -2,7 +2,7 @@
 
 - **Module:** institutional-performance — server `domain/entities/kpi-reporting/` (new) + `institutional-kpis` (child 4) + `organizational-structure` read methods + Control Lists seed; client *Institutional Indicators › Report KPIs* + KPI setup changes + Playwright
 - **Spec id:** 2026-12-kpi-reporting
-- **Status:** in-progress (T-01…T-10 incl. T-06a, T-12, T-13 done; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
+- **Status:** in-progress (T-01…T-10 incl. T-06a, T-12…T-15 done; T-17 started before T-16 by owner decision 2026-12-14; T-06a added 2026-12-11 by owner decision on T-06 ADVISORY 1–2) — approved 2026-12-10 (Phase 3 gate, David Casañas)
 - **Owner:** Manuel Almánzar (product owner) · ODS (business owner) · Hector F. Tobón (family requester)
 - **Linked requirements:** [`./requirements.md`](requirements.md) (rev 3)
 - **Linked design:** [`./design.md`](design.md) (approved 2026-12-10 with §17 adjustments; judgment-day **APPROVED** — [`judgment.md`](judgment.md))
@@ -271,7 +271,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `api-design-principles`
 
 ### T-11 — Playwright setup, sign-in and a smoke test
-- **Status:** todo · **Size:** M · **Depends:** none (client tooling)
+- **Status:** done (2026-12-14, Reviewer PASS — `execution.md`) · **Size:** M · **Depends:** none (client tooling)
 - **Requirements:** NFR-RPT-006 (Playwright e2e; proven able to fail before trusted), NFR-RPT-004 *How verified* tooling (`@axe-core/playwright`, two viewports); DC-4, DC-5
 - **Design:** §10 (Playwright row, native stack, local-only), D-RPT-12; P-15, **P-24**
 - **Scope:**
@@ -323,7 +323,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-14 — S1 Report KPIs home
-- **Status:** todo · **Size:** L · **Depends:** T-13
+- **Status:** done (2026-12-14, Reviewer PASS on attempt 2; owner chose to commit before a full visual pass — `execution.md`) · **Size:** L · **Depends:** T-13
 - **Requirements:** R-RPT-012 Details (title/subtitle incl. *deadline not set*; selector: list, `– my department` first, default per persona, read-only pick; tiles per mode; filters incl. dimension limited by area, status semantics per mode, *Clear filters*; table columns, own chip outlined, *Not set* grey, 20 rows then *Show all*, row opens S2, no-match text; states loading / empty / error with retry / closed banner / after-submit banner + *Just updated*), scenario *A unit member opens the home* incl. AND IT MUST list KPI-017 under *All departments* read-only, AC.1, AC.2 (client shows server numbers), AC.3; R-RPT-003 year strip (Open/Closed/Not open yet; earlier year read-only); R-RPT-002 banner on home; R-RPT-007 confirmation banner + *Just updated*; NFR-RPT-004 (keyboard, labels, colour + text, 1024 px with table scrolling in its container) — automated part in T-16
 - **Design:** §8.1 (S1), §8.2, §8.3 (mockup `s1-home-unit.jpg`); §2.2 components `reporting-year-strip`, `department-selector`
 - **Scope:** `report-kpis.component.ts` + `reporting-year-strip` + `department-selector`; signals for state; client-side filtering and sorting over R1 rows; no number computed on the client. Owner visual approval before commit.
@@ -337,7 +337,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-15 — S2 KPI page: header, cards, my department's report, other departments, admin edit
-- **Status:** todo · **Size:** L · **Depends:** T-13
+- **Status:** done (2026-12-14, Reviewer PASS on attempt 2; owner chose to commit before a full visual pass — `execution.md`) · **Size:** L · **Depends:** T-13
 - **Requirements:** R-RPT-013 Details + AC.1 (breadcrumb, calculation box or orange fallback, chips, owner/custodian or *Not assigned*, target card incl. *By unit* note, progress card incl. "Drafts are not counted", no colour-only state); R-RPT-014 Details + AC.1 (value input per unit-of-measure metadata, description hint, buttons, last-saved line, errors above buttons, unit-target line only in *By unit*; states Submitted unit member with *Reopen* / *Back to home*, ODS admin edit, unit not contributing text, reporting closed, read-only unit); R-RPT-015 Details + AC.1 (cards per other unit with fallbacks; *Edit this report* only for ODS editors); R-RPT-008 admin-edit UI (unit selector, *Department report · admin edit*, note on submitted, **Save changes**), AC.2 client half; R-RPT-007 client half (single missing-items message, locked summary text); R-RPT-005 client half (`409` version → alert with **Reload**); R-RPT-006 AC.1 client half (input rules)
 - **Design:** §8.1 (S2, state per persona from `canEdit`, status and `open`), §8.2, §8.3 (mockups `s2-kpi-page-*.jpg`); §2.2 components `report-form`, `other-department-card`
 - **Scope:** `kpi-report-page.component.ts`, `report-form`, `other-department-card`; one template branch and one test per R-RPT-014 state; Save → R3, Submit → R4, Reopen → R5. Owner visual approval before commit.
@@ -351,7 +351,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-16 — I1 Playwright flows, Dev checks, docs and HITL
-- **Status:** todo · **Size:** L · **Depends:** T-11, T-12, T-14, T-15
+- **Status:** in progress — code Reviewer PASS (attempt 2, `execution.md`); owner HITL on Dev (point B) and Dev timing owed · **Size:** L · **Depends:** T-11, T-12, T-14, T-15
 - **Requirements:** NFR-RPT-006 (US-01…US-04, US-06, US-08, US-09 with src §5.9 scenarios); NFR-RPT-004 (axe scan of S1, S2; bounding-rect checks at 1024 and 1440 px, table scrolls inside its container; keyboard + contrast over bars → human check); NFR-RPT-001 (home ≤ 2 s p95, page ≤ 1 s, 3 runs, spread > 30% inconclusive); NFR-RPT-005 (owner wording pass); R-RPT-007 AC.2 end-to-end (totals include the value; *Just updated*)
 - **Design:** §10 (Playwright), §11 (rollout I1: switch stays off except a Dev test window); DC-4, DC-5, DC-11
 - **Scope:**
@@ -360,7 +360,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
   - Hand-over note: after I1 deploys, every 2026 KPI-year is Draft; ODS publishes them; the switch stays off.
   - `docs/trd/trd.md` / `docs/ux-ui/design.md` deltas are left for `/akili-archive`.
 - **Tests:** the Playwright suite.
-- **Falsifier:** break one assertion per spec file once (e.g. expect *Draft* where *Submitted* is) → that spec red, quoted; widen the table to 2000 px → the page-overflow assertion at 1024 px → red.
+- **Falsifier:** break one assertion per spec file once (e.g. expect *Draft* where *Submitted* is) → that spec red, quoted; widen the table to 2000 px → the table-fit assertion at 1024 px → red; inject a 2000 px non-table element into S1 and S2 → the page-overflow (clipping-scroller) and `offenders` assertions at 1024 px → red. *(Amended 2026-12-14 at execute time: the shell clips inside `div.content`, so a wider table can never overflow the page; see `execution.md` T-16.)*
 - **Red run:** predicted — greenfield artifact (observed in T-16).
 - **Disqualifier:** timing runs whose spread exceeds 30% are reported as inconclusive, not as a pass; a geometry check run before fonts load is not evidence (assert `document.fonts.status === 'loaded'`).
 - **Consumers:** none.
@@ -371,7 +371,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 ### Increment 2 — Shared contributions
 
 ### T-17 — Shared contributions: schema, rules, save, counts
-- **Status:** todo · **Size:** L · **Depends:** T-16
+- **Status:** done (2026-12-14; started before T-16 by owner decision) · **Size:** L · **Depends:** T-16
 - **Requirements:** R-RPT-020 Details (section only for joint-reporting KPI-years; each entry ≥ 1 unit, value by unit-of-measure rules, description required; saved with the report in draft/submit/admin edit; value = sum, read-only; typed value with entries → `400`; locked on submit), scenario *Two shared entries* incl. BUT must NOT allow PISA to be picked, AC.1 server half (own unit `400`), AC.2 server half (sum; removing all entries makes the value typeable); R-RPT-017 AC.1 second clause (joint off with one entry → `409`); R-RPT-022 AC.2 (plain sum with reciprocal entries — calculator test with entries); R-RPT-009 (entries in history snapshots)
 - **Design:** §3.2 (two tables), §3.5 (`1797000000005`), §5.1 steps 4 and 6, §5.8 (`sharedContributions` count); §17 A-7, A-16, B-7
 - **Scope:** migration + entities; `ReportRules` entry rules incl. non-joint KPI → `400` (B-7), unit ids that do not exist in the reporting year's structure → `400` (B-7), sum validated against the unit-of-measure rules (A-7); write pipeline replaces entries; provider counts entries.
@@ -385,12 +385,12 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-18 — Sub-units, *Shared with my unit*, reciprocal warnings
-- **Status:** todo · **Size:** M · **Depends:** T-17
+- **Status:** done (2026-12-14) · **Size:** M · **Depends:** T-17
 - **Requirements:** R-RPT-021 Details (other units' entries naming the unit or a sub-unit, any status incl. Draft, with the status chip; never added to the value; receiving unit need not contribute), AC.1, AC.2 server half; R-RPT-022 Details (non-blocking warning when a reciprocal entry exists, any status, sub-units included; the save succeeds), scenario *Africa sees what SPEC reported with it* incl. AND IT MUST NOT add 4 to Africa's value, scenario *Warning on a reciprocal entry* incl. BUT must NOT reduce the KPI value, AC.1
 - **Design:** §5.6 (reciprocal warnings), §5.7, §7.1 (`descendants`); P-12; §17 B-4, B-6
-- **Scope:** `OrgStructureReadService.descendants(unitId, year)` over versions active in that year (B-4); R2 `sharedWithMe[]`; `ReportRules.reciprocalWarnings` on R3 **and** R4 (B-6).
-- **Tests:** integration: sub-unit inactivated mid-year still counted for that year; *Shared with* lists a Draft entry with its chip; Africa's value unchanged; warning present on save and on submit, absent without a reciprocal entry.
-- **Falsifier:** use `findActiveChildren(versions, unitId, fromYear)` unchanged → the mid-year-inactivated sub-unit case differs → red; return warnings from R3 only → the submit case has none → red.
+- **Scope:** `OrgStructureReadService.descendants(unitId, year)` over versions active in that year (B-4); R2 `sharedWithMe[]`; R2 `reports[].sharedContributions[]` — each report's own stored entries, needed by T-19's editor and the *Shared with …* card text (execute-time amendment 2026-12-14, T-17 lens-B review); `ReportRules.reciprocalWarnings` on R3 **and** R4 (B-6).
+- **Tests:** integration: sub-unit inactivated mid-year still counted for that year; a unit moved under the parent only from the next year not counted; *Shared with* lists a Draft entry with its chip; Africa's value unchanged; warning present on save and on submit, absent without a reciprocal entry.
+- **Falsifier:** use `findActiveChildren(versions, unitId, fromYear)` unchanged → the case of a unit moved under the parent only from the next year differs → red (corrected 2026-12-14: the mid-year-inactivated case is counted by both rules); return warnings from R3 only → the submit case has none → red.
 - **Red run:** observed at baseline — `grep -c 'descendants(' …/org-structure-read.service.ts` → `0` (`94aedd940`). Behavioral red predicted — greenfield artifact (observed in T-18).
 - **Disqualifier:** a structure with one level cannot test sub-units — the fixture has parent → child → grandchild.
 - **Consumers:** `org-structure-read.service.spec.ts`, `test/org-structure-consumers.integration-spec.ts`, `test/org-structure-module-wiring.integration-spec.ts` — green.
@@ -399,10 +399,10 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-19 — Client: shared contributions editor, *Shared with*, warnings
-- **Status:** todo · **Size:** M · **Depends:** T-18
+- **Status:** done (2026-12-14, Reviewer PASS + owner visual approval — `execution.md`) · **Size:** M · **Depends:** T-18
 - **Requirements:** R-RPT-020 client half (section or the non-joint text; add/remove entries; chips, search, *Browse* tree; own unit not pickable; value read-only *Sum of your N shared contributions*; locked when submitted), AC.1, AC.2 client half; R-RPT-021 client half (note text; status chip always shown), AC.2 client half; R-RPT-022 warning text above the buttons; R-RPT-015 *Shared with …* on other units' cards
 - **Design:** §2.2 (`shared-contributions-editor`, `shared-with-me`; picker and dialog gain `excludeIds`), §8.3 (mockup changes since v89)
-- **Scope:** `excludeIds` input on `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` (KPI setup consumers unchanged); the two new components; owner visual approval before commit.
+- **Scope:** `excludeIds` input on `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` (KPI setup consumers unchanged); the two new components; owner visual approval before commit. **Server half (owner decision 2026-12-14, spec gap found in T-19):** R2 adds `jointReporting` and, for joint KPI-years, `structure[]` (units covering the year); the client reads units from R2, never from KPI setup's admin-only K10.
 - **Tests:** component specs (own unit absent from picker and dialog; sum line; non-joint text; warning rendering; chip per status).
 - **Falsifier:** ignore `excludeIds` in the dialog only → the dialog spec lists the own unit → red.
 - **Red run:** observed at baseline — `grep -c excludeIds kpi-unit-picker.component.ts` → `0`, `unit-browse-dialog.component.ts` → `0` (`94aedd940`).
@@ -413,7 +413,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-20 — I2 Playwright (US-05) and HITL
-- **Status:** todo · **Size:** S · **Depends:** T-19
+- **Status:** in progress — code Reviewer PASS (`execution.md`); owner HITL (point C) and a11y decision owed · **Size:** S · **Depends:** T-19
 - **Requirements:** NFR-RPT-006 (US-05); R-RPT-021 AC.1/AC.2 and R-RPT-022 scenarios end-to-end; NFR-RPT-004 for the new sections
 - **Design:** §10, §11 (I2: switch off)
 - **Scope:** Playwright specs for KPI-039 (two entries) and KPI-127 (Shared with, reciprocal warning); axe on the sections; owner HITL.
@@ -425,6 +425,24 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Review:** checklist — increment gate on built parts.
 - **Done criteria:** specs green, red quoted; owner HITL quoted; **budget check** for I2.
 - **Skills:** `angular-developer`
+
+### T-20a — A11y fixes in the shared-contributions editor and the unit picker
+- **Status:** done (2026-12-15, Reviewer PASS on attempt 2 + owner visual approval — `execution.md`) · **Size:** S · **Depends:** T-20
+- **Origin:** T-20 finding (three serious axe rules, `KNOWN_I2` in `e2e/a11y-shared.spec.ts`), decided by the owner on 2026-12-14 ("fix the a11y defects in a production task"). Added to the approved plan by that decision.
+- **Requirements:** NFR-RPT-004 (WCAG 2.1 AA contrast; labels tied to inputs; zero serious/critical axe findings on the I2 sections)
+- **Design:** §2.2 (`shared-contributions-editor`; `KpiUnitPickerComponent` shared with KPI setup), §10
+- **Scope:**
+  - `KpiUnitPickerComponent`: the PrimeNG multiple autocomplete gets an accessible name tied to its visible label (`aria-input-field-name`), and the chip/input structure no longer nests a focusable control inside `role="option"` (`nested-interactive`) — via PrimeNG inputs/pass-through or template, not by hiding the input from AT. KPI setup (`kpi-editor`) keeps working and is re-checked.
+  - `shared-contributions-editor`: the danger "Remove" text-button label and the `#sharedUnits<N>Hint` text reach ≥ 4.5:1 in light and dark, using tokens (`var(--ac-*)` / token classes), no hex literals.
+  - `e2e/a11y-shared.spec.ts`: `KNOWN_I2` removed; the scans gate on `[]`. T-16's `KNOWN_PLACEHOLDER_CONTRAST` is out of scope.
+- **Tests:** component specs for the picker (accessible name present) and the editor; the I2 a11y Playwright spec with no known list; KPI setup's picker consumers green.
+- **Falsifier:** revert each of the three fixes in turn → `a11y-shared` (with no known list) red on that rule, quoted.
+- **Red run:** observed at baseline — T-20 run with `[]` as the known list → `aria-input-field-name` serious (`execution.md` T-20).
+- **Disqualifier:** a fix that silences axe by `aria-hidden`, `role="presentation"` on an interactive element, or by narrowing the scan scope does not count.
+- **Consumers:** `kpi-unit-picker.component.spec.ts`, `unit-browse-dialog.component.spec.ts`, `kpi-editor.component.spec.ts`, `shared-contributions-editor` spec, `e2e/a11y-shared.spec.ts`, `e2e/us05-*.spec.ts` — green.
+- **Review:** checklist — shared component (override b).
+- **Done criteria:** consumers green; falsifiers executed, reds quoted; lint green; owner visual approval before commit (KPI setup picker and the editor).
+- **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### Increment 3 — Evidence
 

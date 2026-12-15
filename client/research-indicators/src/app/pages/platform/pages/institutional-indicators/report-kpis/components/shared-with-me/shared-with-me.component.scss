@@ -1,0 +1,95 @@
+// @akili-spec institutional-performance/kpi-reporting T-19 — tokens only (design §8.2); information styling, no one-sided colour bar.
+// jsdom cannot judge layout or colour (KZ-017).
+:host {
+  display: block;
+}
+
+.shared-with {
+  border: 1px solid var(--ac-light-blue-95);
+  border-radius: 10px;
+  background: var(--ac-white-1);
+  overflow: hidden;
+}
+
+.shared-with__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 24px;
+  background: var(--ac-pfm-info-bg);
+}
+
+.shared-with__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ac-pfm-info-fg);
+}
+
+.shared-with__note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-grey-800);
+}
+
+.shared-with__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-with__row {
+  display: grid;
+  grid-template-columns: 160px 100px minmax(0, 1fr) 140px;
+  gap: 18px;
+  align-items: start;
+  padding: 14px 24px;
+  border-top: 1px solid var(--ac-grey-100);
+}
+
+.shared-with__from,
+.shared-with__value {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.shared-with__unit {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ac-grey-900);
+}
+
+.shared-with__number {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ac-grey-900);
+}
+
+.shared-with__caption,
+.shared-with__date {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ac-grey-800);
+}
+
+.shared-with__description {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-grey-900);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 900px) {
+  .shared-with__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

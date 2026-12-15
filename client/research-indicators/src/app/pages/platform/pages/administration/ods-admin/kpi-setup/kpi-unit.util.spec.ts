@@ -8,12 +8,28 @@ import {
   suggestUnits,
   unitOptionLabel,
   unitTypeOf,
-  unitView
+  unitView,
+  withoutUnits
 } from './kpi-unit.util';
 
 // @akili-spec institutional-performance/institutional-indicators T-17 — R-KPI-012.
 
 describe('kpi-unit.util', () => {
+  describe('withoutUnits (T-19)', () => {
+    it('drops the excluded unit and moves its children to the nearest unit that stays', () => {
+      const result = withoutUnits(UNIT_TREE, new Set([20]));
+      expect(result.map(unit => unit.id)).toEqual([10, 21, 30, 31, 11]);
+      expect(result.find(unit => unit.id === 30)?.parentId).toBe(10);
+    });
+
+    it('skips a whole excluded chain, and leaves everything alone when nothing is excluded', () => {
+      const chain = withoutUnits(UNIT_TREE, new Set([10, 20]));
+      expect(chain.find(unit => unit.id === 30)?.parentId).toBeNull();
+      expect(chain.find(unit => unit.id === 21)?.parentId).toBeNull();
+      expect(withoutUnits(UNIT_TREE, new Set())).toEqual(UNIT_TREE);
+    });
+  });
+
   describe('unitOptionLabel', () => {
     it('puts the acronym before the name, and falls back to the name', () => {
       expect(unitOptionLabel(UNIT_TREE[0])).toBe('ALL · Alliance');

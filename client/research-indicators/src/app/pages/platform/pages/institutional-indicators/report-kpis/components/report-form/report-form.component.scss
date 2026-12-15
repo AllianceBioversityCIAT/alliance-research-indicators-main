@@ -1,0 +1,143 @@
+// @akili-spec institutional-performance/kpi-reporting T-15 — tokens only (design §8.2). jsdom cannot judge layout or colour (KZ-017).
+:host {
+  display: block;
+}
+
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  border: 2px solid var(--ac-pfm-accent-navy);
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.report-form__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.report-form__title {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ac-pfm-accent-navy);
+}
+
+.report-form__subtitle,
+.report-form__hint,
+.report-form__saved,
+.report-form__target {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-grey-800);
+}
+
+.report-form__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+  background: var(--ac-grey-100);
+}
+
+.report-form__notice--ok {
+  color: var(--ac-green-600);
+  background: var(--ac-green-100);
+}
+
+.report-form__summary {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 12px 16px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-900);
+
+  dt {
+    color: var(--ac-grey-800);
+  }
+
+  dd {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+}
+
+.report-form__value {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.report-form__fields,
+.report-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.report-form__fields {
+  gap: 20px;
+}
+
+.report-form__unit {
+  margin-left: 8px;
+  color: var(--ac-grey-800);
+}
+
+:host ::ng-deep .report-form__field > input.p-inputtext {
+  max-width: 240px;
+}
+
+:host ::ng-deep textarea.p-textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.report-form__invalid {
+  border-color: var(--ac-red-1);
+}
+
+.report-form__message,
+.report-form__error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-red-1);
+}
+
+.report-form__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-warning-fg);
+  background: var(--ac-warning-surface);
+}
+
+.report-form__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+
+  .report-form__saved {
+    margin-right: auto;
+  }
+}

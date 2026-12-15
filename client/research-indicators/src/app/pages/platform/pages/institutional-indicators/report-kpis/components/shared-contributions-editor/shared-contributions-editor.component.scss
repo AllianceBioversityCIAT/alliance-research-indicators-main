@@ -1,0 +1,139 @@
+// @akili-spec institutional-performance/kpi-reporting T-19 — tokens only (design §8.2). jsdom cannot judge layout or colour (KZ-017).
+:host {
+  display: block;
+}
+
+.shared-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shared-editor__title {
+  margin: 0;
+}
+
+.shared-editor__hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--ac-grey-800);
+}
+
+.shared-editor__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}
+
+.shared-editor__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-editor__entry {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 8px;
+  background: var(--ac-grey-100);
+}
+
+.shared-editor__entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shared-editor__entry-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ac-grey-900);
+}
+
+.shared-editor__grid {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.shared-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+// The Aura danger text button is 3.49:1 on the entry card (NFR-RPT-004); the danger-foreground token is 5.1:1 light, 7.0:1 dark.
+// Hover/focus: danger-bg fill + 1px inset outline (no layout shift); :not(:disabled) outranks Aura's own hover rule.
+:host ::ng-deep .shared-editor__remove.p-button-danger.p-button-text {
+  color: var(--ac-pfm-danger-fg);
+
+  &:not(:disabled):hover,
+  &:not(:disabled):focus-visible {
+    background: var(--ac-pfm-danger-bg);
+    color: var(--ac-pfm-danger-fg);
+    box-shadow: inset 0 0 0 1px var(--ac-pfm-danger-fg);
+
+    .p-button-icon {
+      color: var(--ac-pfm-danger-fg);
+    }
+  }
+}
+
+:host ::ng-deep input.p-inputtext {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.shared-editor__error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-red-1);
+}
+
+.shared-editor__summary {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--ac-grey-300);
+  font-size: 14px;
+  color: var(--ac-grey-900);
+}
+
+.shared-editor__summary-value {
+  flex: 0 0 auto;
+  min-width: 48px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.shared-editor__summary-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .shared-editor__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

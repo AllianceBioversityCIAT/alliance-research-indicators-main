@@ -13,7 +13,8 @@ import {
   descendantCountText,
   descendantStats,
   setExpanded,
-  unitView
+  unitView,
+  withoutUnits
 } from '../../kpi-unit.util';
 
 // @akili-spec institutional-performance/institutional-indicators T-17 — design §6.5; R-KPI-012, NFR-KPI-004.
@@ -35,6 +36,8 @@ export class UnitBrowseDialogComponent {
   /** Every picked unit id, in order, including stored ones the year's structure no longer holds. */
   readonly selectedIds = input<number[]>([]);
   readonly year = input.required<number>();
+  /** Units left out of the tree altogether (T-19: a report's own unit). KPI setup leaves it empty. */
+  readonly excludeIds = input<number[]>([]);
   readonly selectionChange = output<number[]>();
 
   /** The tree as it was opened. Rebuilt on each open so the ancestors of the picks are expanded. */
@@ -47,7 +50,9 @@ export class UnitBrowseDialogComponent {
   );
   readonly selectedCount = computed(() => this.selectedIds().length);
   private readonly selectedSet = computed(() => new Set(this.selectedIds()));
-  private readonly byId = computed(() => new Map(this.options().map(option => [option.id, option])));
+  /** The options the tree is built from: without the excluded units, their children moved up. */
+  private readonly pickable = computed(() => withoutUnits(this.options(), new Set(this.excludeIds())));
+  private readonly byId = computed(() => new Map(this.pickable().map(option => [option.id, option])));
   /** Per node: units below it and how many of them are picked (the row's check state and count). */
   private readonly stats = computed<Map<string, KpiUnitStat>>(() => descendantStats(this.nodes(), this.selectedSet()));
 
@@ -59,7 +64,7 @@ export class UnitBrowseDialogComponent {
       untracked(() => {
         if (open) {
           this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-          this.tree.set(buildUnitTree(this.options(), this.selectedIds()));
+          this.tree.set(buildUnitTree(this.pickable(), this.selectedIds()));
         } else {
           this.returnFocus();
         }

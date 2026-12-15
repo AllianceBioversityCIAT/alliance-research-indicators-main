@@ -47,3 +47,8 @@ src/environments/environment.ts
 # cursor
 .cursorrules
 Icon?
+
+# e2e (Playwright) local auth state and results
+/e2e/.auth/
+/e2e/.results/
+/playwright-report/

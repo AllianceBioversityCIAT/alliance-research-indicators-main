@@ -104,6 +104,28 @@ export class OrgUnitVersionRepository extends Repository<OrgUnitVersion> {
     );
   }
 
+  /**
+   * kpi-reporting B-4: the (entry, parent) pairs of every version that COVERS
+   * `year` and has a parent: the year's tree, as the shared coverage
+   * predicate defines it (a version that starts later or ended earlier is out).
+   *
+   * @akili-spec institutional-performance/kpi-reporting
+   */
+  async findParentLinksCoveringYear(
+    year: number,
+  ): Promise<
+    Array<{ org_unit_id: number | string; parent_id: number | string }>
+  > {
+    return this.query(
+      `SELECT v.org_unit_id, v.parent_id
+         FROM org_unit_versions v
+        WHERE v.parent_id IS NOT NULL
+          AND v.parent_id <> v.org_unit_id
+          AND ${yearCoverageSql('v', '?')}`,
+      [year, year],
+    );
+  }
+
   /** R-ORG-011 AC.1: number of VERSIONS (not entries) using each level value. */
   async countByLevelValueIds(
     valueIds: number[],

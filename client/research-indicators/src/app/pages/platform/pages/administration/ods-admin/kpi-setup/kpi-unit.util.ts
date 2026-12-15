@@ -73,6 +73,25 @@ export function suggestUnits(options: readonly KpiUnitOption[], query: string, t
     .slice(0, MAX_UNIT_SUGGESTIONS);
 }
 
+/**
+ * The structure without the excluded units (T-19: the report's own unit cannot be picked). A unit under an excluded one moves up
+ * to the nearest unit that stays, so the tree keeps its shape and no unit is lost.
+ */
+export function withoutUnits(options: readonly KpiUnitOption[], excluded: ReadonlySet<number>): KpiUnitOption[] {
+  if (excluded.size === 0) return [...options];
+  const byId = new Map(options.map(option => [option.id, option]));
+  const surviving = (parentId: number | null): number | null => {
+    const seen = new Set<number>();
+    let current = parentId;
+    while (current !== null && excluded.has(current) && !seen.has(current)) {
+      seen.add(current);
+      current = byId.get(current)?.parentId ?? null;
+    }
+    return current;
+  };
+  return options.filter(option => !excluded.has(option.id)).map(option => ({ ...option, parentId: surviving(option.parentId) }));
+}
+
 export interface KpiUnitTree {
   roots: TreeNode<KpiUnitOption>[];
   byKey: Map<string, TreeNode<KpiUnitOption>>;

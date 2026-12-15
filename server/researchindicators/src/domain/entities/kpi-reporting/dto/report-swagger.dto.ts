@@ -132,6 +132,24 @@ export class ReportHomeDto {
 }
 
 /** R2 */
+export class KpiReportStructureUnitDto {
+  @ApiProperty({ type: Number, description: 'Permanent org unit id' })
+  id!: number;
+
+  @ApiProperty({ type: String })
+  name!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  acronym!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "The parent unit in that year's version, else null",
+  })
+  parentId!: number | null;
+}
+
 export class KpiReportPageDto {
   @ApiProperty({ type: Number })
   kpiYearId!: number;
@@ -205,7 +223,7 @@ export class KpiReportPageDto {
   @ApiProperty({
     type: [Object],
     description:
-      'One per contributing unit in KPI setup order: id, acronym, name, status, value, description, rowVersion (null = not started; send it back to R3), lastSavedAt, lastSavedBy, lastSavedCapacity, submittedAt, unitTarget and progress (By unit mode only), canEdit (a write right on this report: editor, or member of the unit, in the reporting year; the client combines it with R0 `open` and `status`), isMine',
+      "One per contributing unit in KPI setup order: id, acronym, name, status, value, description, rowVersion (null = not started; send it back to R3), lastSavedAt, lastSavedBy, lastSavedCapacity, submittedAt, unitTarget and progress (By unit mode only), canEdit (a write right on this report: editor, or member of the unit, in the reporting year; the client combines it with R0 `open` and `status`), isMine, sharedContributions (the report's own stored entries { value, description, orgUnitIds }, in entry order, units ascending; [] without any)",
   })
   reports!: Array<Record<string, unknown>>;
 
@@ -216,6 +234,37 @@ export class KpiReportPageDto {
       "{ id, acronym, name, contributes }: the `unitId` query, else the caller's first contributing unit",
   })
   selectedUnit!: Record<string, unknown> | null;
+
+  @ApiProperty({
+    type: [Object],
+    description:
+      "Shared with the selected unit: entries of OTHER units' reports (any status, Draft included) that name the selected unit or one of its sub-units in the KPI year's structure, as { fromUnit: { id, acronym, name }, status, value, description, date }. Never part of the selected unit's value. [] when no unit is selected or the KPI year is not joint-reporting.",
+  })
+  sharedWithMe!: Array<Record<string, unknown>>;
+
+  @ApiProperty({
+    type: Boolean,
+    description: "The KPI year's joint-reporting flag.",
+  })
+  jointReporting!: boolean;
+
+  @ApiProperty({
+    type: [KpiReportStructureUnitDto],
+    description:
+      "The org units covering the KPI year's year (same covering-year rule as the sub-unit lookup), by unit id ascending, for the shared-with picker. [] unless the KPI year is joint-reporting.",
+  })
+  structure!: KpiReportStructureUnitDto[];
+}
+
+export class ReciprocalWarningDto {
+  @ApiProperty({ type: Number, description: 'Permanent org unit id of X' })
+  unitId!: number;
+
+  @ApiProperty({ type: String, description: "X's acronym, else its name" })
+  unitName!: string;
+
+  @ApiProperty({ type: Number, description: "The value of X's entry" })
+  value!: number;
 }
 
 /** R3, R4 and R5 */
@@ -258,4 +307,12 @@ export class KpiReportDto {
 
   @ApiProperty({ type: Date, nullable: true })
   submittedAt!: Date | null;
+
+  @ApiProperty({
+    type: [ReciprocalWarningDto],
+    required: false,
+    description:
+      'R3 and R4 only: non-blocking warnings, one per entry of another unit (any status) that names this unit or a sub-unit; the save or submit succeeds regardless. Absent on R5.',
+  })
+  warnings?: ReciprocalWarningDto[];
 }

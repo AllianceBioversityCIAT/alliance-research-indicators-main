@@ -80,4 +80,10 @@
   </div>
 </div>
 
-<app-unit-browse-dialog [(visible)]="browsing" [options]="options()" [selectedIds]="ids()" [year]="year()" (selectionChange)="onBrowse($event)" />
+<app-unit-browse-dialog
+  [(visible)]="browsing"
+  [options]="options()"
+  [selectedIds]="ids()"
+  [excludeIds]="excludeIds()"
+  [year]="year()"
+  (selectionChange)="onBrowse($event)" />

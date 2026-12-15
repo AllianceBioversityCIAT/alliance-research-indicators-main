@@ -1,0 +1,213 @@
+// @akili-spec institutional-performance/kpi-reporting T-15 — tokens only (design §8.2); responsive down to 1024 px. jsdom cannot judge layout (KZ-017).
+:host {
+  display: block;
+}
+
+.kpi-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px 32px;
+  background: var(--ac-background);
+}
+
+.kpi-page__error,
+.kpi-page__top,
+.kpi-page__chips,
+.kpi-page__people,
+.kpi-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.kpi-page__top,
+.kpi-card__row {
+  justify-content: space-between;
+}
+
+.kpi-page__crumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+
+  li + li::before {
+    content: '›';
+    margin-right: 8px;
+  }
+}
+
+.kpi-page__banner,
+.kpi-page__notice {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ac-warning-fg);
+  background: var(--ac-warning-surface);
+}
+
+.kpi-page__notice {
+  color: var(--ac-grey-900);
+  background: var(--ac-white-1);
+  border: 1px solid var(--ac-grey-300);
+}
+
+.kpi-page__header {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 24px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.kpi-page__header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.kpi-page__place {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}
+
+.kpi-page__title {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ac-pfm-accent-navy);
+}
+
+.kpi-page__calc {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ac-grey-900);
+  background: var(--ac-grey-100);
+}
+
+.kpi-page__calc-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-grey-800);
+}
+
+.kpi-page__chip {
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-grey-900);
+  background: var(--ac-grey-100);
+}
+
+.kpi-page__people {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+
+  strong {
+    margin-right: 12px;
+    color: var(--ac-grey-900);
+  }
+}
+
+// Orange states always carry their text too (no colour-only state, R-RPT-013).
+.kpi-page__orange,
+.kpi-page__people strong.kpi-page__orange,
+.kpi-card__big.kpi-page__orange {
+  color: var(--ac-warning-fg);
+}
+
+.kpi-page__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--ac-grey-300);
+  border-radius: 10px;
+}
+
+.kpi-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ac-grey-900);
+}
+
+.kpi-card__big {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--ac-green-600);
+}
+
+.kpi-card__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ac-grey-800);
+}
+
+.kpi-card__bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ac-grey-200);
+}
+
+.kpi-card__fill {
+  height: 100%;
+  background: var(--ac-green-500);
+}
+
+.kpi-page__selector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.kpi-page__others {
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--ac-white-1);
+}
+
+.kpi-page__others-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ac-grey-900);
+}
+
+.kpi-page__others-sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--ac-grey-800);
+}
+
+.kpi-page__others-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}

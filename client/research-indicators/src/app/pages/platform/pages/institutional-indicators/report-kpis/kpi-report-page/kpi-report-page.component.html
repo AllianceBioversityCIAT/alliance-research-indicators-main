@@ -1,0 +1,178 @@
+<div class="kpi-page" data-testid="kpi-page">
+  @if (loading()) {
+    <app-custom-progress-bar></app-custom-progress-bar>
+  } @else if (loadError() !== null) {
+    <div class="kpi-page__error" role="alert" data-testid="page-error">
+      <p class="m-0">{{ loadError() }}</p>
+      <p-button label="Retry" icon="pi pi-refresh" severity="secondary" size="small" (onClick)="load()" data-testid="page-retry" />
+      <p-button label="Back to home" severity="secondary" [outlined]="true" size="small" (onClick)="backHome()" data-testid="page-error-back" />
+    </div>
+  }
+  @if (!loading() && loadError() === null && page(); as kpi) {
+    <div class="kpi-page__top">
+      <nav aria-label="Breadcrumb" data-testid="breadcrumb">
+        <ol class="kpi-page__crumbs">
+          <li><a routerLink="/institutional-indicators/report-kpis" [state]="homeState()">Report KPIs</a></li>
+          <li>{{ kpi.year }}</li>
+          <li aria-current="page">{{ kpi.code }}</li>
+        </ol>
+      </nav>
+      <app-report-role-badge [context]="context()" data-testid="role-badge" />
+    </div>
+
+    @if (closedBanner(); as banner) {
+      <p class="kpi-page__banner" role="status" data-testid="closed-banner">
+        <i class="pi pi-lock" aria-hidden="true"></i>
+        {{ banner }}
+      </p>
+    }
+
+    <section class="kpi-page__header" aria-labelledby="kpiTitle" data-testid="kpi-header">
+      <div class="kpi-page__header-main">
+        <p class="kpi-page__place" data-testid="kpi-place">{{ breadcrumbPlace().join(' › ') }}</p>
+        <h1 id="kpiTitle" class="kpi-page__title" data-testid="kpi-title">{{ kpi.statement }}</h1>
+        <div class="kpi-page__calc" data-testid="calc-box">
+          <span class="kpi-page__calc-label">How it is calculated</span>
+          @if (kpi.calculationMethod) {
+            <p class="m-0" data-testid="calc-text">{{ kpi.calculationMethod }}</p>
+          } @else {
+            <p class="m-0 kpi-page__orange" data-testid="calc-fallback">
+              <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+              Calculation not defined yet in KPI setup.
+            </p>
+          }
+        </div>
+        <div class="kpi-page__chips">
+          <span class="kpi-page__chip" data-testid="chip-id">{{ kpi.code }}</span>
+          <span class="kpi-page__chip" data-testid="chip-unit">Unit: {{ kpi.unitOfMeasure?.label ?? '—' }}</span>
+          <span class="kpi-page__chip" data-testid="chip-units">
+            {{ kpi.contributingUnits }} contributing {{ kpi.contributingUnits === 1 ? 'unit' : 'units' }}
+          </span>
+        </div>
+        <p class="kpi-page__people">
+          <span>KPI owner:</span>
+          @if (owners()) {
+            <strong data-testid="owner">{{ owners() }}</strong>
+          } @else {
+            <strong class="kpi-page__orange" data-testid="owner">Not assigned</strong>
+          }
+          <span>KPI custodian:</span>
+          @if (custodians()) {
+            <strong data-testid="custodian">{{ custodians() }}</strong>
+          } @else {
+            <strong class="kpi-page__orange" data-testid="custodian">Not assigned</strong>
+          }
+        </p>
+      </div>
+
+      <div class="kpi-page__cards">
+        <section class="kpi-card" aria-labelledby="targetCardTitle" data-testid="target-card">
+          <h2 id="targetCardTitle" class="kpi-card__title">{{ kpi.year }} organization target</h2>
+          @if (targetShown(); as target) {
+            <p class="kpi-card__big" data-testid="target-value">{{ target }}</p>
+          } @else {
+            <p class="kpi-card__big kpi-page__orange" data-testid="target-value">Not set</p>
+          }
+          <p class="kpi-card__note" data-testid="target-note">{{ targetNote() }}</p>
+        </section>
+
+        <section class="kpi-card" aria-labelledby="progressCardTitle" data-testid="progress-card">
+          <div class="kpi-card__row">
+            <h2 id="progressCardTitle" class="kpi-card__title">Organization progress</h2>
+            <app-status-chip [status]="progressChip()" [serverText]="kpi.cards.progress.completenessChip" data-testid="completeness-chip" />
+          </div>
+          <p class="kpi-card__big" data-testid="progress-value">{{ progressValue() }}</p>
+          <p class="kpi-card__note" data-testid="progress-line">{{ progressLine() }}</p>
+          <div
+            class="kpi-card__bar"
+            role="progressbar"
+            aria-label="Progress toward the organization target"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="kpi.cards.progress.percentOfTarget"
+            [attr.aria-valuetext]="
+              kpi.cards.progress.percentOfTarget === null ? 'No percentage yet' : kpi.cards.progress.percentOfTarget + '% of target'
+            "
+            data-testid="progress-bar">
+            <div class="kpi-card__fill" [style.width.%]="kpi.cards.progress.percentOfTarget ?? 0"></div>
+          </div>
+          <p class="kpi-card__note" data-testid="progress-method">{{ kpi.cards.progress.methodLine }}</p>
+          <p class="kpi-card__note" data-testid="progress-counts">
+            {{ kpi.cards.progress.submitted }} of {{ kpi.cards.progress.total }} departments submitted · {{ kpi.cards.progress.draft }} in draft.
+            Drafts are not counted.
+          </p>
+        </section>
+      </div>
+    </section>
+
+    @if (showSelector()) {
+      <div class="kpi-page__selector" data-testid="unit-selector-wrap">
+        <label for="reportUnit" class="label">Department</label>
+        <p-select
+          inputId="reportUnit"
+          [options]="selectorOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="selectedUnitId()"
+          [ngModelOptions]="{ standalone: true }"
+          (onChange)="pickUnit($event.value)"
+          placeholder="Select a department"
+          appendTo="body"
+          ariaLabel="Department"
+          data-testid="unit-selector" />
+      </div>
+    }
+
+    <app-shared-with-me [entries]="kpi.sharedWithMe" [unit]="sharedWithUnit()" [metadata]="unitMeta()" />
+
+    @if (myReport(); as report) {
+      <app-report-form
+        [report]="report"
+        [state]="formState()!"
+        [year]="kpi.year"
+        [unit]="kpi.unitOfMeasure"
+        [organizationTarget]="kpi.cards.target.value"
+        [byUnit]="byUnit()"
+        [busy]="busy()"
+        [error]="formError()"
+        [warnings]="warnings()"
+        [joint]="joint()"
+        [unitOptions]="unitOptions()"
+        (saveDraft)="saveDraft($event)"
+        (submitReport)="submitReport($event)"
+        (reopen)="reopen()"
+        (backHome)="backHome()" />
+    } @else {
+      @if (notContributing(); as unit) {
+        <section class="kpi-page__notice" data-testid="not-contributing">
+          <p class="m-0">
+            {{ unit.acronym ?? unit.name }} does not contribute to this KPI. You can view every department's report but cannot edit it.
+          </p>
+        </section>
+      } @else {
+        <section class="kpi-page__notice" data-testid="no-unit-selected">
+          <p class="m-0">Choose a department to view or edit its report.</p>
+        </section>
+      }
+    }
+
+    <section class="kpi-page__others" aria-labelledby="othersTitle" data-testid="other-departments">
+      <h2 id="othersTitle" class="kpi-page__others-title">Contributions from other departments</h2>
+      <p class="kpi-page__others-sub">Reports from the other departments that contribute to this KPI. Your own report is above.</p>
+      <div class="kpi-page__others-list">
+        @for (other of otherReports(); track other.id) {
+          <app-other-department-card
+            [report]="other"
+            [metadata]="unitMeta()"
+            [year]="kpi.year"
+            [byUnit]="byUnit()"
+            [showEdit]="isEditor() && other.canEdit"
+            [sharedWith]="sharedWithOf(other)"
+            (edit)="editOther($event)" />
+        } @empty {
+          <p class="kpi-page__others-sub" data-testid="no-others">No other department contributes to this KPI.</p>
+        }
+      </div>
+    </section>
+  }
+</div>
