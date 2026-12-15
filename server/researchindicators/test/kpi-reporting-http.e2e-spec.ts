@@ -933,7 +933,7 @@ describe('KPI reporting over HTTP on the real AppModule (kpi-reporting T-10)', (
       expect(await reportsOf(ky, unitA)).toHaveLength(0);
     });
 
-    it('R-RPT-024 AC.1: submit without evidence is 400 listing "at least one evidence link"; with one link it is 200; a bad link is 400 with the reason', async () => {
+    it('R-RPT-024 AC.1: submit without evidence is 400 listing "at least one link"; with one link it is 200; a bad link is 400 with the reason', async () => {
       const ky = await kpiYear();
       const noLink = {
         rowVersion: null,
@@ -949,7 +949,7 @@ describe('KPI reporting over HTTP on the real AppModule (kpi-reporting T-10)', (
       expect(refused.status).toBe(400);
       expect(refused.body.errors.missing).toEqual(['evidence']);
       expect(refused.body.errors.description).toBe(
-        'To submit, add at least one evidence link.',
+        'To submit, add at least one link.',
       );
       expect(await reportsOf(ky, unitA)).toHaveLength(0);
 

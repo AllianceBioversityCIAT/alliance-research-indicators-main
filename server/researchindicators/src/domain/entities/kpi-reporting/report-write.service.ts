@@ -114,7 +114,7 @@ const REOPEN_NOT_SUBMITTED = 'Only a submitted report can be reopened.';
 const MISSING_TEXT: Record<SubmitMissingKey, string> = {
   value: 'a numeric value',
   description: 'an overall description',
-  evidence: 'at least one evidence link',
+  evidence: 'at least one link',
 };
 
 /** Decimal columns take a fixed 4-decimal string (never a float's own text). */
@@ -183,7 +183,7 @@ const ruleMessage = (
     case 'link_label_too_long':
       return 'the label is too long: at most 255 characters';
     case 'too_many_links':
-      return 'a report holds at most 10 evidence links; remove one to add another';
+      return 'a report holds at most 10 evidence links';
   }
 };
 
@@ -264,9 +264,10 @@ const snapshotOf = (entry: {
  * Scope: increments I1 (value and description) and I2 (shared contributions:
  * the whole entry list is validated by `ReportRules`, replaces the stored set,
  * is summed into the value (step 6) and is snapshotted whole in the history).
- * I3 (evidence LINKS, scope change 2026-12-15): `links` adds, `keepEvidenceIds`
- * is a replace set (detaching deletes the row), the submit rule counts the set
- * left AFTER the detach (JD-N4), and the history snapshots the whole list. The
+ * I3 (evidence LINKS, scope change 2026-12-15): `links` is the whole list
+ * (omitted = unchanged, `[]` = remove all; a stored row matching a sent item is
+ * kept, the rest are deleted), the submit rule counts the list left AFTER the
+ * replace (JD-N4), and the history snapshots the whole list. The
  * STAR source arrives with I4 and extends the snapshot, the field rules and
  * the diff.
  */
@@ -446,39 +447,46 @@ export class ReportWriteService {
           this.assertFieldRules(snapshot, { value: nextValue });
           nextEntries = [];
         }
-        // Evidence (I3): keepEvidenceIds replaces the set, links are added after
-        // the kept items. The submit rule below reads THIS set (JD-N4).
-        const keep =
-          input.keepEvidenceIds === undefined
-            ? storedEvidence
-            : storedEvidence.filter((item) =>
-                (input.keepEvidenceIds as number[]).includes(item.id as number),
-              );
-        const added: EvidenceLinkInput[] = (input.links ?? []).map((link) => ({
-          url: link.url,
-          label: link.label ?? null,
-        }));
-        const evidenceFailures = this.rules.validateEvidence(
-          added,
-          keep.length + added.length,
-        );
-        if (evidenceFailures.length > 0) {
-          throw invalidFields(
-            evidenceFailures.map((failure) =>
-              toFieldError(failure, snapshot.unitMetadata),
-            ),
+        // Evidence (I3): `links` is the WHOLE list. Omitted = the stored list
+        // stays; given = it replaces the stored one (R-RPT-023). A stored row
+        // whose url + label match a sent item is kept as it is; the submit rule
+        // below reads THIS next list (JD-N4).
+        if (input.links !== undefined) {
+          const sentLinks: EvidenceLinkInput[] = input.links.map((link) => ({
+            url: link.url,
+            label: link.label ?? null,
+          }));
+          const evidenceFailures = this.rules.validateEvidence(
+            sentLinks,
+            sentLinks.length,
           );
+          if (evidenceFailures.length > 0) {
+            throw invalidFields(
+              evidenceFailures.map((failure) =>
+                toFieldError(failure, snapshot.unitMetadata),
+              ),
+            );
+          }
+          // Kept rows keep their stored order; new rows follow in the order
+          // sent (design 5.1 R3). Storage reads back in id order, so this is
+          // the list the database will hold and the history must show.
+          const available = [...storedEvidence];
+          const keptIds = new Set<number>();
+          const fresh: EvidenceItem[] = [];
+          for (const link of sentLinks) {
+            const url = link.url.trim();
+            const label = cleanText(link.label ?? '');
+            const at = available.findIndex(
+              (item) => item.url === url && item.label === label,
+            );
+            if (at >= 0) keptIds.add(Number(available.splice(at, 1)[0].id));
+            else fresh.push({ id: null, url, label });
+          }
+          nextEvidence = [
+            ...storedEvidence.filter((item) => keptIds.has(Number(item.id))),
+            ...fresh,
+          ];
         }
-        nextEvidence = [
-          ...keep,
-          ...added.map(
-            (link): EvidenceItem => ({
-              id: null,
-              url: link.url.trim(),
-              label: cleanText(link.label ?? ''),
-            }),
-          ),
-        ];
         if (kind === 'SUBMIT' || stored?.status === KpiReportStatus.SUBMITTED) {
           // R4, or an ODS editor's edit of a Submitted report, which must stay
           // complete (R-RPT-008 AC.4, D-RPT-14). Evidence is counted on the set
@@ -755,7 +763,7 @@ export class ReportWriteService {
 
   /**
    * Replaces the report's evidence as a set (design 5.1 step 7): the stored
-   * items outside the next set are deleted (detaching removes the row), the
+   * items dropped from the sent list are deleted, the
    * new links are inserted in order.
    */
   private async replaceEvidence(

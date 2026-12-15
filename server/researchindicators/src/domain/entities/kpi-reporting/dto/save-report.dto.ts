@@ -138,22 +138,11 @@ export class SaveReportDto {
   @ApiPropertyOptional({
     type: [EvidenceLinkDto],
     description:
-      'Evidence links to ADD [I3] (R-RPT-023): http(s) URL and optional label. Added after the kept items; at most 10 items per report',
+      'Evidence links [I3] (R-RPT-023): the WHOLE list, http(s) URL and optional label, at most 10. Omitted = unchanged; [] = remove all; given = replaces the stored list',
   })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => EvidenceLinkDto)
   links?: EvidenceLinkDto[];
-
-  @ApiPropertyOptional({
-    type: [Number],
-    description:
-      'Evidence ids to keep [I3]: a replace set. Omitted = the stored evidence stays; given = every stored item not listed is detached (its row deleted)',
-  })
-  @IsOptional()
-  @IsArray()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  keepEvidenceIds?: number[];
 }

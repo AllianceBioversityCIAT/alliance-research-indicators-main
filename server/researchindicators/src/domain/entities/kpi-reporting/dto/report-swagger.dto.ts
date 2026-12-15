@@ -223,7 +223,7 @@ export class KpiReportPageDto {
   @ApiProperty({
     type: [Object],
     description:
-      "One per contributing unit in KPI setup order: id, acronym, name, status, value, description, rowVersion (null = not started; send it back to R3), lastSavedAt, lastSavedBy, lastSavedCapacity, submittedAt, unitTarget and progress (By unit mode only), canEdit (a write right on this report: editor, or member of the unit, in the reporting year; the client combines it with R0 `open` and `status`), isMine, sharedContributions (the report's own stored entries { value, description, orgUnitIds }, in entry order, units ascending; [] without any), evidence (the report's evidence links { id, url, label } in the order added; `id` goes back in R3/R4 `keepEvidenceIds`; [] without any)",
+      "One per contributing unit in KPI setup order: id, acronym, name, status, value, description, rowVersion (null = not started; send it back to R3), lastSavedAt, lastSavedBy, lastSavedCapacity, submittedAt, unitTarget and progress (By unit mode only), canEdit (a write right on this report: editor, or member of the unit, in the reporting year; the client combines it with R0 `open` and `status`), isMine, sharedContributions (the report's own stored entries { value, description, orgUnitIds }, in entry order, units ascending; [] without any), evidence (the report's evidence links { id, url, label } in the order added; [] without any)",
   })
   reports!: Array<Record<string, unknown>>;
 

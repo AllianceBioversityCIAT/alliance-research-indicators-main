@@ -213,7 +213,7 @@ export interface PageReport extends ReportUnitRef {
   sharedContributions: SharedContributionView[];
   /**
    * The report's evidence links [I3] (R-RPT-023), in the order they were
-   * added; `id` is what `keepEvidenceIds` sends back. `[]` without any.
+   * added. `[]` without any.
    */
   evidence: EvidenceLinkView[];
 }

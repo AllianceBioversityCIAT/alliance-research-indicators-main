@@ -470,13 +470,13 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-22a — Evidence contract: whole links list, "at least one link"
-- **Status:** todo · **Size:** S · **Depends:** T-22
+- **Status:** done (2026-12-15, Reviewer PASS attempt 2) · **Size:** S · **Depends:** T-22
 - **Origin:** official scope-change message (owner chat 2026-12-15: *"El campo keepEvidenceIds y la tabla de archivos dejan de ser necesarios"*) and the updated mockup (`1797349256-bef7`: *"at least one link"*). Owner approved a/b on 2026-12-15. Added to the plan by that decision.
 - **Requirements:** R-RPT-023 Details (links stored as one list; each save that sends `links` replaces it), R-RPT-024 AC.1 and R-RPT-007 (missing item *at least one link*), R-RPT-009 (history snapshots)
 - **Design:** §4 R3/R4 (`links` whole list; `keepEvidenceIds` removed) and the paragraph under it; §5.1 step; §17 JD-N4 (amended)
 - **Scope:**
   - `SaveReportDto`: remove `keepEvidenceIds`; `links` = the whole list (omitted = unchanged; `[]` = remove all).
-  - Write pipeline: next list = sent `links` when given, else stored; keep stored rows whose `url`+`label` match a sent item (same `added_by`/`added_at`), delete the rest, insert the new ones in the order sent; 10-item cap on the sent list; JD-N4 check on the next list; history `changes.evidence` only when the snapshot differs.
+  - Write pipeline: next list = sent `links` when given, else stored; keep stored rows whose `url`+`label` match a sent item (same `added_by`/`added_at`), delete the rest, insert the new ones in the order sent after the kept ones (kept rows keep stored order; a pure reorder is a no-op — owner 2026-12-15); 10-item cap on the sent list; JD-N4 check on the next list; history `changes.evidence` only when the snapshot differs.
   - Missing-item text *at least one evidence link* → *at least one link* (`report-write.service.ts`), and every spec/e2e that quotes it.
   - Swagger: `keepEvidenceIds` gone from R3/R4.
 - **Tests:** service specs (send 2 → 2 stored; send 1 of them → the other deleted, the kept row's `added_at` unchanged; send `[]` → none; omit → unchanged; 11 → `400`; JD-N4 with `links: []` on submit → `400`); integration + e2e updated to the new body and text.

@@ -1936,3 +1936,61 @@
     - T-22's done entry is kept as history.
 - **Sweep:** `grep keepEvidenceIds` over requirements/design finds only the superseded-history notes. In code, `keepEvidenceIds` and *at least one evidence link* remain in server and client: T-22a and T-23 own them.
 - **Mockup refresh (d), 2026-12-15:** `mockup/Report KPIs.dc.html` was copied byte for byte from artifact version `1797349256-bef7`. The sha256 `9ce83d0e…3031` matches the server listing, and the file is 1,783 lines / 320,231 bytes. The diff is 3 lines: the evidence note was added, the *Upload file* control was removed, and the missing-item text now reads *at least one link*. The design.md §16 reference was updated to match. The §5 line 522 reference stays on `1796681033-5cdc`, because that is the version the I1/I2 alignment was done against.
+
+### T-22a — attempt 1 Reviewer FAIL (2026-12-15)
+- **Implementer attempt 1** (sonnet): changed 9 server files: `save-report.dto.ts`, `report-write.service.ts`, `kpi-reporting.types.ts`, `report-swagger.dto.ts`, plus specs, integration and e2e.
+  - Self-reported results:
+    - `npm test` 561/7414;
+    - integration kpi-reporting 7/101 (scratch DB);
+    - e2e 1/41;
+    - build OK; eslint clean.
+  - Falsifiers (a) and (b) were each observed red with 8 failures, e.g. `report-write.service.spec.ts:1141 Expected length: 2, Received length: 0`.
+- **Reviewer (opus): FAIL**, 1 issue, quoted:
+  - *"Storage does not keep the order the links were sent in, and the history row then records an order the database does not hold. `loadEvidence` reads `ORDER BY id`… stored [A, B], send `links: [B, A]`… `evidenceChanged` is true. That bumps `row_version` and writes a history row with `evidence: { old: [A,B], new: [B,A] }`, while the next R2 still returns [A, B]."*
+  - Violated rule: design §4 R3 *"in the order sent"*; R-RPT-009.
+  - Remediation options: (a) delete and re-insert moved rows, or (b) amend the design to stored order.
+- **Spec tension, raised to the owner at this gate:** design §4 had two clauses that cannot both hold without an order column: *"in the order sent"* and *"its `added_by`/`added_at` stay"*.
+  - Owner answer (AskUserQuestion, 2026-12-15): **"Keep stored order"**.
+  - Execute-time spec edits:
+    - design.md §4 R3 `links` paragraph: kept rows keep stored order, new rows follow in sent order, and a pure reorder is a no-op.
+    - tasks.md T-22a scope, the same wording.
+- **Advisories** (not gating):
+  - `[A, A]` inserts a duplicate (product question);
+  - `replaceEvidence` docstring still says "detaching";
+  - the `too_many_links` text changed (the client must not string-match it);
+  - e2e does not exercise the replace semantics (integration does).
+- **Next:** attempt 2, at effort high.
+
+### T-22a — Evidence contract: whole links list, "at least one link" — PASS (2026-12-15)
+- **Attempts:** 2. Attempt 1 FAIL (order); see the entry above.
+- **Attempt 2 (sonnet, effort high):**
+  - **Change:** `nextEvidence` = the kept stored rows in stored order, then the new rows in sent order. `evidenceChanged`, the history and `replaceEvidence` all read that list, so a pure reorder writes nothing. The docstring was fixed.
+  - **Tests added:**
+    - unit: [A,B]→[B,A] makes no write, no history and leaves `row_version` at 1;
+    - unit: [C,A] over [A] reads back [A,C] and history `new` = [A,C];
+    - integration: reorder no-op, and [C,B,A] reads back [A,B,C].
+  - **Falsifier** (sent-order `nextEvidence`): red, 2 failed; spec line 1213 `expect(harnessed.store.history).toEqual([])` received a history row.
+- **Files:** `save-report.dto.ts`, `report-write.service.ts`, `kpi-reporting.types.ts`, `report-swagger.dto.ts`, `report-write.service.spec.ts`, `report-write.dto.spec.ts`, `kpi-reporting.swagger.spec.ts`, `test/kpi-reporting-write.integration-spec.ts`, `test/kpi-reporting-http.e2e-spec.ts`.
+- **Leader evidence re-run: VERIFIED**, run after every worker had finished:
+
+  | Check | Result |
+  | --- | --- |
+  | `npm test -- --silent` | 561 suites / 7416 tests passed |
+  | `npm run test:integration -- kpi-reporting` | 7 / 102 passed (scratch DB) |
+  | `npm run test:e2e -- kpi-reporting` | 1 / 41 passed |
+  | `npm run build` | OK |
+  | `npx eslint` on the 9 changed files | clean |
+
+- **Reviewer (opus): PASS** — conforms to design §4 R3 `links` as amended 2026-12-15 (owner: keep stored order) and to the T-22a scope.
+- **ADVISORY** (not gating):
+  - `report-rules.ts` `validateEvidence` doc still says "each NEW link"/"kept items plus new";
+  - the comment above `missingForSubmit` still says "after the detach";
+  - kept rows are re-validated (not reachable today);
+  - the `replaceEvidence` docstring has a dangling "the";
+  - `[A,A]` inserts a duplicate (product question);
+  - the `too_many_links` text changed;
+  - e2e does not exercise replace or order (unit and integration do).
+- **Incident:** the client worker's `prettier --write` reached these server files; formatting only, covered by the re-run above. Four client files that got formatting-only churn were restored with `git restore` (they were not part of any task).
+- **Requirements covered:** R-RPT-023 Details, R-RPT-024 AC.1, R-RPT-007, R-RPT-009.
+- **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 8 calls / 76k, FAIL; Implementer 9 calls / 102k, complete; Reviewer 17 calls / 90k, PASS.
+- **Running totals:** 2 more review rounds (38 total). The budget overrun is already owner-accepted for I1+I2. I3 is now links only and smaller than planned.

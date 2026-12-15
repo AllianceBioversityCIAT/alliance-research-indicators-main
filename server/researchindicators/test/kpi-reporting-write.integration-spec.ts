@@ -601,17 +601,17 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
       description: 'To submit, add a numeric value, an overall description.',
       missing: ['value', 'description'],
     });
-    // JD-N4: the evidence check reads the set left AFTER keepEvidenceIds.
+    // JD-N4: the evidence check reads the list left AFTER `links` replaces the stored one.
     const detached = await refusal(
       service.submit(dirA, ky.id, unitA, {
         rowVersion: 1,
         description: 'text',
-        keepEvidenceIds: [],
+        links: [],
       }),
     );
     expect(detached.status).toBe(400);
     expect(detached.message).toMatchObject({
-      description: 'To submit, add at least one evidence link.',
+      description: 'To submit, add at least one link.',
       missing: ['evidence'],
     });
     expect(await reportOf(ky.id, unitA)).toEqual(before);
@@ -619,7 +619,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     expect(await evidenceOf(ky.id, unitA)).toHaveLength(1);
   });
 
-  it('R-RPT-023 / R-RPT-024 (I3): links are stored with the report in one transaction, keepEvidenceIds detaches (the row is deleted), the history snapshots the whole list, a bad link or an 11th writes nothing', async () => {
+  it('R-RPT-023 / R-RPT-024 (I3): links are stored with the report in one transaction, the whole `links` list replaces the stored one (a dropped row is deleted), the history snapshots the whole list, a bad link or an 11th writes nothing', async () => {
     const ky = await kpiYear();
     await service.save(dirA, ky.id, unitA, {
       rowVersion: null,
@@ -636,7 +636,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     ]);
     expect(Number(stored[0].added_by)).toBe(dirA.sec_user_id);
 
-    // omitted keepEvidenceIds: the stored links stay; nothing else changed, so no new history row
+    // omitted links: the stored links stay; nothing else changed, so no new history row
     await service.save(dirA, ky.id, unitA, { rowVersion: 1, value: 1 });
     expect(await evidenceOf(ky.id, unitA)).toHaveLength(2);
     expect(await historyOf(ky.id, unitA)).toHaveLength(1);
@@ -660,7 +660,7 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     const eleven = await refusal(
       service.save(dirA, ky.id, unitA, {
         rowVersion: 1,
-        links: Array.from({ length: 9 }, (_, i) => ({
+        links: Array.from({ length: 11 }, (_, i) => ({
           url: `https://example.org/${i}`,
         })),
       }),
@@ -670,12 +670,17 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
     ]);
     expect(await evidenceOf(ky.id, unitA)).toHaveLength(2);
 
-    // keepEvidenceIds replaces the set: detach the first, keep the second, add one
+    // the whole list replaces the set: drop the first, keep the second (same row), add one
     await service.save(dirA, ky.id, unitA, {
       rowVersion: 1,
-      keepEvidenceIds: [Number(stored[1].id)],
-      links: [{ url: 'https://example.org/c' }],
+      links: [
+        { url: 'http://example.org/b' },
+        { url: 'https://example.org/c' },
+      ],
     });
+    expect(Number((await evidenceOf(ky.id, unitA))[0].id)).toBe(
+      Number(stored[1].id),
+    );
     expect((await evidenceOf(ky.id, unitA)).map((e) => e.url)).toEqual([
       'http://example.org/b',
       'https://example.org/c',
@@ -690,6 +695,61 @@ describe('ReportWriteService on the scratch schema (kpi-reporting T-06)', () => 
         ],
         new: [
           { url: 'http://example.org/b', label: null },
+          { url: 'https://example.org/c', label: null },
+        ],
+      },
+    });
+  });
+
+  it('R-RPT-023 (I3): order is kept rows in stored order then new rows in sent order; a pure reorder writes nothing (no row_version bump, no history row)', async () => {
+    const ky = await kpiYear();
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: null,
+      value: 1,
+      links: [
+        { url: 'https://example.org/a', label: 'A' },
+        { url: 'https://example.org/b' },
+      ],
+    });
+    const before = await evidenceOf(ky.id, unitA);
+    const historyBefore = await historyOf(ky.id, unitA);
+
+    // pure reorder: nothing is written
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: 1,
+      links: [
+        { url: 'https://example.org/b' },
+        { url: 'https://example.org/a', label: 'A' },
+      ],
+    });
+    expect(await evidenceOf(ky.id, unitA)).toEqual(before);
+    expect(await historyOf(ky.id, unitA)).toHaveLength(historyBefore.length);
+    expect((await reportOf(ky.id, unitA))[0].row_version).toBe(1);
+
+    // a new link sent first still lands after the kept rows, and the history says so
+    await service.save(dirA, ky.id, unitA, {
+      rowVersion: 1,
+      links: [
+        { url: 'https://example.org/c' },
+        { url: 'https://example.org/b' },
+        { url: 'https://example.org/a', label: 'A' },
+      ],
+    });
+    expect((await evidenceOf(ky.id, unitA)).map((e) => e.url)).toEqual([
+      'https://example.org/a',
+      'https://example.org/b',
+      'https://example.org/c',
+    ]);
+    const history = await historyOf(ky.id, unitA);
+    expect(history.at(-1)?.changes).toEqual({
+      evidence: {
+        old: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'https://example.org/b', label: null },
+        ],
+        new: [
+          { url: 'https://example.org/a', label: 'A' },
+          { url: 'https://example.org/b', label: null },
           { url: 'https://example.org/c', label: null },
         ],
       },

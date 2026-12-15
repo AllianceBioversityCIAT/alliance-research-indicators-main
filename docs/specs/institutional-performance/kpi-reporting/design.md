@@ -262,7 +262,7 @@ Base `/api/kpi-reporting`, **unversioned** (no `@Version`, root `CLAUDE.md` §4.
 
 `rowVersion: null` means "I expect no report yet". If a row exists, the response is a `409` version conflict.
 
-`links` is the **whole list** (official scope change, 2026-12-15): omitted = evidence unchanged; given = it replaces the stored list, in the order sent. A stored row whose `url` and `label` match a sent item is kept (its `added_by`/`added_at` stay); the rest are deleted and the new ones inserted. `keepEvidenceIds` is **removed**. *(Before 2026-12-15 the design had `keepEvidenceIds` as a replace set of ids plus `links` for additions, and file items through R7 — both superseded.)*
+`links` is the **whole list** (official scope change, 2026-12-15): omitted = evidence unchanged; given = it replaces the stored list. A stored row whose `url` and `label` match a sent item is kept (its `added_by`/`added_at` stay); the rest are deleted and the new ones inserted. **Order (owner, 2026-12-15):** kept rows keep their stored order and new rows follow in the order sent; the stored list is read back in that order and the history snapshot uses it, so a request that only reorders links changes nothing (no write, no history row). STAR only adds and removes links. `keepEvidenceIds` is **removed**. *(Before 2026-12-15 the design had `keepEvidenceIds` as a replace set of ids plus `links` for additions, and file items through R7 — both superseded.)*
 
 **Child 4 additions** (base `/api/institutional-kpis`, roles `ODS_ADMIN, SYSTEM_ADMIN` as every write there, P-3):
 
