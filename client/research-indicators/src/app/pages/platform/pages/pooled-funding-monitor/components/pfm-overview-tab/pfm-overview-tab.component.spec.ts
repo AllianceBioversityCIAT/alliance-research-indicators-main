@@ -12,6 +12,10 @@ import { PFM_OV_COLOR, PfmOverviewTabComponent } from './pfm-overview-tab.compon
 import { By } from '@angular/platform-browser';
 import { Tooltip } from 'primeng/tooltip';
 import { PFM_HELP } from '../../pfm-help';
+import { signal } from '@angular/core';
+import { BilateralMappingService } from '@shared/services/bilateral-mapping.service';
+import { RolesService } from '@shared/services/cache/roles.service';
+import { ActionsService } from '@services/actions.service';
 
 const ok = <T>(data: T) => ({ successfulRequest: true, data });
 
@@ -104,6 +108,9 @@ describe('PfmOverviewTabComponent', () => {
   let api: { GET_PfmQueue: jest.Mock; GET_PfmProjectResults: jest.Mock; GET_PfmSyncedResults: jest.Mock; GET_PfmSummary: jest.Mock };
   let modals: { openModal: jest.Mock };
   let createMgmt: { setContractId: jest.Mock; setPresetFromProjectResultsTable: jest.Mock; setResultCreationEntryContext: jest.Mock };
+  let bilateral: { deactivate: jest.Mock; activate: jest.Mock };
+  let roles: { isAdmin: ReturnType<typeof signal<boolean>> };
+  let actions: { showToast: jest.Mock; showGlobalAlert: jest.Mock };
   let store: PfmStoreService;
   let fixture: ComponentFixture<PfmOverviewTabComponent>;
   let el: HTMLElement;
@@ -145,6 +152,9 @@ describe('PfmOverviewTabComponent', () => {
         { provide: ApiService, useValue: api },
         { provide: AllModalsService, useValue: modals },
         { provide: CreateResultManagementService, useValue: createMgmt },
+        { provide: BilateralMappingService, useValue: bilateral },
+        { provide: RolesService, useValue: roles },
+        { provide: ActionsService, useValue: actions },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } }
       ]
     });
@@ -166,6 +176,12 @@ describe('PfmOverviewTabComponent', () => {
     };
     modals = { openModal: jest.fn() };
     createMgmt = { setContractId: jest.fn(), setPresetFromProjectResultsTable: jest.fn(), setResultCreationEntryContext: jest.fn() };
+    bilateral = {
+      deactivate: jest.fn().mockResolvedValue({ ok: true, data: { id: 7, is_active: false } }),
+      activate: jest.fn().mockResolvedValue({ ok: true, data: { id: 7, is_active: true } })
+    };
+    roles = { isAdmin: signal(false) };
+    actions = { showToast: jest.fn(), showGlobalAlert: jest.fn() };
   });
 
   describe('summary cards', () => {
@@ -429,6 +445,127 @@ describe('PfmOverviewTabComponent', () => {
       expect(createMgmt.setContractId).toHaveBeenCalledWith(null);
       expect(createMgmt.setPresetFromProjectResultsTable).toHaveBeenLastCalledWith(false);
       expect(createMgmt.setResultCreationEntryContext).toHaveBeenLastCalledWith(null);
+    });
+  });
+
+  describe('No results this year (mark, view comment, reactivate)', () => {
+    const mapping = (over: Partial<NonNullable<PfmPortfolioProject['mapping']>> = {}) => ({
+      id: 7,
+      is_active: true,
+      justification: null,
+      changed_at: null,
+      changed_by: null,
+      ...over
+    });
+    const marked = mapping({ is_active: false, justification: 'Field season moved to 2027', changed_at: '2026-12-01T10:00:00.000Z', changed_by: 'Jane Doe' });
+    const summaryWith = (...projects: PfmPortfolioProject[]) => baseSummary({ report_year: 2026, portfolio_projects: projects });
+    // The dialog is appended to <body>, outside the fixture.
+    const inBody = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+    const typeJustification = (v: string) => {
+      const t = inBody('pfm-nores-justification') as HTMLTextAreaElement;
+      t.value = v;
+      t.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    it('a project with an active mapping and no results gets Create result and "No results for 2026"', () => {
+      build(summaryWith(project('P-1', 0, { mapping: mapping() })));
+      expect(q('pfm-nores-create-P-1')).not.toBeNull();
+      expect(q('pfm-nores-mark-P-1')?.textContent?.trim()).toBe('No results for 2026');
+      expect(q('pfm-nores-marked-P-1')).toBeNull();
+    });
+
+    it('no mark button without a mapping, or for someone else\'s projects (Whole portfolio, not an admin)', () => {
+      build(summaryWith(project('P-1', 0), project('P-2', 0, { mapping: mapping() })));
+      expect(q('pfm-nores-mark-P-1')).toBeNull();
+      expect(q('pfm-nores-mark-P-2')).not.toBeNull();
+      store.scope.set('all');
+      fixture.detectChanges();
+      expect(q('pfm-nores-mark-P-2')).toBeNull();
+      roles.isAdmin.set(true);
+      fixture.detectChanges();
+      expect(q('pfm-nores-mark-P-2')).not.toBeNull();
+    });
+
+    it('marking asks for a justification, inactivates the mapping with it, and reloads the summary', async () => {
+      build(summaryWith(project('P-1', 0, { mapping: mapping() })));
+      api.GET_PfmSummary.mockClear();
+      q('pfm-nores-mark-P-1')!.click();
+      await flush();
+      const save = () => inBody('pfm-nores-save') as HTMLButtonElement;
+      expect(inBody('pfm-nores-dialog')).not.toBeNull();
+      expect(save().disabled).toBe(true);
+      typeJustification('   ');
+      expect(save().disabled).toBe(true);
+      typeJustification('  No field work this year  ');
+      expect(save().disabled).toBe(false);
+      save().click();
+      await settle();
+      expect(bilateral.deactivate).toHaveBeenCalledWith(7, 'No field work this year');
+      expect(actions.showToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success' }));
+      expect(api.GET_PfmSummary).toHaveBeenCalled();
+      expect(fixture.componentInstance.noResultsDialog()).toBeNull();
+    });
+
+    it('a refused mark keeps the dialog open with the server message', async () => {
+      bilateral.deactivate.mockResolvedValueOnce({ ok: false, status: 409, message: 'This project already has results for 2026' });
+      build(summaryWith(project('P-1', 0, { mapping: mapping() })));
+      q('pfm-nores-mark-P-1')!.click();
+      await flush();
+      typeJustification('No field work');
+      (inBody('pfm-nores-save') as HTMLButtonElement).click();
+      await settle();
+      expect(inBody('pfm-nores-error')?.textContent?.trim()).toBe('This project already has results for 2026');
+      expect(fixture.componentInstance.noResultsDialog()?.mode).toBe('mark');
+      expect(actions.showToast).not.toHaveBeenCalled();
+    });
+
+    it('a marked project stays in the folder with View comment and Reactivate instead of Create result', () => {
+      build(summaryWith(project('P-1', 0, { mapping: marked }), project('P-2', 0, { mapping: mapping() })));
+      expect(q('pfm-nores-row-P-1')).not.toBeNull();
+      expect(q('pfm-nores-marked-P-1')?.textContent).toContain('Marked: no results for 2026');
+      expect(q('pfm-nores-create-P-1')).toBeNull();
+      expect(q('pfm-nores-mark-P-1')).toBeNull();
+      expect(q('pfm-nores-comment-P-1')).not.toBeNull();
+      expect(q('pfm-nores-reactivate-P-1')).not.toBeNull();
+    });
+
+    it('View comment shows the justification, who marked it and when', async () => {
+      build(summaryWith(project('P-1', 0, { mapping: marked })));
+      q('pfm-nores-comment-P-1')!.click();
+      await flush();
+      expect(inBody('pfm-nores-comment')?.textContent).toContain('Field season moved to 2027');
+      expect(inBody('pfm-nores-comment-meta')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Marked by Jane Doe on Dec 1, 2026');
+      expect(inBody('pfm-nores-justification')).toBeNull();
+    });
+
+    it('Reactivate asks first, then activates the mapping and reloads the summary', async () => {
+      build(summaryWith(project('P-1', 0, { mapping: marked })));
+      api.GET_PfmSummary.mockClear();
+      q('pfm-nores-reactivate-P-1')!.click();
+      expect(bilateral.activate).not.toHaveBeenCalled();
+      const alert = actions.showGlobalAlert.mock.calls[0][0];
+      expect(alert.detail).toContain('P-1');
+      alert.confirmCallback.event();
+      await settle();
+      expect(bilateral.activate).toHaveBeenCalledWith(7);
+      expect(api.GET_PfmSummary).toHaveBeenCalled();
+    });
+
+    it('someone who cannot change it only reads the comment', async () => {
+      build(summaryWith(project('P-1', 0, { mapping: marked })));
+      store.scope.set('all');
+      fixture.detectChanges();
+      expect(q('pfm-nores-comment-P-1')).not.toBeNull();
+      expect(q('pfm-nores-reactivate-P-1')).toBeNull();
+      q('pfm-nores-comment-P-1')!.click();
+      await flush();
+      expect(inBody('pfm-nores-dialog-reactivate')).toBeNull();
+    });
+
+    it('older servers without the journey: a marked project is not counted in the projects card', () => {
+      build(baseSummary({ journey: undefined as never, portfolio_projects: [project('P-1', 0, { mapping: marked }), project('P-2', 0), project('P-3', 2)] }));
+      expect(total('projects')).toBe('2');
     });
   });
 
