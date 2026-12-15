@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { HttpStatus, INestApplication } from '@nestjs/common';
+import {
+  ForbiddenException,
+  HttpStatus,
+  INestApplication,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -36,6 +40,7 @@ describe('BilateralProjectMappingController', () => {
             create: jest.fn(),
             update: jest.fn(),
             deactivate: jest.fn(),
+            assertCanChangeStatus: jest.fn().mockResolvedValue(undefined),
           },
         },
         {
@@ -317,10 +322,12 @@ describe('PATCH :id/activate (R-APM-011)', () => {
   let app: INestApplication;
   let activate: jest.Mock;
   let deactivate: jest.Mock;
+  let assertCanChangeStatus: jest.Mock;
 
   beforeAll(async () => {
     activate = jest.fn().mockResolvedValue({ id: 5, is_active: true });
     deactivate = jest.fn().mockResolvedValue({ id: 5, is_active: false });
+    assertCanChangeStatus = jest.fn().mockResolvedValue(undefined);
 
     const moduleRef = await Test.createTestingModule({
       controllers: [BilateralProjectMappingController],
@@ -330,6 +337,7 @@ describe('PATCH :id/activate (R-APM-011)', () => {
           useValue: {
             activate,
             deactivate,
+            assertCanChangeStatus,
             list: jest.fn(),
             findById: jest.fn(),
             create: jest.fn(),
@@ -361,7 +369,10 @@ describe('PATCH :id/activate (R-APM-011)', () => {
     await app.close();
   });
 
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => {
+    jest.clearAllMocks();
+    assertCanChangeStatus.mockResolvedValue(undefined);
+  });
 
   it('PATCH :id/activate returns 200 for CENTER_ADMIN and passes notes', async () => {
     const res = await request(app.getHttpServer())
@@ -382,11 +393,69 @@ describe('PATCH :id/activate (R-APM-011)', () => {
   it('denied role → 403 for activate', async () => {
     const res = await request(app.getHttpServer())
       .patch('/5/activate')
+      .set('x-test-roles', JSON.stringify([SecRolesEnum.TECHNICAL_SUPPORT]))
+      .send({});
+
+    expect(res.status).toBe(HttpStatus.FORBIDDEN);
+    expect(assertCanChangeStatus).not.toHaveBeenCalled();
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('denied role → 403 for deactivate', async () => {
+    const res = await request(app.getHttpServer())
+      .patch('/5/deactivate')
+      .set('x-test-roles', JSON.stringify([SecRolesEnum.TECHNICAL_SUPPORT]))
+      .send({ justification: 'x' });
+
+    expect(res.status).toBe(HttpStatus.FORBIDDEN);
+    expect(deactivate).not.toHaveBeenCalled();
+  });
+
+  it('a CONTRIBUTOR passes the role gate and the per-project rule decides (PFM "no results this year")', async () => {
+    const res = await request(app.getHttpServer())
+      .patch('/5/deactivate')
+      .set('x-test-roles', JSON.stringify([SecRolesEnum.CONTRIBUTOR]))
+      .send({ justification: 'No field work this year' });
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(assertCanChangeStatus).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ sec_user_id: 42 }),
+      'deactivate',
+    );
+    expect(deactivate).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ sec_user_id: 42 }),
+      'No field work this year',
+      undefined,
+    );
+  });
+
+  it('a CONTRIBUTOR who is not PI / delegate of the project gets 403 and nothing changes', async () => {
+    assertCanChangeStatus.mockRejectedValueOnce(
+      new ForbiddenException('not your project'),
+    );
+    const res = await request(app.getHttpServer())
+      .patch('/5/activate')
       .set('x-test-roles', JSON.stringify([SecRolesEnum.CONTRIBUTOR]))
       .send({});
 
     expect(res.status).toBe(HttpStatus.FORBIDDEN);
     expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('passes the CLARISA project of an activate to the per-project rule', async () => {
+    await request(app.getHttpServer())
+      .patch('/5/activate')
+      .set('x-test-roles', JSON.stringify([SecRolesEnum.CONTRIBUTOR]))
+      .send({ clarisa_project_id: 77 });
+
+    expect(assertCanChangeStatus).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ sec_user_id: 42 }),
+      'activate',
+      77,
+    );
   });
 
   it('PATCH :id/deactivate passes a justification through the validation pipe', async () => {
