@@ -2025,3 +2025,26 @@
     4. the label stays optional, on the same row as option (a); the official scope message says "URL + optional label";
     5. the Add link button is dashed, uses the primary color and has a link icon.
   - Colours come from STAR tokens, not mockup hex. This is a UI-only change; the contract is unchanged.
+
+### T-23 — Client: evidence links editor and display — PASS (2026-12-15)
+- **Layout alignment** (Implementer sonnet, effort medium; 14 calls / 118k tokens, complete):
+  - heading "Evidence"; helper line removed;
+  - each link is a compact row: `pi-link` icon, URL, optional label (240px, wraps below 768px), × button;
+  - a stored link renders as an anchor in the row;
+  - Add link is dashed with `--ac-pfm-info-fg`;
+  - focus is shown with `:focus-within` on the row and `:focus-visible` on the ×.
+  - Files: `evidence-editor.component.{html,scss,spec.ts}`, `kpi-report-page.component.spec.ts`.
+- **Leader evidence re-run: VERIFIED**
+  - jest institutional-indicators: 10 suites / 168 tests passed;
+  - `npm run lint -- --quiet`: all files pass;
+  - Playwright us03 + us05-shared-with-me + a11y-shared: 20 passed (4.7m).
+  - The earlier continuation re-run also holds: jest institutional-indicators + shared/services 135 / 2358; tsc 0 errors in touched paths.
+- **Reviewer (opus): PASS** (10 + 6 calls across both reviews). Conforms to the six owner decisions, R-RPT-023 client half, design §9 (`rel` on all three anchors) and the a11y checks.
+- **ADVISORY** (not gating):
+  - the row link icon uses `--ac-primary-blue-400`, nearly invisible in dark theme;
+  - WCAG 1.4.11: the row border `--ac-grey-200` is probably below 3:1 — matches the mockup, owner prefers visual consistency;
+  - an SCSS comment lists token hex;
+  - the editable `h3` has `.label` but the locked `h3` does not;
+  - the earlier-reviewed version was never committed, so the final diff is reviewed whole.
+- **Owner visual approval:** "super" (2026-12-15), after the Leader demonstrated it in Chrome on localhost:4200. That demo typed an unsaved example link, added a row and removed it with ×; nothing was saved to the Dev DB.
+- **Requirements covered:** R-RPT-023 client half and AC.1, R-RPT-015, R-RPT-014.

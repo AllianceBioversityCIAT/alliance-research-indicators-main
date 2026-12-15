@@ -50,6 +50,7 @@
       [joint]="joint()"
       [locked]="true"
       data-testid="shared-readonly" />
+    <app-evidence-editor [drafts]="evidence()" [locked]="true" data-testid="evidence-readonly" />
     @if (lastSaved(); as line) {
       <p class="report-form__saved" data-testid="last-saved">{{ line }}</p>
     }
@@ -140,6 +141,12 @@
         [metadata]="metadata()"
         [joint]="joint()"
         data-testid="shared-editor-host" />
+
+      <app-evidence-editor
+        [drafts]="evidence()"
+        (draftsChange)="onEvidence($event)"
+        [errors]="evidenceErrorList()"
+        data-testid="evidence-editor-host" />
 
       @if (error(); as message) {
         <p class="report-form__error" role="alert" data-testid="form-error">{{ message }}</p>

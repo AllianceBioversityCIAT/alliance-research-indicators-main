@@ -108,7 +108,7 @@ export function reportErrorOf(errorDetail: unknown): ReportError | null {
 const MISSING_TEXT: Record<string, string> = {
   value: 'a numeric value',
   description: 'an overall description',
-  evidence: 'at least one file or link'
+  evidence: 'at least one link'
 };
 
 /** One message for a failed write (R-RPT-007: a single message lists every missing item). */

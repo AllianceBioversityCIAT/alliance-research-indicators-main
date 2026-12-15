@@ -23,6 +23,17 @@
       </p>
     }
     <p class="dept-card__description" data-testid="card-description">{{ report().description || 'No description yet.' }}</p>
+    @if (report().evidence.length > 0) {
+      <ul class="dept-card__evidence" role="list" aria-label="Evidence links" data-testid="card-evidence">
+        @for (item of report().evidence; track item.id) {
+          <li>
+            <a class="dept-card__link" [href]="item.url" target="_blank" rel="noopener noreferrer" data-testid="card-evidence-link">{{
+              item.label || item.url
+            }}</a>
+          </li>
+        }
+      </ul>
+    }
     <p class="dept-card__meta" data-testid="card-meta">
       {{ date() }}
       @if (report().lastSavedBy) {

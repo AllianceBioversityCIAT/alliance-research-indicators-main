@@ -1,0 +1,92 @@
+@if (locked()) {
+  @if (rows().length > 0) {
+    <div class="evidence-editor" data-testid="evidence-editor">
+      <h3 class="evidence-editor__title">Evidence</h3>
+      <ul class="evidence-editor__list" role="list" data-testid="evidence-list">
+        @for (row of rows(); track row.index) {
+          <li class="evidence-editor__item" data-testid="evidence-item">
+            <a class="evidence-editor__link" [href]="row.draft.url" target="_blank" rel="noopener noreferrer" data-testid="evidence-link">{{
+              row.shown
+            }}</a>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+} @else {
+  <div class="evidence-editor" data-testid="evidence-editor">
+    <h3 class="evidence-editor__title label">Evidence</h3>
+    <p class="evidence-editor__note" data-testid="evidence-note">
+      <i class="pi pi-info-circle" aria-hidden="true"></i>
+      <span>Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information.</span>
+    </p>
+    <ul class="evidence-editor__list" role="list" data-testid="evidence-list">
+      @for (row of rows(); track row.index) {
+        <li class="evidence-editor__entry" data-testid="evidence-item">
+          <div class="evidence-editor__row">
+            <i class="pi pi-link evidence-editor__icon" aria-hidden="true"></i>
+            @if (row.draft.id !== null) {
+              <a
+                class="evidence-editor__link evidence-editor__stored"
+                [href]="row.draft.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="evidence-link"
+                >{{ row.shown }}</a
+              >
+            } @else {
+              <input
+                pInputText
+                class="evidence-editor__input evidence-editor__input--url"
+                [id]="'evidenceUrl' + row.index"
+                type="url"
+                autocomplete="off"
+                [ngModel]="row.draft.url"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="patch(row.index, { url: $event })"
+                [attr.aria-label]="'Link address ' + (row.index + 1)"
+                [attr.aria-invalid]="row.error.url ? 'true' : null"
+                [attr.aria-describedby]="row.error.url ? 'evidenceUrlError' + row.index : null"
+                placeholder="https://"
+                data-testid="evidence-url-input" />
+              <input
+                pInputText
+                class="evidence-editor__input evidence-editor__input--label"
+                [id]="'evidenceLabel' + row.index"
+                type="text"
+                autocomplete="off"
+                [ngModel]="row.draft.label"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="patch(row.index, { label: $event })"
+                [attr.aria-label]="'Link label ' + (row.index + 1)"
+                [attr.aria-invalid]="row.error.label ? 'true' : null"
+                [attr.aria-describedby]="row.error.label ? 'evidenceLabelError' + row.index : null"
+                placeholder="Label (optional)"
+                data-testid="evidence-label-input" />
+            }
+            <button
+              type="button"
+              class="evidence-editor__remove"
+              [attr.aria-label]="'Remove evidence link ' + (row.index + 1)"
+              (click)="remove(row.index)"
+              data-testid="evidence-remove">
+              <i class="pi pi-times" aria-hidden="true"></i>
+            </button>
+          </div>
+          @if (row.draft.id === null) {
+            @if (row.error.url; as message) {
+              <p [id]="'evidenceUrlError' + row.index" class="evidence-editor__error" data-testid="evidence-url-error">{{ message }}</p>
+            }
+            @if (row.error.label; as message) {
+              <p [id]="'evidenceLabelError' + row.index" class="evidence-editor__error" data-testid="evidence-label-error">{{ message }}</p>
+            }
+          }
+        </li>
+      }
+    </ul>
+    @if (full()) {
+      <p class="evidence-editor__hint" data-testid="evidence-full">A report holds at most {{ max }} evidence links. Remove one to add another.</p>
+    }
+    <p-button label="Add link" icon="pi pi-link" styleClass="evidence-editor__add" [disabled]="full()" (onClick)="add()" data-testid="evidence-add" />
+  </div>
+}

@@ -24,6 +24,14 @@ export interface FakeReport {
   unitTarget?: number | null;
   /** [I2] The report's own shared contributions, in order (server `SharedContributionView`, report-read.service.ts:338). */
   entries?: FakeEntry[];
+  /** [I3] The report's evidence links, in the order added (server `EvidenceLinkView`, kpi-reporting.types.ts:222). */
+  evidence?: FakeEvidence[];
+}
+
+export interface FakeEvidence {
+  id: number;
+  url: string;
+  label: string | null;
 }
 
 export interface FakeEntry {
@@ -94,7 +102,9 @@ export const submitted = (value: number, unitTarget: number | null = null): Fake
   lastSavedBy: 'Ana Unit',
   lastSavedCapacity: 'UNIT',
   submittedAt: SAVED_AT,
-  unitTarget
+  unitTarget,
+  // A submitted report holds at least one link (R-RPT-024); the seeds mirror that so a reopen or an admin edit stays complete.
+  evidence: [{ id: 1, url: 'https://example.org/evidence', label: 'Evidence' }]
 });
 export const draft = (value: number | null, description: string | null = null): FakeReport => ({
   status: 'DRAFT',
@@ -352,7 +362,8 @@ export class ReportingFake {
               : null,
           canEdit: this.persona.isEditor || this.mine(id),
           isMine: this.mine(id),
-          sharedContributions: r.entries ?? []
+          sharedContributions: r.entries ?? [],
+          evidence: r.evidence ?? []
         };
       }),
       selectedUnit: selected === null ? null : { ...this.unitOf(selected), contributes: contributing.includes(selected) },
@@ -436,10 +447,43 @@ export class ReportingFake {
       else if ('value' in body) next.value = (body['value'] as number | null) ?? null;
       if ('description' in body) next.description = (body['description'] as string | null) ?? null;
     }
-    const missing = [next.value === null ? 'value' : null, !next.description?.trim() ? 'description' : null].filter((m): m is string => m !== null);
+    if (kind !== 'reopen') {
+      // [I3] Server rules (report-rules.ts validateEvidence, report-write.service.ts): `links` omitted = unchanged, `[]` removes all, a sent list replaces the stored one.
+      const stored = current.evidence ?? [];
+      const sent = body['links'] as { url: string; label?: string | null }[] | undefined;
+      if (sent !== undefined) {
+        const bad = sent.findIndex(link => !/^https?:\/\/[^\s/]+\S*$/.test(link.url.trim()));
+        if (bad >= 0) {
+          return {
+            status: 400,
+            body: {
+              ...this.envelope(path, null, 400),
+              errors: { description: `links[${bad}].url must be an http(s) address`, field: `links[${bad}].url` }
+            }
+          };
+        }
+        if (sent.length > 10) {
+          return {
+            status: 400,
+            body: {
+              ...this.envelope(path, null, 400),
+              errors: { description: 'a report holds at most 10 evidence links; remove one to add another' }
+            }
+          };
+        }
+        next.evidence = sent.map((link, i) => ({ id: i + 1, url: link.url.trim(), label: link.label?.trim() ? link.label.trim() : null }));
+      } else {
+        next.evidence = stored;
+      }
+    }
+    const missing = [
+      next.value === null ? 'value' : null,
+      !next.description?.trim() ? 'description' : null,
+      (next.evidence ?? []).length < 1 ? 'evidence' : null
+    ].filter((m): m is string => m !== null);
     if ((kind === 'submit' || (kind === 'save' && current.status === 'SUBMITTED')) && missing.length) {
       // Same text the server builds in report-write.service.ts (MISSING_TEXT + the SUBMIT / edit-of-submitted wording).
-      const text: Record<string, string> = { value: 'a numeric value', description: 'an overall description' };
+      const text: Record<string, string> = { value: 'a numeric value', description: 'an overall description', evidence: 'at least one link' };
       const items = missing.map(m => text[m]).join(', ');
       const description = kind === 'submit' ? `To submit, add ${items}.` : `A submitted report must keep ${items}.`;
       return { status: 400, body: { ...this.envelope(path, null, 400), errors: { description, missing } } };

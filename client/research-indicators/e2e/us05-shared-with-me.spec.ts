@@ -78,6 +78,9 @@ test.describe('US-05 · reciprocal warning (R-RPT-022)', () => {
     await fake.install(page);
     await app.open(`${HOME}/2026/127`);
     await addEntry(page, 0, { units: [{ query: 'SPEC', option: /SPEC/ }], value: '4', description: 'Same seed-system initiative' });
+    // A submit needs at least one link (R-RPT-024).
+    await page.getByRole('button', { name: 'Add link' }).click();
+    await page.getByTestId('evidence-url-input').fill('https://example.org/evidence');
     await page.getByTestId('submit').click();
 
     await expect(page.getByTestId('form-status')).toContainText('Submitted');
