@@ -1994,3 +1994,25 @@
 - **Requirements covered:** R-RPT-023 Details, R-RPT-024 AC.1, R-RPT-007, R-RPT-009.
 - **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 8 calls / 76k, FAIL; Implementer 9 calls / 102k, complete; Reviewer 17 calls / 90k, PASS.
 - **Running totals:** 2 more review rounds (38 total). The budget overrun is already owner-accepted for I1+I2. I3 is now links only and smaller than planned.
+
+### T-23 — continuation (2026-12-15): whole list, "at least one link", evidence note — Reviewer PASS, owner visual approval owed
+- **Implementer** (sonnet, effort medium):
+  - `evidenceFields` sends the whole `links` list only when it differs from the stored list. An untouched save omits it, which design §4 reads as unchanged; `[]` removes all.
+  - `keepEvidenceIds` removed from the client; text is now *at least one link*.
+  - The note (`data-testid="evidence-note"`, icon `aria-hidden`) shows only in the editable view.
+  - `e2e/reporting-fake.ts` uses replace semantics.
+- **Falsifiers seen red:**
+  - old text: Expected "...at least one link." / Received "...at least one evidence link.";
+  - `rel="noopener"`: Expected "noopener noreferrer" / Received "noopener".
+- **Leader evidence re-run: VERIFIED**, after every worker had finished:
+  - jest institutional-indicators + shared/services: 135 suites / 2358 tests passed;
+  - `npm run lint -- --quiet`: all files pass;
+  - `npx tsc -p tsconfig.spec.json --noEmit`, unfiltered: exit 2, 940 `error TS`, **0** in `report-kpis` / `kpi-reporting` / `e2e/`. This matches the known pre-existing backlog (root guide K-004: about 945).
+  - Playwright us03 + us05-shared-with-me + a11y-shared: 20 passed (4.9m). The axe scans include the new note.
+- **Reviewer (opus): PASS** — conforms to design §4 R3/R4 as amended 2026-12-15, R-RPT-023/024/007, and the note text verbatim.
+- **ADVISORY** (not gating):
+  - `onEvidence` clears every row's errors on any edit (cosmetic);
+  - the note is hidden in the locked view. Leader reading: the note guides whoever adds links, so editable-only is kept.
+- **Incident:** the worker's prettier run churned four out-of-scope client files (`reporting-year-strip.component.scss`, `report-home.util.ts`, `report-kpis.component.{html,spec.ts}`). The Leader restored them to HEAD.
+- **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 10 calls / 76k, PASS.
+- **Open:** owner visual approval, then commit.
