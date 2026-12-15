@@ -1767,3 +1767,4 @@
   - The spread exceeds 30% because the absolute times are small and the first run is a cold one.
 - **KZ-017, what this cannot reach:** NFR scale. Dev has 1 published KPI-year; the NFR assumes 72.
 - **Still owed for T-16:** the owner's HITL on Dev (keyboard, contrast over bars, wording), plus the owner's call on the inconclusive timing.
+- **Owner decision on the timing (chat 2026-12-15, "si correcto"):** the owner accepts the Dev timing as it is: every run within budget, spread inconclusive. NFR-RPT-001 is recorded as **accepted by the owner, measured inconclusive**, not as a pass.
