@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { PfmScopeEnum } from '../enum/pfm-scope.enum';
+import { currentReportingYearSql } from '../../../shared/utils/reporting-year.resolver';
 import {
   mapMonitoredRow,
   PFM_MONITORED_INDICATOR_IDS,
@@ -341,8 +342,11 @@ describe('PooledFundingMonitorRepository scope guard', () => {
         expect(sql).toContain('r.report_year_id = ?');
         expect(params).toContain(YEAR);
         expect(params).not.toContain(2026);
-        expect(sql).not.toContain(String(YEAR));
-        expect(sql).not.toContain('2026');
+        // currentReportingYearSql carries DEFAULT_REPORTING_YEAR as its own
+        // fallback literal; that is the mapping year, not the scope year.
+        const scopeSql = sql.split(currentReportingYearSql).join('');
+        expect(scopeSql).not.toContain(String(YEAR));
+        expect(scopeSql).not.toContain('2026');
       }
     });
 

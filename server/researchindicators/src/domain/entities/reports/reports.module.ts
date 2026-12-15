@@ -17,8 +17,14 @@ import {
   ResultPdfIndicatorSectionRegistry,
 } from './handlers/result-pdf-report/indicator-sections/result-pdf-indicator-section.registry';
 import { CapSharingPdfSectionHandler } from './handlers/result-pdf-report/indicator-sections/cap-sharing/cap-sharing-pdf-section.handler';
+import { InnDevPdfSectionHandler } from './handlers/result-pdf-report/indicator-sections/inn-dev/inn-dev-pdf-section.handler';
+import { PolicyChangePdfSectionHandler } from './handlers/result-pdf-report/indicator-sections/policy-change/policy-change-pdf-section.handler';
+import { ResultInnovationDevModule } from '../result-innovation-dev/result-innovation-dev.module';
+import { PortfoliosModule } from '../portfolios/portfolios.module';
 import { PdfViewerModule } from '../../tools/pdf-viewer/pdf-viewer.module';
 import { ReportMsApp } from '../../tools/broker/report-ms.app';
+import { BilateralProjectMappingModule } from '../bilateral-project-mapping/bilateral-project-mapping.module';
+import { BilateralMappingWorkbookHandler } from './handlers/bilateral-mapping-workbook.handler';
 
 @Module({
   imports: [
@@ -26,8 +32,11 @@ import { ReportMsApp } from '../../tools/broker/report-ms.app';
     ResultEvidencesModule,
     ResultIpRightsModule,
     ResultCapacitySharingModule,
+    ResultInnovationDevModule,
+    PortfoliosModule,
     ClarisaLeversModule,
     PdfViewerModule,
+    BilateralProjectMappingModule,
   ],
   controllers: [ReportsController],
   providers: [
@@ -37,11 +46,22 @@ import { ReportMsApp } from '../../tools/broker/report-ms.app';
     StarResultsMetadataWorkbookHandler,
     ReportHandlerRegistry,
     ReportsGenerationService,
+    BilateralMappingWorkbookHandler,
     CapSharingPdfSectionHandler,
+    InnDevPdfSectionHandler,
+    PolicyChangePdfSectionHandler,
     {
       provide: RESULT_PDF_INDICATOR_SECTION_HANDLERS,
-      useFactory: (capSharing: CapSharingPdfSectionHandler) => [capSharing],
-      inject: [CapSharingPdfSectionHandler],
+      useFactory: (
+        capSharing: CapSharingPdfSectionHandler,
+        innDev: InnDevPdfSectionHandler,
+        policyChange: PolicyChangePdfSectionHandler,
+      ) => [capSharing, innDev, policyChange],
+      inject: [
+        CapSharingPdfSectionHandler,
+        InnDevPdfSectionHandler,
+        PolicyChangePdfSectionHandler,
+      ],
     },
     ResultPdfIndicatorSectionRegistry,
     ResultPdfReportService,

@@ -1,6 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { BilateralMappingService } from './bilateral-mapping.service';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { BilateralMappingService, BILATERAL_MAPPING_EXPORT_ERROR } from './bilateral-mapping.service';
 import { ApiService } from './api.service';
+import { ToPromiseService } from './to-promise.service';
+import { CacheService } from './cache/cache.service';
+import { ControlListCacheService } from './control-list-cache.service';
+import { SignalEndpointService } from './signal-endpoint.service';
 import { MainResponse } from '@shared/interfaces/responses.interface';
 import { FindContracts, FindContractsResponse } from '@shared/interfaces/find-contracts.interface';
 import {
@@ -22,6 +27,8 @@ describe('BilateralMappingService', () => {
     GET_BilateralMappingCoverage: jest.Mock;
     POST_AutomapperPreview: jest.Mock;
     POST_AutomapperApply: jest.Mock;
+    PATCH_ActivateBilateralMapping: jest.Mock;
+    GET_BilateralMappingXlsx: jest.Mock;
   };
 
   beforeEach(() => {
@@ -35,7 +42,9 @@ describe('BilateralMappingService', () => {
       GET_FindContracts: jest.fn(),
       GET_BilateralMappingCoverage: jest.fn(),
       POST_AutomapperPreview: jest.fn(),
-      POST_AutomapperApply: jest.fn()
+      POST_AutomapperApply: jest.fn(),
+      PATCH_ActivateBilateralMapping: jest.fn(),
+      GET_BilateralMappingXlsx: jest.fn()
     };
     TestBed.configureTestingModule({
       providers: [BilateralMappingService, { provide: ApiService, useValue: mockApi }]
@@ -73,6 +82,7 @@ describe('BilateralMappingService', () => {
 
   const mapping = (overrides: Partial<BilateralProjectMapping> = {}): BilateralProjectMapping => ({
     id: 11,
+    reporting_year: 2026,
     agresso_agreement_id: 'D504',
     clarisa_project_id: 22,
     clarisa_project_short_name: 'Project 22',
@@ -105,8 +115,9 @@ describe('BilateralMappingService', () => {
     it('returns pending unmapped candidates when status is pending', async () => {
       mockApi.POST_AutomapperPreview.mockResolvedValueOnce(
         ok({
+          reporting_year: 2026,
           feedFetchedAt: null,
-          counts: { toCreate: 1, alreadyMapped: 0, ambiguous: 0, unresolved: 0, divergent: 0, supersede: 0 },
+          counts: { toCreate: 1, alreadyMapped: 0, toUpdate: 0, ambiguous: 0, unresolved: 0, divergent: 0, inactive: 0 },
           toCreate: [
             {
               clarisaProjectId: 1403,
@@ -121,11 +132,12 @@ describe('BilateralMappingService', () => {
           ambiguous: [],
           unresolved: [],
           divergent: [],
-          supersede: []
+          toUpdate: [],
+          inactive: []
         })
       );
 
-      const result = await service.list({ status: 'pending' }, 2026);
+      const result = await service.list({ status: 'pending' });
 
       expect(result).not.toBeNull();
       expect(result?.items).toHaveLength(1);
@@ -136,15 +148,58 @@ describe('BilateralMappingService', () => {
           clarisa_project_full_name: 'Rice Project',
           agresso_agreement_id: 'A1676',
           mapping_status: 'Pending',
-          source: 'UNMAPPED'
+          source: 'UNMAPPED',
+          reporting_year: 2026
         })
       );
     });
 
-    it('returns null on successfulRequest:false (AC-03.3)', async () => {
-      mockApi.GET_BilateralProjectMappings.mockResolvedValue(
-        err<BilateralMappingListPage>(500, { errors: 'boom' })
+    it('pending list excludes toUpdate and inactive rows', async () => {
+      mockApi.POST_AutomapperPreview.mockResolvedValueOnce(
+        ok({
+          reporting_year: 2026,
+          feedFetchedAt: null,
+          counts: { toCreate: 0, alreadyMapped: 0, toUpdate: 1, ambiguous: 0, unresolved: 0, divergent: 0, inactive: 1 },
+          toCreate: [],
+          alreadyMapped: [],
+          ambiguous: [],
+          unresolved: [],
+          divergent: [],
+          toUpdate: [
+            {
+              clarisaProjectId: 9,
+              clarisaProjectFullName: 'Update me',
+              clarisaProjectShortName: 'Upd',
+              externalCode: 'U-1',
+              derivedContractId: 'U1',
+              action: 'toUpdate',
+              existingMappingId: 3,
+              existingClarisaProjectId: 8
+            }
+          ],
+          inactive: [
+            {
+              clarisaProjectId: 4,
+              clarisaProjectFullName: 'Inactive',
+              clarisaProjectShortName: 'Ina',
+              externalCode: 'I-1',
+              derivedContractId: 'I1',
+              action: 'inactive',
+              existingMappingId: 4,
+              existingClarisaProjectId: 4,
+              refreshed: true
+            }
+          ]
+        })
       );
+
+      const result = await service.list({ status: 'pending' });
+
+      expect(result?.items).toEqual([]);
+    });
+
+    it('returns null on successfulRequest:false (AC-03.3)', async () => {
+      mockApi.GET_BilateralProjectMappings.mockResolvedValue(err<BilateralMappingListPage>(500, { errors: 'boom' }));
 
       const result = await service.list();
 
@@ -158,9 +213,7 @@ describe('BilateralMappingService', () => {
       mockApi.GET_BilateralProjectMapping.mockResolvedValueOnce(ok(row));
       expect(await service.get(11)).toEqual(row);
 
-      mockApi.GET_BilateralProjectMapping.mockResolvedValueOnce(
-        err<BilateralProjectMapping>(404, { errors: 'not found' })
-      );
+      mockApi.GET_BilateralProjectMapping.mockResolvedValueOnce(err<BilateralProjectMapping>(404, { errors: 'not found' }));
       expect(await service.get(99)).toBeNull();
     });
   });
@@ -173,6 +226,20 @@ describe('BilateralMappingService', () => {
       const result = await service.create({ agresso_agreement_id: 'D504', clarisa_project_id: 22 });
 
       expect(result).toEqual({ ok: true, data: row });
+    });
+
+    it('maps outcome created and updated from the response', async () => {
+      const created = { ...mapping(), outcome: 'created' as const };
+      mockApi.POST_BilateralProjectMapping.mockResolvedValueOnce(ok(created));
+      const createdResult = await service.create({ agresso_agreement_id: 'D504', clarisa_project_id: 22 });
+      expect(createdResult).toEqual({ ok: true, data: created });
+      if (createdResult.ok) expect(createdResult.data.outcome).toBe('created');
+
+      const updated = { ...mapping(), outcome: 'updated' as const };
+      mockApi.POST_BilateralProjectMapping.mockResolvedValueOnce(ok(updated));
+      const updatedResult = await service.create({ agresso_agreement_id: 'D504', clarisa_project_id: 22 });
+      expect(updatedResult).toEqual({ ok: true, data: updated });
+      if (updatedResult.ok) expect(updatedResult.data.outcome).toBe('updated');
     });
 
     it('409 conflict → message from errorDetail.errors, NOT the exception name', async () => {
@@ -191,9 +258,7 @@ describe('BilateralMappingService', () => {
         message: 'Active mapping already exists for this contract'
       });
       // Guard against reading the exception class name.
-      expect(result).not.toEqual(
-        expect.objectContaining({ message: 'ConflictException' })
-      );
+      expect(result).not.toEqual(expect.objectContaining({ message: 'ConflictException' }));
     });
 
     it('400 → { ok:false, status:400, message:<errors text> }', async () => {
@@ -223,9 +288,7 @@ describe('BilateralMappingService', () => {
     });
 
     it('400 → surfaces errorDetail.errors text', async () => {
-      mockApi.PATCH_BilateralProjectMapping.mockResolvedValue(
-        err<BilateralProjectMapping>(400, { errors: 'notes is too long' })
-      );
+      mockApi.PATCH_BilateralProjectMapping.mockResolvedValue(err<BilateralProjectMapping>(400, { errors: 'notes is too long' }));
 
       const result = await service.update(11, { notes: 'x' });
 
@@ -233,9 +296,7 @@ describe('BilateralMappingService', () => {
     });
 
     it('falls back to top-level description when errorDetail.errors is empty', async () => {
-      mockApi.PATCH_BilateralProjectMapping.mockResolvedValue(
-        err<BilateralProjectMapping>(500, { errors: '' }, 'Internal Server Error')
-      );
+      mockApi.PATCH_BilateralProjectMapping.mockResolvedValue(err<BilateralProjectMapping>(500, { errors: '' }, 'Internal Server Error'));
 
       const result = await service.update(11, { notes: 'x' });
 
@@ -244,14 +305,66 @@ describe('BilateralMappingService', () => {
   });
 
   describe('deactivate', () => {
-    it('happy path → { ok:true, data }', async () => {
+    it('sends justification and omits notes when they were not edited (R-MSE-006)', async () => {
       const row = mapping({ is_active: false });
       mockApi.PATCH_BilateralProjectMappingDeactivate.mockResolvedValue(ok(row));
 
-      const result = await service.deactivate(11);
+      const result = await service.deactivate(11, 'Contract closed');
 
       expect(result).toEqual({ ok: true, data: row });
-      expect(mockApi.PATCH_BilateralProjectMappingDeactivate).toHaveBeenCalledWith(11);
+      expect(mockApi.PATCH_BilateralProjectMappingDeactivate).toHaveBeenCalledWith(11, { justification: 'Contract closed' });
+    });
+
+    it('sends edited notes beside the justification (R-MSE-006)', async () => {
+      const row = mapping({ is_active: false });
+      mockApi.PATCH_BilateralProjectMappingDeactivate.mockResolvedValue(ok(row));
+
+      await service.deactivate(11, 'Contract closed', 'kept note');
+
+      expect(mockApi.PATCH_BilateralProjectMappingDeactivate).toHaveBeenCalledWith(11, {
+        justification: 'Contract closed',
+        notes: 'kept note'
+      });
+    });
+  });
+
+  describe('activate', () => {
+    it('calls PATCH bilateral-project-mappings/:id/activate with an empty body', async () => {
+      const row = mapping({ is_active: true });
+      mockApi.PATCH_ActivateBilateralMapping.mockResolvedValue(ok(row));
+
+      const result = await service.activate(11);
+
+      expect(result).toEqual({ ok: true, data: row });
+      expect(mockApi.PATCH_ActivateBilateralMapping).toHaveBeenCalledWith(11, {});
+    });
+
+    it('forwards notes when they were edited', async () => {
+      const row = mapping({ is_active: true });
+      mockApi.PATCH_ActivateBilateralMapping.mockResolvedValue(ok(row));
+
+      const result = await service.activate(11, { notes: 'n' });
+
+      expect(result).toEqual({ ok: true, data: row });
+      expect(mockApi.PATCH_ActivateBilateralMapping).toHaveBeenCalledWith(11, { notes: 'n' });
+    });
+
+    it('forwards justification only when it was typed (R-MSE-008)', async () => {
+      const row = mapping({ is_active: true });
+      mockApi.PATCH_ActivateBilateralMapping.mockResolvedValue(ok(row));
+
+      await service.activate(11, { justification: 'Contract renewed' });
+
+      expect(mockApi.PATCH_ActivateBilateralMapping).toHaveBeenCalledWith(11, { justification: 'Contract renewed' });
+    });
+
+    it('forwards only clarisa_project_id when the project changed (R-MSE-007)', async () => {
+      const row = mapping({ is_active: true });
+      mockApi.PATCH_ActivateBilateralMapping.mockResolvedValue(ok(row));
+
+      await service.activate(11, { clarisa_project_id: 99 });
+
+      expect(mockApi.PATCH_ActivateBilateralMapping).toHaveBeenCalledWith(11, { clarisa_project_id: 99 });
     });
   });
 
@@ -312,9 +425,7 @@ describe('BilateralMappingService', () => {
     });
 
     it('returns [] on failure', async () => {
-      mockApi.GET_ClarisaBilateralProjects.mockResolvedValue(
-        err<ClarisaBilateralProjectOption[]>(500, { errors: 'boom' })
-      );
+      mockApi.GET_ClarisaBilateralProjects.mockResolvedValue(err<ClarisaBilateralProjectOption[]>(500, { errors: 'boom' }));
       expect(await service.loadClarisaProjectOptions()).toEqual([]);
     });
   });
@@ -324,16 +435,14 @@ describe('BilateralMappingService', () => {
       const coverageData = { mapped: 4, pending: 194, reachable: 198 };
       mockApi.GET_BilateralMappingCoverage.mockResolvedValue(ok(coverageData));
 
-      const result = await service.getCoverage(2026);
+      const result = await service.getCoverage();
 
       expect(result).toEqual(coverageData);
-      expect(mockApi.GET_BilateralMappingCoverage).toHaveBeenCalledWith(2026);
+      expect(mockApi.GET_BilateralMappingCoverage).toHaveBeenCalledWith();
     });
 
     it('returns null on failure', async () => {
-      mockApi.GET_BilateralMappingCoverage.mockResolvedValue(
-        err(500, { errors: 'coverage error' })
-      );
+      mockApi.GET_BilateralMappingCoverage.mockResolvedValue(err(500, { errors: 'coverage error' }));
 
       const result = await service.getCoverage();
 
@@ -344,34 +453,35 @@ describe('BilateralMappingService', () => {
   describe('previewAutoMap', () => {
     it('returns preview report on success', async () => {
       const previewData = {
+        reporting_year: 2026,
         feedFetchedAt: '2026-08-19T21:10:00.000Z',
         counts: {
           toCreate: 190,
           alreadyMapped: 4,
+          toUpdate: 1,
           ambiguous: 0,
           unresolved: 0,
           divergent: 3,
-          supersede: 1
+          inactive: 0
         },
         toCreate: [],
         alreadyMapped: [],
+        toUpdate: [],
         ambiguous: [],
         unresolved: [],
         divergent: [],
-        supersede: []
+        inactive: []
       };
       mockApi.POST_AutomapperPreview.mockResolvedValue(ok(previewData));
 
-      const result = await service.previewAutoMap(2026);
+      const result = await service.previewAutoMap();
 
       expect(result).toEqual(previewData);
-      expect(mockApi.POST_AutomapperPreview).toHaveBeenCalledWith({ phase: 2026 });
+      expect(mockApi.POST_AutomapperPreview).toHaveBeenCalledWith({});
     });
 
     it('returns null on failure', async () => {
-      mockApi.POST_AutomapperPreview.mockResolvedValue(
-        err(500, { errors: 'preview failed' })
-      );
+      mockApi.POST_AutomapperPreview.mockResolvedValue(err(500, { errors: 'preview failed' }));
 
       const result = await service.previewAutoMap();
 
@@ -380,32 +490,54 @@ describe('BilateralMappingService', () => {
   });
 
   describe('applyAutoMap', () => {
+    it('apply body is {}', async () => {
+      mockApi.POST_AutomapperApply.mockResolvedValue(
+        ok({
+          feedFetchedAt: null,
+          counts: {
+            created: 0,
+            updated: 0,
+            alreadyMapped: 0,
+            ambiguous: 0,
+            unresolved: 0,
+            divergent: 0,
+            inactive: 0
+          },
+          ambiguous: [],
+          unresolved: []
+        })
+      );
+
+      await service.applyAutoMap();
+
+      expect(mockApi.POST_AutomapperApply).toHaveBeenCalledWith({});
+    });
+
     it('returns { ok: true, data } on success', async () => {
       const applyData = {
         feedFetchedAt: '2026-08-19T21:10:00.000Z',
         counts: {
           created: 190,
+          updated: 1,
           alreadyMapped: 4,
           ambiguous: 0,
           unresolved: 0,
           divergent: 3,
-          superseded: 1
+          inactive: 0
         },
         ambiguous: [],
         unresolved: []
       };
       mockApi.POST_AutomapperApply.mockResolvedValue(ok(applyData));
 
-      const result = await service.applyAutoMap(2026);
+      const result = await service.applyAutoMap();
 
       expect(result).toEqual({ ok: true, data: applyData });
-      expect(mockApi.POST_AutomapperApply).toHaveBeenCalledWith({ phase: 2026 });
+      expect(mockApi.POST_AutomapperApply).toHaveBeenCalledWith({});
     });
 
     it('returns { ok: false, status, message } on failure', async () => {
-      mockApi.POST_AutomapperApply.mockResolvedValue(
-        err(422, { errors: 'No external codes in cohort' })
-      );
+      mockApi.POST_AutomapperApply.mockResolvedValue(err(422, { errors: 'No external codes in cohort' }));
 
       const result = await service.applyAutoMap();
 
@@ -439,12 +571,12 @@ describe('BilateralMappingService', () => {
     it('pending list returns null when the preview fails', async () => {
       mockApi.POST_AutomapperPreview.mockResolvedValueOnce(err(500, { errors: 'x' }));
       expect(await service.list({ status: 'pending' })).toBeNull();
-      expect(mockApi.POST_AutomapperPreview).toHaveBeenCalledWith(undefined);
+      expect(mockApi.POST_AutomapperPreview).toHaveBeenCalledWith({});
     });
 
     it('pending list tolerates missing buckets and returns an empty single page', async () => {
       mockApi.POST_AutomapperPreview.mockResolvedValueOnce(preview({}));
-      const result = await service.list({ status: 'pending' }, 2026);
+      const result = await service.list({ status: 'pending' });
       expect(result?.items).toEqual([]);
       expect(result?.meta).toEqual({ total: 0, page: 1, limit: 20, totalPages: 1 });
     });
@@ -457,7 +589,7 @@ describe('BilateralMappingService', () => {
           unresolved: [cand(4, 'Gamma', 'Other', 'XRICE')]
         })
       );
-      const result = await service.list({ status: 'pending', search: '  rice ', page: 1, limit: 1 }, 2026);
+      const result = await service.list({ status: 'pending', search: '  rice ', page: 1, limit: 1 });
       expect(result?.meta).toEqual({ total: 2, page: 1, limit: 1, totalPages: 2 });
       expect(result?.items.map(i => i.clarisa_project_id)).toEqual([3]);
 
@@ -468,7 +600,7 @@ describe('BilateralMappingService', () => {
           unresolved: [cand(4, 'Gamma', 'Other', 'XRICE')]
         })
       );
-      const page2 = await service.list({ status: 'pending', search: 'rice', page: 2, limit: 1 }, 2026);
+      const page2 = await service.list({ status: 'pending', search: 'rice', page: 2, limit: 1 });
       expect(page2?.items.map(i => i.clarisa_project_id)).toEqual([4]);
 
       mockApi.POST_AutomapperPreview.mockResolvedValueOnce(
@@ -541,5 +673,130 @@ describe('BilateralMappingService', () => {
         message: ''
       });
     });
+  });
+
+  describe('exportXlsx', () => {
+    const envelope = (errors: unknown, description: string) =>
+      new Blob([JSON.stringify({ description, status: 400, errors, timestamp: 't', path: '/api/reports/bilateralMapping/xlsx' })], {
+        type: 'application/json'
+      });
+
+    const rejectWith = (status: number, body: Blob) => {
+      mockApi.GET_BilateralMappingXlsx.mockRejectedValue(
+        new HttpErrorResponse({ status, statusText: 'Error', url: 'http://test/api/reports/bilateralMapping/xlsx', error: body })
+      );
+    };
+
+    it('returns the blob and headers on success', async () => {
+      const file = { blob: new Blob(['xlsx']), headers: new HttpHeaders({ 'Content-Disposition': 'attachment; filename="a.xlsx"' }) };
+      mockApi.GET_BilateralMappingXlsx.mockResolvedValue(file);
+
+      const result = await service.exportXlsx({ search: 'rice', status: 'inactive', source: 'DERIVED' });
+
+      expect(mockApi.GET_BilateralMappingXlsx).toHaveBeenCalledWith({ search: 'rice', status: 'inactive', source: 'DERIVED' });
+      expect(result).toEqual({ ok: true, data: file });
+    });
+
+    it('treats an empty blob as a failure', async () => {
+      mockApi.GET_BilateralMappingXlsx.mockResolvedValue({ blob: new Blob([]), headers: new HttpHeaders() });
+
+      const result = await service.exportXlsx();
+
+      expect(result).toEqual({ ok: false, status: 0, message: BILATERAL_MAPPING_EXPORT_ERROR });
+    });
+
+    it('uses errors when it is a string and ignores description', async () => {
+      rejectWith(400, envelope('Search is not valid', 'BadRequestException'));
+
+      const result = await service.exportXlsx();
+
+      expect(result).toEqual({ ok: false, status: 400, message: 'Search is not valid' });
+    });
+
+    it('joins an errors array and ignores description', async () => {
+      rejectWith(422, envelope(['Quota exceeded', 'Year is closed'], 'UnprocessableEntityException'));
+
+      const result = await service.exportXlsx();
+
+      expect(result).toEqual({ ok: false, status: 422, message: 'Quota exceeded, Year is closed' });
+    });
+
+    it('uses the fallback when the body is not JSON', async () => {
+      rejectWith(503, new Blob(['<html>down</html>'], { type: 'text/html' }));
+
+      const result = await service.exportXlsx();
+
+      expect(result).toEqual({ ok: false, status: 503, message: BILATERAL_MAPPING_EXPORT_ERROR });
+    });
+
+    it('uses the fallback when errors is empty', async () => {
+      rejectWith(400, envelope('', 'BadRequestException'));
+
+      const result = await service.exportXlsx();
+
+      expect(result).toEqual({ ok: false, status: 400, message: BILATERAL_MAPPING_EXPORT_ERROR });
+    });
+  });
+});
+
+describe('PATCH_ActivateBilateralMapping URL', () => {
+  it('patches bilateral-project-mappings/:id/activate with an empty body', async () => {
+    const patch = jest.fn().mockResolvedValue({ successfulRequest: true, data: { id: 11 } });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ApiService,
+        { provide: ToPromiseService, useValue: { patch } },
+        { provide: CacheService, useValue: {} },
+        { provide: ControlListCacheService, useValue: {} },
+        {
+          provide: SignalEndpointService,
+          useValue: {
+            createEndpoint: jest.fn().mockImplementation((urlFn: () => string) => {
+              if (typeof urlFn === 'function') urlFn();
+              return { get: jest.fn(), post: jest.fn() };
+            })
+          }
+        }
+      ]
+    });
+
+    const api = TestBed.inject(ApiService);
+    await api.PATCH_ActivateBilateralMapping(11);
+
+    expect(patch).toHaveBeenCalledWith('bilateral-project-mappings/11/activate', {}, { useResultInterceptor: true });
+  });
+});
+
+describe('PATCH_BilateralProjectMappingDeactivate URL', () => {
+  it('patches bilateral-project-mappings/:id/deactivate with the justification body', async () => {
+    const patch = jest.fn().mockResolvedValue({ successfulRequest: true, data: { id: 11 } });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ApiService,
+        { provide: ToPromiseService, useValue: { patch } },
+        { provide: CacheService, useValue: {} },
+        { provide: ControlListCacheService, useValue: {} },
+        {
+          provide: SignalEndpointService,
+          useValue: {
+            createEndpoint: jest.fn().mockImplementation((urlFn: () => string) => {
+              if (typeof urlFn === 'function') urlFn();
+              return { get: jest.fn(), post: jest.fn() };
+            })
+          }
+        }
+      ]
+    });
+
+    const api = TestBed.inject(ApiService);
+    await api.PATCH_BilateralProjectMappingDeactivate(11, { justification: 'Contract closed' });
+
+    expect(patch).toHaveBeenCalledWith(
+      'bilateral-project-mappings/11/deactivate',
+      { justification: 'Contract closed' },
+      { useResultInterceptor: true }
+    );
   });
 });

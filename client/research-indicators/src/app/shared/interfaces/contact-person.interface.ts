@@ -7,11 +7,14 @@ export interface ContactPersonRow {
   role?: string;
   user_id?: string;
   informative_role_id?: number;
+  orcid?: string;
 }
 
 export interface ContactPersonFormData {
   contact_person_id: number | null;
   role_id: number | null;
+  /** 2026: Agresso's ORCID when the person has one (field disabled), otherwise typed by hand (optional). */
+  orcid?: string;
 }
 
 export interface UserData {
@@ -26,6 +29,8 @@ export interface UserData {
   center: string;
   position?: string;
   affiliation?: string;
+  /** ORCID iD from Agresso (alliance_user_staff.orcidId); it belongs to the person, not to the result. */
+  orcidId?: string | null;
 }
 
 export interface InformativeRole {
@@ -46,6 +51,7 @@ export interface ContactPersonResponse {
   user_role_id: number;
   informative_role_id: number;
   informativeRole: InformativeRole;
+  orcid?: string | null;
   user: UserData;
 }
 
