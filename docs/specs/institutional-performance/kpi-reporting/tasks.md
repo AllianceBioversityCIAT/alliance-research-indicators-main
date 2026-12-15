@@ -351,7 +351,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-16 — I1 Playwright flows, Dev checks, docs and HITL
-- **Status:** todo · **Size:** L · **Depends:** T-11, T-12, T-14, T-15
+- **Status:** in progress — code Reviewer PASS (attempt 2, `execution.md`); owner HITL on Dev (point B) and Dev timing owed · **Size:** L · **Depends:** T-11, T-12, T-14, T-15
 - **Requirements:** NFR-RPT-006 (US-01…US-04, US-06, US-08, US-09 with src §5.9 scenarios); NFR-RPT-004 (axe scan of S1, S2; bounding-rect checks at 1024 and 1440 px, table scrolls inside its container; keyboard + contrast over bars → human check); NFR-RPT-001 (home ≤ 2 s p95, page ≤ 1 s, 3 runs, spread > 30% inconclusive); NFR-RPT-005 (owner wording pass); R-RPT-007 AC.2 end-to-end (totals include the value; *Just updated*)
 - **Design:** §10 (Playwright), §11 (rollout I1: switch stays off except a Dev test window); DC-4, DC-5, DC-11
 - **Scope:**
@@ -360,7 +360,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
   - Hand-over note: after I1 deploys, every 2026 KPI-year is Draft; ODS publishes them; the switch stays off.
   - `docs/trd/trd.md` / `docs/ux-ui/design.md` deltas are left for `/akili-archive`.
 - **Tests:** the Playwright suite.
-- **Falsifier:** break one assertion per spec file once (e.g. expect *Draft* where *Submitted* is) → that spec red, quoted; widen the table to 2000 px → the page-overflow assertion at 1024 px → red.
+- **Falsifier:** break one assertion per spec file once (e.g. expect *Draft* where *Submitted* is) → that spec red, quoted; widen the table to 2000 px → the table-fit assertion at 1024 px → red; inject a 2000 px non-table element into S1 and S2 → the page-overflow (clipping-scroller) and `offenders` assertions at 1024 px → red. *(Amended 2026-12-14 at execute time: the shell clips inside `div.content`, so a wider table can never overflow the page; see `execution.md` T-16.)*
 - **Red run:** predicted — greenfield artifact (observed in T-16).
 - **Disqualifier:** timing runs whose spread exceeds 30% are reported as inconclusive, not as a pass; a geometry check run before fonts load is not evidence (assert `document.fonts.status === 'loaded'`).
 - **Consumers:** none.

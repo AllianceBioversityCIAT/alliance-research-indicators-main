@@ -12,6 +12,7 @@
     "test:coverage": "jest --coverage --config jest.config.ts",
     "lint": "ng lint",
     "e2e": "playwright test --project=desktop-1024 --project=desktop-1440",
+    "e2e:perf": "playwright test --project=perf-1024 --project=perf-1440",
     "e2e:auth": "playwright test --project=setup",
     "s-lint": "stylelint '**/*.scss'",
     "docker:build": "docker build -t research_indicatiors_client .",

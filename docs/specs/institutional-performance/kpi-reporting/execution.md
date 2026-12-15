@@ -1556,3 +1556,90 @@
   - Tasks done: T-01…T-15 (incl. T-06a) and T-17…T-19.
   - LOC: ≈ 23,500 (T-11 is ≈ 160 lines, plus lockfile) against ≈ 28,000 accepted.
   - Review rounds: 29. Within budget.
+
+### T-16 — I1 Playwright flows, Dev checks, docs and HITL — IN PROGRESS (blocked: local server stalled)
+- **Date:** 2026-12-14
+- **Attempt 1, spawn 1:** Implementer sonnet, effort high, 63 calls, 231,112 tokens. Ended `STATUS: CHECKPOINT` and named a blocker. checkpoints: 1 (blocker: local server on :3001 not answering).
+- **Files** (uncommitted, all under `client/research-indicators/`):
+  - New: `e2e/fixtures.ts` (fonts-ready plus a no-login-redirect `app.open` and a `writeGuard` auto fixture that aborts non-GET `/api/` calls), `e2e/reporting-fake.ts` (a stateful `page.route` fake of `/api/kpi-reporting*`), and `e2e/{us01-home,us02-save-draft,us03-submit,us04-reopen,us06-unit-target,us08-follow,us09-admin-edit,live-readonly,a11y-layout,perf}.spec.ts`.
+  - Modified: `e2e/README.md` (adds a hand-over note section) and `playwright.config.ts` (`timeout: 90_000`).
+  - No production code changed.
+- **Approach:** nothing writes to the shared Dev DB. Every story that writes runs on the fake, and each spec asserts the write call it made. `live-readonly` does real GETs only.
+  - The stored session is an ODS editor with no unit, so the member stories use stubbed `myUnits`.
+  - **KZ-017, what this cannot reach:** the server half of R-RPT-007 AC.2 (the server recomputes totals) and the server's 409/400 rules. The stubs prove what the client sends and renders, not that the server accepts the body or recomputes.
+- **Evidence reported by the Implementer. Not yet re-run by the Leader.**
+  - Stories at 1440: 8 passed.
+  - `live-readonly`: 4/4 at both widths.
+  - `a11y-layout`: 8/8 green before the last helper edit.
+  - Falsifiers seen red, each quoted in the report: us01, us02, us03, us04 (the first mutation did not bite), us06 (the first mutation hit the title), us08, us09, live-readonly, a11y, perf.
+  - Lint and `tsc -p e2e/tsconfig.json` are clean. `jest --listTests | grep -c e2e/` gives 0.
+- **Axe, serious/critical:**
+  - S1: `color-contrast` 2.37:1 on the `p-select` placeholders `#homeArea` and `#homeDimension`.
+  - S2 (real data): the same finding on `#reportUnit`.
+  - S2 (stubbed member form): 0.
+  - The three selectors are listed in `KNOWN_PLACEHOLDER_CONTRAST`, which prints `KNOWN-DEFECT`.
+  - Platform shell findings (button-name, link-name, contrast) are logged and not asserted; they are outside this spec.
+- **Timing (local server over the link to Dev MySQL, 1 published KPI-year):**
+  - Home: 2250, 4079 and 6486 ms; spread 104%, **INCONCLUSIVE**.
+  - Page: 593, 540 and 941 ms; spread 68%, **INCONCLUSIVE**.
+  - Not at NFR scale (72 KPI-years).
+- **Geometry baseline:**
+  - At 1024: the page scrollWidth is 1024 and the table, 1104 px wide, scrolls inside PrimeNG's `.p-datatable-table-container`, which is 886 px.
+  - At 1440: page scrollWidth 1440, the same as the viewport.
+- **Not done:**
+  - The widen-to-2000 px falsifier has not been seen red. Attempts failed on `kpi-row` count 0 while the server was stalling.
+  - The final full `npm run e2e` has not run since the last edits.
+- **Blocker:** the Leader confirmed it with `curl -m 10 http://localhost:3001/api/configuration/date-format`, which returned `000 10.0s`. PID 90668 is still listening. This is the same stale-pool stall seen earlier today. The server is the owner's process, so the owner restarts it.
+- **Attempt 1, spawn 2 (after checkpoint 1):**
+  - The blocker was the owner's VPN dropping. With the VPN back, the server was restarted, and the Leader saw `curl` return 200 in about 40 ms.
+  - Implementer: sonnet, effort high, 24 calls, 107,927 tokens. Ended complete with `Not Done`, no files changed.
+  - Widen falsifier: red at `a11y-layout.spec.ts:115`, "a table with no scrolling container must fit the viewport. Expected <= 1024, Received 2000". `pageScrollWidth` stayed 1024 and was not seen red.
+  - Full `npm run e2e`: 30 passed, 2 failed. Both failures are perf: home 5960/5674/6246 ms, spread 10%, **OVER BUDGET** against 2 s. The page measured 739/614/564 ms, within budget.
+  - tsc, lint and the jest-ignore check are clean.
+- **Leader re-run (non-author):**
+  - `npx playwright test --project=desktop-1024 --project=desktop-1440 --grep-invert "NFR-RPT-001"`: **30 passed (6.5m)**. **VERIFIED.**
+  - The perf failure was not re-run. It is a measurement of the local server over the VPN link, and the server's `home` reads the whole year through `kpiRead.readYear` (`loadYear` + `attachSeam`), whose queries run one after another.
+- **Reviewer (opus, full): FAIL**, issues 1 of 1:
+  1. No observed red backs the page-overflow property. `pageScrollWidth <= viewport` cannot go red because the shell clips. `offenders` was never falsified. The table-fit red does not cover S2. Violated rule: the T-16 Falsifier, K-004/KZ-014, and reviewer.md §5. Remediation: inject a 2000 px non-table element into `.report-home` and `.kpi-page`, quote the `offenders` red at 1024, and replace the inert `documentElement.scrollWidth` check with the clipping ancestor's `scrollWidth <= clientWidth`, or delete it.
+  - ADVISORY, recorded:
+    - The perf comment contradicts the code. An inconclusive reading shows as a green row.
+    - The fake's 400 description differs from the server's ("To submit, add an overall description.").
+    - The guard is `page.route` only: no popups, no WebSocket, and the service worker is not blocked.
+    - The known contrast exception matches by id, so it would also excuse the selected-value text.
+    - S2-real does not assert `fonts.status` after navigation.
+- Review rounds: +1 (T-16: 1).
+- **Attempt 2 (rework):** Implementer sonnet, effort xhigh, 12 calls, 98,092 tokens. Ended complete.
+  - `a11y-layout.spec.ts`: the inert `pageScrollWidth` is replaced by `pageScrollers`. Every ancestor of the screen root with `overflow-x` not `visible`, plus `html`, must have `scrollWidth <= clientWidth`. The clipping element is `div.content` (`overflow-x:auto`).
+  - Red with an injected 2000 px div at 1024: "S1-real: div.content … must not hold content wider than its box. Expected: <= 1024 Received: 2080", and the same for S2 with 2096.
+  - `offenders` alone, scroller check temporarily off: `+ Array [ "div. right=2080", ]` / `"div. right=2096"`.
+  - Restored: a11y-layout 8 passed. `grep -c FALSIFY` returns 0.
+  - [advisory-grade] done:
+    - The perf comment now matches the code.
+    - The fake's 400 description is the server's text (`report-write.service.ts:96-100, 415-420`).
+- **Owner decision (chat 2026-12-14, "dale sigue"):**
+  - The local perf readings are not representative: a local server over VPN to Dev MySQL. NFR-RPT-001 is measured on deployed Dev at point B.
+  - Implementer sonnet, medium, 6 calls, 82,774 tokens: perf.spec moved to projects `perf-1024`/`perf-1440`, run by `npm run e2e:perf` (honours `E2E_BASE_URL`). The desktop projects `testIgnore` it, and the README documents the deployed-host storageState limit.
+- **Leader re-run (non-author):**
+  - `npx playwright test --project=desktop-1024 --project=desktop-1440 --grep-invert "NFR-RPT-001"` gave **30 passed (6.4m)**, and `tsc -p e2e/tsconfig.json` was OK. This was after attempt 2 and before the perf split.
+  - After the split: the default `--list` gives `Total: 30 tests in 10 files`, with 0 perf. `npm run e2e:perf -- --list` gives 2 tests (perf-1024, perf-1440).
+  - **VERIFIED.**
+- **Reviewer (opus, full): PASS.** Issue 1 is resolved: both parts of the page-overflow check were seen red on S1 and S2, and the split adds no regression.
+  - ADVISORY:
+    - The falsifier wording cannot hold as written. **Execute-time spec edit:** the tasks.md T-16 Falsifier was amended to name the table-fit red plus the injected-element red. Reason: the shell clips inside `div.content`. The requirement's meaning is unchanged.
+    - The `playwright.config.ts:3` comment said `:3000`. The Leader fixed it to `:3001`.
+    - If the deployed Dev API is not under `/api/`, the perf filter and the writeGuard would miss it. Confirm at the HITL.
+    - `overflow-x: clip` ancestors are a theoretical false negative.
+- **KZ-017, what the suite cannot reach:**
+  - The server half of R-RPT-007 AC.2 and the server's 409/400 rules (the specs stub writes).
+  - NFR-RPT-001 at Dev and at NFR scale.
+  - Keyboard order, and contrast over the bars and tinted chips: owner HITL.
+- **Known exception:** p-select placeholder contrast 2.37:1 (`#homeArea`, `#homeDimension`, `#reportUnit`) is listed in `KNOWN_PLACEHOLDER_CONTRAST`. It follows the owner's standing preference for visual consistency.
+- **Still owed before T-16 is done (point B):**
+  - The owner deploys to Dev.
+  - Owner HITL on Dev: keyboard pass, contrast over bars, wording.
+  - `E2E_BASE_URL=<dev> npm run e2e:perf`, which needs a signed-in storageState for Dev.
+- **I1 budget check:**
+  - Tasks done: T-01…T-15 (incl. T-06a), T-17…T-19, plus T-16 code.
+  - LOC: ≈ 24,700 (T-16 ≈ 1,150) against the owner-accepted ≈ 28,000 for I1+I2.
+  - Review rounds: 31.
+  - Within budget.
