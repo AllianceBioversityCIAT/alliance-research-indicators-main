@@ -229,15 +229,15 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 - **Submit report** requires all of:
   - a value (not for STAR KPIs);
   - an overall description;
-  - at least one file or link (not for STAR KPIs) [I3].
-- When anything is missing, one message lists every missing item, above the buttons: *"To submit, add a numeric value, an overall description, at least one file or link."* (src §4).
+  - at least one evidence link (not for STAR KPIs) [I3]. *(Was "file or link"; links only from 2026-12-15.)*
+- When anything is missing, one message lists every missing item, above the buttons: *"To submit, add a numeric value, an overall description, at least one evidence link."* (src §4; "file or link" until 2026-12-15).
 - On success: the status is *Submitted*, and the date and person are recorded. The form becomes a locked summary: *"Submitted on <date> by <name>. The entry is locked; reopen it to make changes."* The home shows a confirmation banner, and the row shows *Just updated* (src S1).
 - **Before I3 ships**, the evidence item is not checked, because there is nowhere to store evidence. The switch stays off in production until I3 (D-14), so no unit can submit without evidence there.
 
 #### Scenario: Missing items
 - GIVEN BOF's Draft of KPI-003 with a value and no description
 - WHEN a BOF member presses **Submit report**
-- THEN `400`, and one message lists *overall description* and *at least one file or link* [I3]
+- THEN `400`, and one message lists *overall description* and *at least one evidence link* [I3]
 - BUT it must NOT change the status
 
 **Acceptance criteria**
@@ -534,29 +534,30 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 
 ### G. Evidence [I3]
 
-### R-RPT-023 — Evidence files and links (src S2 Evidence, BR-03)
+### R-RPT-023 — Evidence links (src S2 Evidence, BR-03; files deferred 2026-12-15)
+
+> **Scope change (2026-12-15, Héctor via Manuel):** file upload is **not developed for now** — evidence is a link only. The SharePoint file storage (Q-11, design §7.2) is **parked** (T-21). The files clause below is kept, struck, for when it is reopened.
 
 **Details**
-- A report holds evidence items:
-  - **files**, through *Upload file*. stored in a SharePoint library through Microsoft Graph, at most 10 MB each, types pdf, docx, xlsx, pptx, csv, png, jpg (Q-11, design §7.2);
-  - **links**, through *Add link*: an `http(s)` URL and an optional label.
+- A report holds evidence items, which are **links**, added through *Add link*: an `http(s)` URL and an optional label.
+- ~~**files**, through *Upload file*, stored in a SharePoint library through Microsoft Graph, at most 10 MB each, types pdf, docx, xlsx, pptx, csv, png, jpg (Q-11, design §7.2)~~ — **deferred** (parked, T-21).
 - Items can be added and removed while the report is editable. They lock with the report.
-- Every signed-in user can open or download every evidence item (D-9).
+- Every signed-in user can open every evidence link (D-9).
 - STAR KPIs have no evidence section (src S2).
-- Upload errors appear in place, naming the problem (size, type, failed upload) and what to do.
+- An invalid link shows its error in place, naming the problem and what to do.
 
 **Acceptance criteria**
-- [ ] AC.1 — Add and remove a file and a link while editable; locked after submit; an invalid URL → `400`; a file over the limit or of a refused type → `400` with the reason.
-- [ ] AC.2 — Any signed-in user can download a file; an unauthenticated request cannot.
+- [ ] AC.1 — Add and remove a link while editable; locked after submit; an invalid URL → `400` with the reason.
+- [ ] ~~AC.2 — Any signed-in user can download a file; an unauthenticated request cannot.~~ — deferred with file upload.
 
 ### R-RPT-024 — Evidence completes the submit rule; opening condition (src BR-03; D-14)
 
 **Details**
-- From I3, *Submit report* also requires at least one file or link (R-RPT-007), except for STAR KPIs.
+- From I3, *Submit report* also requires at least one evidence link (R-RPT-007), except for STAR KPIs. *(Was "file or link"; links only from 2026-12-15, owner.)*
 - The reporting switch (R-RPT-002) is not turned on in production before I3 is deployed there. This is an operational rule, recorded in the hand-over.
 
 **Acceptance criteria**
-- [ ] AC.1 — Submit without evidence → `400` listing *at least one file or link*; with one link → `200`.
+- [ ] AC.1 — Submit without evidence → `400` listing *at least one evidence link*; with one link → `200`.
 
 ### H. KPIs calculated from STAR [I4]
 
@@ -655,7 +656,7 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 | DC-7 | A migration that does not apply or revert; seed status wrong (published instead of draft) | Migration run and revert on the scratch database; a count of Draft KPI-years after the migration | Applying on shared DBs: a human step (K-015 note in CLAUDE.md) |
 | DC-8 | A config change not taking effect (cache) | An integration test that flips the switch between two requests (K-016) | — |
 | DC-9 | A STAR formula that counts the wrong results [I4] | Integration test on a results fixture per source | Formula correctness against intent: ODS confirmation (Q-13) |
-| DC-10 | A file upload accepted outside its limits, or readable without auth [I3] | API tests per limit and auth state | Storage behaviour on the real SharePoint library: a Dev check at HITL |
+| DC-10 | An evidence link accepted with an invalid URL, or editable after submit [I3]. *(File-upload limits and storage: deferred with T-21, 2026-12-15.)* | API tests per URL rule and status | Owner HITL on Dev |
 | DC-11 | Wrong or inconsistent wording | — no automated check | Owner visual pass at each increment's HITL (accepted) |
 
 ## 8. Data requirements (logical; physical design in `design.md`)
@@ -690,7 +691,7 @@ All migrations are append-only. No reports are seeded.
 | Control Lists | Two new system attributes, seeded by migration: `aggregation` on `kpi.unit_of_measure` (Q-17) and `lower_is_better` on `kpi.direction` (Q-18) |
 | App config | One new key; *Configuration variables* lists it |
 | STAR results [I4] | Read only: OICR, Policy Change, Capacity Sharing, Innovation Development, per Q-13 |
-| File storage [I3] | New: SharePoint through Microsoft Graph, with STAR's own app registration (Q-11) |
+| File storage [I3] | **Deferred 2026-12-15** (Héctor via Manuel: links only for now). When reopened: SharePoint through Microsoft Graph, with STAR's own app registration (Q-11) |
 | Socket.IO | None |
 
 ## 11. Open questions

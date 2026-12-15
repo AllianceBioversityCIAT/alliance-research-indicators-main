@@ -9,7 +9,7 @@
 - **Baseline commit for every observed red below:** `94aedd940`
 - **Last updated:** 2026-12-10
 
-> **Answer first.** 26 tasks in four increments, built and shipped in order: **I1** core reporting (T-01…T-16), **I2** shared contributions (T-17…T-20), **I3** evidence (T-21…T-24), **I4** STAR KPIs (T-25, T-26 — **blocked on Q-13**). Each increment ends with a Playwright + HITL task and is its own PR set. Budget tripwires: after **T-06** and at **T-16, T-20, T-24** (design §14).
+> **Answer first.** 26 tasks in four increments, built and shipped in order: **I1** core reporting (T-01…T-16), **I2** shared contributions (T-17…T-20), **I3** evidence links (T-22…T-24; T-21 file storage **parked** 2026-12-15), **I4** STAR KPIs (T-25, T-26 — **blocked on Q-13**). Each increment ends with a Playwright + HITL task and is its own PR set. Budget tripwires: after **T-06** and at **T-16, T-20, T-24** (design §14).
 
 **Shared rules for every task**
 - **Never apply a migration to the shared Dev DB** — the owner does (memory: never apply migrations to a shared DB). Migrations run up/down only on the local `ARI_TEST_MYSQL_*` scratch database; never run `migration:test:bootstrap` or `baseline:test:load`.
@@ -61,10 +61,10 @@ graph TD
     T19 --> T20[T-20 I2 Playwright + HITL]
   end
   subgraph I3["I3 — Evidence"]
-    T20 --> T21[T-21 SharePoint storage service]
-    T21 --> T22[T-22 Evidence schema, R7/R8, links, submit rule]
-    T22 --> T23[T-23 Client: evidence editor + display]
-    T23 --> T24[T-24 I3 Playwright + Dev SharePoint HITL + docs]
+    T21[T-21 SharePoint storage — PARKED 2026-12-15]
+    T20 --> T22[T-22 Evidence links: schema, R3/R4 links, submit rule]
+    T22 --> T23[T-23 Client: evidence links editor + display]
+    T23 --> T24[T-24 I3 Playwright + HITL + docs]
   end
   subgraph I4["I4 — STAR KPIs (blocked on Q-13)"]
     T24 --> T25[T-25 STAR source: schema, K5, registry, KPI setup field]
@@ -72,7 +72,7 @@ graph TD
   end
 ```
 
-Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-01…T-10; T-12 with T-08…T-10; T-13…T-15 with nothing server-side once T-10 is done. **Never two tasks in the same package at once.** T-21 may start before T-20 if P-18's prerequisites are already met, because it touches no I2 file.
+Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-01…T-10; T-12 with T-08…T-10; T-13…T-15 with nothing server-side once T-10 is done. **Never two tasks in the same package at once.** T-21 is parked (2026-12-15, Héctor: file upload not developed yet); I3 runs T-22 → T-24 with links only.
 
 ---
 
@@ -447,63 +447,54 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 ### Increment 3 — Evidence
 
 ### T-21 — SharePoint storage service (Microsoft Graph)
-- **Status:** todo · **Size:** M · **Depends:** T-20 (or earlier, see §1)
-- **Requirements:** R-RPT-023 Details (files stored in a SharePoint library through Graph); NFR-RPT-002 (no token or file content logged); DC-10 storage half
-- **Design:** §7.2 (identity, configuration, folders, upload with explicit `Content-Length` and 30 s timeout, no sharing links, delete after commit, prerequisites 1–3); D-RPT-10; P-18, P-21; §17 JD-W4 (folder name sanitising)
-- **Scope:**
-  - **First step (P-18 settling check, owner: this task + CGIAR IT):** confirm prerequisites 1–3 for Dev (app registration with `Sites.Selected`, library, network reach to `login.microsoftonline.com` and `graph.microsoft.com`). Quote the evidence (a token request and a `GET /sites/{id}` from the Dev server). If missing, mark I3 **blocked** and stop.
-  - `EvidenceStorageService`: `ClientSecretCredential` token, `upload(path, name, buffer)`, `download(itemId)` as a stream, `delete(itemId)`; tenant/app/site/drive ids as `app_config` keys; the secret only from the environment through `AppConfig` (memory: env vars through AppConfig); acronym sanitised to `[A-Za-z0-9_-]`.
-- **Tests:** service spec with a stubbed HTTP layer (`Content-Length` header set; timeout; no secret or bytes in log calls); one manual Dev round-trip (upload, download, delete) quoted.
-- **Falsifier:** omit `Content-Length` → the header assertion → red; log the request body → the logger spy finds bytes → red.
-- **Red run:** observed at baseline — `grep -rn "S3Client\|client-s3\|putObject\|getSignedUrl\|FileInterceptor\|multer" server/researchindicators/src | wc -l` → `0` (P-13); no Graph client exists. Behavioral red predicted — greenfield artifact (observed in T-21).
-- **Disqualifier:** a stubbed Graph proves the request shape, not storage — the Dev round-trip is the only evidence the library works; without it the task stays open.
-- **Consumers:** none.
-- **Review:** full — external integration and secrets.
-- **Done criteria:** P-18 evidence quoted; spec green; Dev round-trip quoted; no secret in the repo (`git grep` for the secret name's value pattern → 0).
-- **Skills:** `nestjs-expert`, `error-handling-patterns`
+- **Status:** **PARKED** — `[parked: Héctor 2026-12-15 — file upload not developed yet]`. Owner relayed Manuel's message (chat 2026-12-15): *"eso fue lo que te dije ayer en la reu con Hector… por ahora no implementemos esa funcionalidad de subir archivos, solo deberia ser colocar un link y ya"*. Evidence is links only (T-22…T-24). Reopen = re-specify from design §7.2 (kept as the design) and add the FILE columns by a new migration · **Size:** M · **Depends:** reopening decision
+- **Kept for reopening:** design §7.2, R7/R8 (design §4), the Uploads row (design §9), DC-10 storage half, P-18 prerequisites. The Slack question to Manuel about the SharePoint folder URL (2026-12-15) is moot until then.
 
-### T-22 — Evidence: schema, upload, download, links, submit rule
-- **Status:** todo · **Size:** L · **Depends:** T-21
-- **Requirements:** R-RPT-023 Details (files ≤ 10 MB, listed types; links `http(s)` + optional label; add/remove while editable; locked with the report; every signed-in user downloads; STAR KPIs no evidence — I4; errors name the problem), AC.1 server half, AC.2; R-RPT-024 Details + AC.1 (submit needs a file or link from I3); R-RPT-007 evidence clause; R-RPT-009 (evidence in history); NFR-RPT-002 (downloads need auth); DC-10
-- **Design:** §3.2 (evidence table), §3.5 (`1797000000006`), §4 R7, R8, R3 `links`/`keepEvidenceIds`, §5.1 (R7 exception), §7.2 (order of R7, history for R7, limits), §9 (upload controls); §17 JD-W3 (`StreamableFile`), JD-W4, JD-N1, JD-N2, JD-N4, A-12
+### T-22 — Evidence links: schema, R3/R4 links, submit rule
+- **Status:** todo · **Size:** M · **Depends:** T-20 *(was T-21; links only from 2026-12-15)*
+- **Requirements:** R-RPT-023 Details (links `http(s)` + optional label; add/remove while editable; locked with the report; every signed-in user opens them; STAR KPIs no evidence — I4; an invalid link names the problem), AC.1 server half; R-RPT-024 Details + AC.1 (submit needs at least one evidence link from I3); R-RPT-007 evidence clause; R-RPT-009 (evidence in history)
+- **Design:** §3.2 (evidence table — LINK columns only, per the 2026-12-15 note), §3.5 (`1797000000006`), §4 R3/R4 `links`/`keepEvidenceIds`; §17 JD-N4
 - **Scope:**
-  - **First step (JD-W3):** confirm `ResponseInterceptor` passes a `StreamableFile` through unwrapped (`file:line` quoted); if not, Pivot.
-  - Migration + entity; R7 with `multer` memory storage (`limits.fileSize` 10 MB), extension + signature checks (A-12), 10-item cap, gates read-only → upload → lock + re-check → attach + history → commit, delete on failure (JD-N1, JD-N2); R8 proxy with `Content-Disposition: attachment`, `nosniff`, `404` for a Draft KPI-year, machine tokens may read (JD-W4); R3/R4 links and `keepEvidenceIds`; R4 evidence check on the post-detach set (JD-N4); `missingForSubmit` with `evidenceRequired = true`.
-- **Tests:** service specs per limit (11 MB, `.exe`, a `.docx` that is not a ZIP, 11th item, bad URL), gate re-run after upload (stale version → drive item deleted), history action per caller; e2e: download unauthenticated `401`, authenticated `200`; submit without evidence `400` listing *at least one file or link*, with one link `200`; submit that detaches the last item → `400`.
-- **Falsifier:** (a) check evidence before applying `keepEvidenceIds` → the detach-last-item submit returns `200` → red; (b) upload after taking the lock → a test asserting the lock is not held during `upload` (spy order) → red; (c) skip the delete on a failed commit → the stale-version test finds the stub's item not deleted → red.
-- **Red run:** predicted — greenfield artifact (observed in T-22).
-- **Disqualifier:** a magic-byte test using files built by the same helper the checker uses is tautological — fixtures are real minimal files committed under `test/fixtures/evidence/`.
-- **Consumers:** T-06 write-pipeline specs (R3/R4 gain fields) — green.
-- **Review:** full — uploads, auth, integrity.
-- **Done criteria:** specs green (`npm test`, `npm run test:integration`, `npm run test:e2e`); falsifiers executed; Swagger shows R7/R8 multipart and binary responses.
-- **Skills:** `nestjs-expert`, `error-handling-patterns`, `tdd`
+  - Migration + entity with the LINK columns only (`kind enum('LINK')`, `url` NOT NULL, `label`, audit); `down` drops the table.
+  - R3/R4 `links` (add) and `keepEvidenceIds` (replace set; detaching deletes the row); 10-item cap per report; URL validation (`http(s)` only, ≤ 2048, label ≤ 255).
+  - R4 evidence check on the post-detach set (JD-N4); `missingForSubmit` with `evidenceRequired = true`; the missing-item text changes from *at least one file or link* to *at least one evidence link* (`report-write.service.ts:99`).
+  - R2 returns each report's evidence links; history snapshots carry them (R-RPT-009).
+  - No R7/R8, no `multer`, no Graph (parked with T-21).
+- **Tests:** service specs (bad URL `ftp:`/`javascript:` → `400`; 11th link → `400`; detach-last-link submit → `400`); e2e: submit without evidence `400` listing *at least one evidence link*, with one link `200`; history snapshot carries the links.
+- **Falsifier:** (a) check evidence before applying `keepEvidenceIds` → the detach-last-link submit returns `200` → red; (b) accept `javascript:` URLs → the bad-URL spec → red.
+- **Red run:** observed at baseline — `grep -c "file or link" server/researchindicators/src/domain/entities/kpi-reporting/report-write.service.ts` → `1` (the text this task changes). Behavioral red predicted — greenfield artifact (observed in T-22).
+- **Disqualifier:** a submit test whose report has both a link and no detach cannot show JD-N4 — the fixture detaches the only link in the same R4.
+- **Consumers:** T-06 write-pipeline specs (R3/R4 gain fields), `report-write.service.spec.ts` (missing-item text) — green.
+- **Review:** full — write pipeline and a closed text the client mirrors.
+- **Done criteria:** specs green (`npm test`, `npm run test:integration`, `npm run test:e2e`); falsifiers executed; Swagger shows `links` / `keepEvidenceIds` on R3/R4.
+- **Skills:** `nestjs-expert`, `tdd`
 
-### T-23 — Client: evidence editor and display
-- **Status:** todo · **Size:** M · **Depends:** T-22
-- **Requirements:** R-RPT-023 client half (*Upload file*, *Add link*, remove while editable, locked after submit, errors in place naming the problem and what to do; items on other units' cards), AC.1 client half; R-RPT-015 evidence on cards; R-RPT-014 evidence section
-- **Design:** §2.2 (`evidence-editor`), §4 R7/R8, §9 (links with `rel="noopener noreferrer"`); §17 JD-N3, JD-W4 (blob download through `ApiService`)
-- **Scope:** `evidence-editor`; `ApiService` `POST_KpiEvidenceFile` (multipart), `GET_KpiEvidenceFile` (blob); adopt `report.rowVersion` from every R7 response before the next R3/R4 (JD-N3); owner visual approval before commit.
-- **Tests:** component specs (two uploads in a row then Save → no `409`: the second request carries the version from the first response; error texts; locked state; link `rel`).
-- **Falsifier:** keep the page's original `rowVersion` → the two-uploads-then-save spec sends a stale version → red.
-- **Red run:** predicted — greenfield artifact (observed in T-23).
-- **Disqualifier:** a spec where the stubbed R7 returns the same version it received cannot detect non-adoption — the stub increments it.
-- **Consumers:** `api.service` specs, `testing/mock-services.mock.ts` — green.
+### T-23 — Client: evidence links editor and display
+- **Status:** todo · **Size:** S · **Depends:** T-22
+- **Requirements:** R-RPT-023 client half (*Add link*, remove while editable, locked after submit, invalid link error in place naming the problem and what to do; links on other units' cards), AC.1 client half; R-RPT-015 evidence on cards; R-RPT-014 evidence section
+- **Design:** §2.2 (`evidence-editor`), §4 R3/R4 `links`, §9 (links with `rel="noopener noreferrer"`)
+- **Scope:** `evidence-editor` for links only (no *Upload file*); send `links` / `keepEvidenceIds` with R3/R4; the missing-item text in `report-page.util.ts:111` becomes *at least one evidence link* (mirror of T-22); owner visual approval before commit.
+- **Tests:** component specs (add/remove link, invalid URL message, locked state, link `rel`, missing-item text); `kpi-report-page.component.spec.ts:489` updated to the new text.
+- **Falsifier:** drop `rel="noopener noreferrer"` → the link spec → red; keep the old missing-item text → the page spec → red.
+- **Red run:** observed at baseline — `grep -c "file or link" …/report-page.util.ts` → `1`. Behavioral red predicted — greenfield artifact (observed in T-23).
+- **Disqualifier:** a spec whose fixture URL is already valid cannot show the error path — one fixture is `ftp://…`.
+- **Consumers:** `api.service` specs, `kpi-report-page.component.spec.ts`, `testing/mock-services.mock.ts` — green.
 - **Review:** checklist — UI on a defined contract.
 - **Done criteria:** specs green; lint green; owner saw it working.
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
-### T-24 — I3 Playwright, Dev SharePoint HITL, docs, opening rule
-- **Status:** todo · **Size:** M · **Depends:** T-23
-- **Requirements:** R-RPT-024 Details (the switch is not turned on in production before I3 is deployed there — hand-over); NFR-RPT-006 (evidence flows); DC-10 storage half (real library on Dev)
-- **Design:** §7.2 (prerequisites), §11 (I3 may turn the switch on), D-RPT-10 (`docs/infrastructure.md:42` deviation)
-- **Scope:** Playwright: upload, link, download, submit with evidence; owner HITL on Dev with the real library; hand-over note naming the opening rule (D-14) and the prerequisites; `docs/infrastructure.md` object-storage line updated to SharePoint for KPI evidence.
+### T-24 — I3 Playwright, HITL, docs, opening rule
+- **Status:** todo · **Size:** S · **Depends:** T-23
+- **Requirements:** R-RPT-024 Details (the switch is not turned on in production before I3 is deployed there — hand-over); NFR-RPT-006 (evidence-link flows)
+- **Design:** §11 (I3 may turn the switch on once deployed)
+- **Scope:** Playwright: add link, remove link, submit with one link, submit without → the message; owner HITL on Dev; hand-over note naming the opening rule (D-14) and that file upload is parked (T-21). `docs/infrastructure.md` is **not** changed (SharePoint parked).
 - **Tests:** the specs.
-- **Falsifier:** expect the downloaded name to differ → red, quoted.
+- **Falsifier:** expect the link's `href` to differ → red, quoted.
 - **Red run:** predicted — greenfield artifact (observed in T-24).
-- **Disqualifier:** a Playwright upload against `page.route` stubs does not prove the library — the HITL on Dev is the storage evidence.
+- **Disqualifier:** as T-16.
 - **Consumers:** none.
 - **Review:** checklist — increment gate.
-- **Done criteria:** specs green, red quoted; HITL quoted; infrastructure doc diff; **budget check** for I3.
+- **Done criteria:** specs green, red quoted; HITL quoted; **budget check** for I3.
 - **Skills:** `angular-developer`
 
 ### Increment 4 — KPIs calculated from STAR (blocked on Q-13)
@@ -574,18 +565,18 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 | R-RPT-020 *Two shared entries* (BUT own unit not pickable) · AC.1 · AC.2 | T-17 (server), T-19 (UI) |
 | R-RPT-021 AC.1 · AC.2 | T-18, T-19, T-20 |
 | R-RPT-022 *Africa sees…* (AND IT MUST NOT add 4) · *Warning…* (BUT value not reduced) · AC.1 · AC.2 | T-18, T-17 (plain sum), T-19 |
-| R-RPT-023 AC.1 · AC.2 | T-22, T-23 |
+| R-RPT-023 AC.1 · AC.2 (deferred with T-21) | T-22, T-23 · parked |
 | R-RPT-024 AC.1 · opening rule | T-22 · T-24 |
 | R-RPT-025 AC.1 | T-25 |
 | R-RPT-026 AC.1 · R-RPT-027 AC.1 | T-26 |
 | NFR-RPT-001 | T-16; STAR T-26 |
-| NFR-RPT-002 | T-05, T-10, T-21, T-22 |
+| NFR-RPT-002 | T-05, T-10, T-22 (T-21 parked) |
 | NFR-RPT-003 | T-02, T-06 |
 | NFR-RPT-004 | T-11, T-16, T-20 (+ human checks at each HITL) |
 | NFR-RPT-005 | T-12, T-13 (tokens, contrast), owner pass at T-16/T-20/T-24 |
 | NFR-RPT-006 | T-11, T-16, T-20, T-24 |
 
-**Defect classes (requirements §7) → gate task:** DC-1 T-04 · DC-2 T-05/T-06/T-10 · DC-3 T-05/T-09/T-18 · DC-4 T-16 (+ owner) · DC-5 T-16 (+ human) · DC-6 T-10 build red-once, client `tsc` per task · DC-7 T-01/T-02/T-03 · DC-8 T-03 · DC-9 T-26 (+ ODS) · DC-10 T-22 (+ Dev HITL T-24) · DC-11 owner pass (accepted).
+**Defect classes (requirements §7) → gate task:** DC-1 T-04 · DC-2 T-05/T-06/T-10 · DC-3 T-05/T-09/T-18 · DC-4 T-16 (+ owner) · DC-5 T-16 (+ human) · DC-6 T-10 build red-once, client `tsc` per task · DC-7 T-01/T-02/T-03 · DC-8 T-03 · DC-9 T-26 (+ ODS) · DC-10 T-22 links half (+ Dev HITL T-24); storage half parked with T-21 · DC-11 owner pass (accepted).
 
 ---
 
@@ -594,7 +585,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 | # | Date | Risk / blocker | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- |
 | RB-1 | 2026-12-10 | P-19: directors' and delegates' carnets may not match `sec_users.carnet` → nobody can write | T-05 first step counts matches on Dev; Pivot if 0 | T-05 / owner | open |
-| RB-2 | 2026-12-10 | P-18: no Graph app registration or network reach → I3 has no storage | T-21 first step; CGIAR IT request raised early (can start during I1) | owner / CGIAR IT | open |
+| RB-2 | 2026-12-10 | P-18: no Graph app registration or network reach → I3 has no storage | T-21 first step; CGIAR IT request raised early (can start during I1) | owner / CGIAR IT | **moot 2026-12-15** — file upload parked (Héctor), I3 is links only |
 | RB-3 | 2026-12-10 | P-24: Playwright cannot sign in through SSO → DC-4/DC-5 fall back to human checks | T-11 first step chooses `storageState` or `/api` stubs | T-11 / owner | open |
 | RB-4 | 2026-12-10 | No virus scan on uploaded evidence (A-12) | Type + signature checks, download as attachment with `nosniff`, auth-only reads; accepted for 2026 | owner | accepted |
 | RB-5 | 2026-12-10 | Q-13 open → I4 cannot be designed | T-25/T-26 blocked; I1–I3 ship without it | Manuel / ODS | open |

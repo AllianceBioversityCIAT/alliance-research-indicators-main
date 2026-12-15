@@ -179,6 +179,8 @@ client/research-indicators/e2e/             # Playwright (D-12, §10)
 
 **`institutional_kpi_report_evidence`** [I3]
 
+> **Scope change 2026-12-15 (Héctor via Manuel):** evidence is **links only** for now; file upload and SharePoint are parked (T-21). The I3 migration ships only the LINK columns: `id`, `report_id`, `kind enum('LINK')`, `url` NOT NULL, `label`, `added_by`, `added_at`. The FILE columns below (`drive_item_id`, `folder_path`, `file_name`, `mime_type`, `size_bytes`) and the `FILE` enum value are added by a later migration when T-21 is reopened. Until then, links arrive only through R3/R4 `links`, and no R7 creates a report.
+
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id`, `report_id` FK NOT NULL (CASCADE) | | Every item belongs to a report row from the start: R7 creates the Draft report when none exists (§5.1). A crash between upload and commit, or a failed best-effort delete, can still leave an orphan drive item; it is logged with its item id and folder path, and no automatic sweep is built (JD-N1, §7.2) |
@@ -246,8 +248,8 @@ Base `/api/kpi-reporting`, **unversioned** (no `@Version`, root `CLAUDE.md` §4.
 | R4 | `POST /:kpiYearId/units/:orgUnitId/submit` | Access | same as R3 | `KpiReport` | 400 `{ missing: ['value','description','evidence'] }` · 403 · 409 | I1 |
 | R5 | `POST /:kpiYearId/units/:orgUnitId/reopen` | Access | `{ rowVersion }` | `KpiReport` | 403 · 409 | I1 |
 | R6 | `GET /read?year` | Any | — | `DashboardKpi[]` (R-RPT-018) | 400 | I1 |
-| R7 | `POST /:kpiYearId/units/:orgUnitId/evidence/files` | Access | `multipart/form-data`: `file`, `rowVersion` (`null` when no report yet) | `{ evidence: EvidenceItem, report: KpiReport }`. The file is attached at once: when no report exists, R7 creates it as Draft (history `SAVE_DRAFT`) and bumps `row_version` (§5.1, §7.2) | 400 size/type/11th item · 403 · 409 (same gates as R3) | I3 |
-| R8 | `GET /evidence/:evidenceId/file` | Any | — | the file, proxied from Graph `/content`, `Content-Disposition: attachment` with the original name | 404 | I3 |
+| R7 | `POST /:kpiYearId/units/:orgUnitId/evidence/files` | Access | `multipart/form-data`: `file`, `rowVersion` (`null` when no report yet) | `{ evidence: EvidenceItem, report: KpiReport }`. The file is attached at once: when no report exists, R7 creates it as Draft (history `SAVE_DRAFT`) and bumps `row_version` (§5.1, §7.2) | 400 size/type/11th item · 403 · 409 (same gates as R3) | I3 — **parked 2026-12-15** (T-21) |
+| R8 | `GET /evidence/:evidenceId/file` | Any | — | the file, proxied from Graph `/content`, `Content-Disposition: attachment` with the original name | 404 | I3 — **parked 2026-12-15** (T-21) |
 | R9 | `GET /:kpiYearId/star-results` | Any | — | `{ value, asOf, formula, rule, countsByStatus, results[] }` | 404 · 409 no source | I4 |
 
 **R3 semantics** (one endpoint for *Save draft* and *Save changes*):
@@ -260,7 +262,7 @@ Base `/api/kpi-reporting`, **unversioned** (no `@Version`, root `CLAUDE.md` §4.
 
 `rowVersion: null` means "I expect no report yet". If a row exists, the response is a `409` version conflict.
 
-`keepEvidenceIds` is a **replace set**: omitted = evidence unchanged; given = every item not in it is detached and its drive item deleted after commit. New files never arrive through R3; they come only from R7.
+`keepEvidenceIds` is a **replace set**: omitted = evidence unchanged; given = every item not in it is detached and its drive item deleted after commit. New files never arrive through R3; they come only from R7. *(2026-12-15: links only — detaching removes the row; there is no drive item and no R7 until T-21 is reopened.)*
 
 **Child 4 additions** (base `/api/institutional-kpis`, roles `ODS_ADMIN, SYSTEM_ADMIN` as every write there, P-3):
 
@@ -444,7 +446,9 @@ Reads (R0–R2, R6, R8–R9) are open to any authenticated user (D-9). R0 return
 - `ControlListMetadataService` (exported, `control-lists.module.ts:52`) reads the two metadata attributes.
 - `app_config` is read by `DataSource` (§3.4).
 
-### 7.2 Evidence storage — SharePoint (Q-11, owner 2026-12-07) [I3]
+### 7.2 Evidence storage — SharePoint (Q-11, owner 2026-12-07) [I3] — **PARKED 2026-12-15**
+
+> **Scope change 2026-12-15 (Héctor via Manuel):** evidence is **links only** for now; file upload and SharePoint are parked (T-21). Héctor decided file upload is not developed yet. This section stays as the design for when it is reopened; nothing in it is built in I3, and its prerequisites do not gate I3. T-21 is parked; T-22…T-24 deliver links only.
 
 **Decision.** Evidence files live in a SharePoint document library, written and read through Microsoft Graph. This follows the pattern the Reporting Tool (`AllianceBioversityCIAT/onecgiar_pr`) runs in production, in `onecgiar-pr-server/src/shared/services/share-point/share-point.service.ts` (read 2026-12-07, P-21). STAR has no SharePoint or Graph code today (P-13).
 
@@ -469,7 +473,7 @@ Reads (R0–R2, R6, R8–R9) are open to any authenticated user (D-9). R0 return
 2. The site or library exists, and ODS gets read access to browse the evidence there.
 3. The STAR server in each environment can reach `login.microsoftonline.com` and `graph.microsoft.com` (P-18).
 
-Until all three are done in an environment, I3 is not deployed there and the reporting switch stays off (D-14).
+Until all three are done in an environment, I3 is not deployed there and the reporting switch stays off (D-14). *(Superseded 2026-12-15 for links-only I3: these gate file upload only, once reopened.)*
 
 ### 7.3 STAR results [I4]
 
@@ -537,7 +541,7 @@ Claude Design artifact *Institutional monitoring framework*, version `1796681033
 | --- | --- |
 | Write authorization | Server-side gates in §5.1 and §6, one e2e test per role and state (DC-2) |
 | Machine tokens | `HumanCredentialGuard` on R3–R5, R7, K12–K13 |
-| Uploads [I3] | Size limit before buffering (`multer` `limits.fileSize`); extension + magic-byte check; random stored names; no SharePoint sharing links; Graph secret only in the environment; `Content-Disposition: attachment`; `X-Content-Type-Options: nosniff`; no file content in logs |
+| Uploads [I3] — **parked 2026-12-15** | Size limit before buffering (`multer` `limits.fileSize`); extension + magic-byte check; random stored names; no SharePoint sharing links; Graph secret only in the environment; `Content-Disposition: attachment`; `X-Content-Type-Options: nosniff`; no file content in logs |
 | Links [I3] | `http(s)` only; rendered with `rel="noopener noreferrer"` |
 | PII | Names and carnets already visible in child 4; the history stores the name snapshot. No new PII |
 
@@ -565,7 +569,7 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 | --- | --- | --- |
 | I1 | statuses, reports, calculator, pages, publish, provider, dashboard read | stays **off** in every environment except a local or Dev test window (D-14) |
 | I2 | shared contributions, *Shared with*, reciprocal warning | off |
-| I3 | evidence, SharePoint | **may be turned on** once the three §7.2 prerequisites are met in that environment |
+| I3 | evidence **links** (files and SharePoint parked 2026-12-15) | **may be turned on** once I3 is deployed in that environment; the §7.2 prerequisites apply only when file upload is reopened |
 | I4 | STAR source and values | unchanged |
 
 - After the I1 migration, **every 2026 KPI-year is Draft**. ODS must publish them before units see anything. The hand-over says so (§12, reversion challenge).
@@ -586,7 +590,7 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 | D-RPT-7 | 2026-12-07 | `KpiReportLookup` port owned by child 4 | Unit-removal block without a circular module import |
 | D-RPT-8 | 2026-12-07 | Switch `KPI.REPORTING_OPEN`, seeded `false` (Q-16, owner approved 2026-12-07) | Mirrors `KPI.REPORTING_YEAR`; off is the safe default (D-14) |
 | D-RPT-9 | 2026-12-07 | BR-12 by prevention, not subtraction (Q-8, owner) | The system cannot know whether two entries are the same result; the unit that knows decides, informed by *Shared with* and the warning. Options A–C rejected (§5.6) |
-| D-RPT-10 | 2026-12-07 | Evidence on SharePoint via Graph, streamed and read through the server, no sharing links, 10 MB (Q-11, owner) | The pattern is proven in the Reporting Tool; ODS can browse the files; reads stay behind STAR's authentication. Deviates from `docs/infrastructure.md:42` (S3), which is updated at archive |
+| D-RPT-10 | 2026-12-07 | Evidence on SharePoint via Graph, streamed and read through the server, no sharing links, 10 MB (Q-11, owner) | The pattern is proven in the Reporting Tool; ODS can browse the files; reads stay behind STAR's authentication. Deviates from `docs/infrastructure.md:42` (S3), which is updated at archive. **Parked 2026-12-15** (Héctor via Manuel: links only for now); `docs/infrastructure.md` is not changed until it is reopened |
 | D-RPT-11 | 2026-12-07 | Three new status token pairs | The source fixes the chip colours; no hex in components |
 | D-RPT-12 | 2026-12-07 | Playwright local-only in this spec | It is new; CI wiring is a separate decision |
 | D-RPT-13 | 2026-12-11 | The report is read without `FOR UPDATE` in §5.1 step 2 (owner, T-06 ADVISORY 1) | Under REPEATABLE READ a locking read of a missing key takes a gap lock on `uq_kpi_report_year_unit`; two first saves on different KPI-years in the same gap can then deadlock (1213) on their INSERTs. The KPI-year lock already serialises writers, so the report lock added nothing. Constructed, not observed — T-06a must observe it red first (KZ-014) |

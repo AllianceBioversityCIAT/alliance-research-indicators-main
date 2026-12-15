@@ -1786,3 +1786,35 @@
   - I2 budget check reported (≈ 25,370 LOC against ≈ 28,000; 34 review rounds).
   - The `KNOWN_I2` defects were fixed in T-20a.
 - **Final status: PASS** for both.
+
+## Pivot Record: I3 (T-21…T-24) — evidence becomes links only (2026-12-15)
+- **Trigger:** an owner message in chat on 2026-12-15, relaying Manuel. Quoted verbatim:
+  - *"Hola David… eso fue lo que te dije ayer en la reu con Hector… por ahora no implementemos esa funcionalidad de subir archivos, solo deberia ser colocar un link y ya"*
+  - *"saltate eso… siguiente tarea :stuck_out_tongue:"*
+  - Owner instruction: do what Manuel said (links only) and park the task with a tag saying Héctor decided it is not developed yet.
+- **Owner decision on the submit rule** (AskUserQuestion, 2026-12-15): submitting needs **at least one evidence link**.
+- **What changes:**
+  - **requirements.md**
+    - R-RPT-023: links only; the files clause and AC.2 are struck and deferred.
+    - R-RPT-024 and R-RPT-007: "file or link" becomes "evidence link".
+    - DC-10: links half only.
+    - Integrations row "File storage": deferred.
+  - **design.md**
+    - §3.2 evidence table: the I3 migration ships LINK columns only.
+    - §4: R7/R8 marked parked; the `keepEvidenceIds` note.
+    - §7.2: PARKED banner. Its prerequisites no longer gate I3.
+    - §9: the Uploads row is parked.
+    - §11: I3 is "evidence links"; the switch may be turned on once I3 is deployed.
+    - D-RPT-10: parked, and `docs/infrastructure.md` is not changed.
+  - **tasks.md**
+    - T-21 is **PARKED** with the tag `[parked: Héctor 2026-12-15 — file upload not developed yet]`.
+    - T-22, T-23 and T-24 are re-specified for links (no R7/R8/multer/Graph; the missing-item text becomes *at least one evidence link* at `report-write.service.ts:99` and `report-page.util.ts:111`).
+    - T-22 now depends on T-20.
+    - The graph, coverage, DC map, NFR-RPT-002 row and RB-2 (moot) are updated.
+- **ADR:** none overturned in the TRD. D-RPT-10 is a spec decision, parked rather than superseded.
+- **Correction Closure sweep:**
+  - Forward: `grep 'file or link|Upload file|R7'` over requirements/tasks. The only remaining hits are intentional: the struck clauses, the "was …" notes, and the T-22/T-23 baselines that name the text to change.
+  - The code still carries "at least one file or link" in `report-write.service.ts:99`, `report-page.util.ts:111` and `kpi-report-page.component.spec.ts:489`. These are owned by T-22/T-23.
+  - Backward: design §2.2 `evidence-editor` stays; its scope is now links, per T-23.
+- **Side effect:** the Slack question to Manuel about the SharePoint folder URL (2026-12-15) is moot until T-21 is reopened.
+- **Approval:** the owner's instruction above is the pivot decision. The Leader resumes with T-22 once the owner sees this summary.
