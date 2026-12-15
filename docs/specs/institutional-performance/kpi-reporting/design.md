@@ -668,7 +668,7 @@ Playwright is new to the repository (P-15). Its first task installs it, adds one
 
 - proposal rev 3; requirements rev 3; `source/Report-KPIs-Specification.md`;
 - child 4 `institutional-indicators/design.md`;
-- mockup `Report KPIs.dc.html`, artifact version `1796681033-5cdc` (local copy in `mockup/`);
+- mockup `Report KPIs.dc.html`, artifact version `1796681033-5cdc`; the local copy in `mockup/` was refreshed on 2026-12-15 to version `1797349256-bef7` (Upload file removed, evidence note added, *at least one link*);
 - `docs/infrastructure.md` §Object storage, OI-3;
 - Kaizen K-004, K-015, K-016, KZ-017.
 

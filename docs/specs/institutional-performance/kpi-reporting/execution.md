@@ -1935,3 +1935,4 @@
     - T-23 re-scoped (whole list, text, note) and now depends on T-22a.
     - T-22's done entry is kept as history.
 - **Sweep:** `grep keepEvidenceIds` over requirements/design finds only the superseded-history notes. In code, `keepEvidenceIds` and *at least one evidence link* remain in server and client: T-22a and T-23 own them.
+- **Mockup refresh (d), 2026-12-15:** `mockup/Report KPIs.dc.html` was copied byte for byte from artifact version `1797349256-bef7`. The sha256 `9ce83d0e…3031` matches the server listing, and the file is 1,783 lines / 320,231 bytes. The diff is 3 lines: the evidence note was added, the *Upload file* control was removed, and the missing-item text now reads *at least one link*. The design.md §16 reference was updated to match. The §5 line 522 reference stays on `1796681033-5cdc`, because that is the version the I1/I2 alignment was done against.
