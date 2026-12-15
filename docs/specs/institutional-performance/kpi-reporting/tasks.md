@@ -426,6 +426,24 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Done criteria:** specs green, red quoted; owner HITL quoted; **budget check** for I2.
 - **Skills:** `angular-developer`
 
+### T-20a — A11y fixes in the shared-contributions editor and the unit picker
+- **Status:** done (2026-12-15, Reviewer PASS on attempt 2 + owner visual approval — `execution.md`) · **Size:** S · **Depends:** T-20
+- **Origin:** T-20 finding (three serious axe rules, `KNOWN_I2` in `e2e/a11y-shared.spec.ts`), decided by the owner on 2026-12-14 ("fix the a11y defects in a production task"). Added to the approved plan by that decision.
+- **Requirements:** NFR-RPT-004 (WCAG 2.1 AA contrast; labels tied to inputs; zero serious/critical axe findings on the I2 sections)
+- **Design:** §2.2 (`shared-contributions-editor`; `KpiUnitPickerComponent` shared with KPI setup), §10
+- **Scope:**
+  - `KpiUnitPickerComponent`: the PrimeNG multiple autocomplete gets an accessible name tied to its visible label (`aria-input-field-name`), and the chip/input structure no longer nests a focusable control inside `role="option"` (`nested-interactive`) — via PrimeNG inputs/pass-through or template, not by hiding the input from AT. KPI setup (`kpi-editor`) keeps working and is re-checked.
+  - `shared-contributions-editor`: the danger "Remove" text-button label and the `#sharedUnits<N>Hint` text reach ≥ 4.5:1 in light and dark, using tokens (`var(--ac-*)` / token classes), no hex literals.
+  - `e2e/a11y-shared.spec.ts`: `KNOWN_I2` removed; the scans gate on `[]`. T-16's `KNOWN_PLACEHOLDER_CONTRAST` is out of scope.
+- **Tests:** component specs for the picker (accessible name present) and the editor; the I2 a11y Playwright spec with no known list; KPI setup's picker consumers green.
+- **Falsifier:** revert each of the three fixes in turn → `a11y-shared` (with no known list) red on that rule, quoted.
+- **Red run:** observed at baseline — T-20 run with `[]` as the known list → `aria-input-field-name` serious (`execution.md` T-20).
+- **Disqualifier:** a fix that silences axe by `aria-hidden`, `role="presentation"` on an interactive element, or by narrowing the scan scope does not count.
+- **Consumers:** `kpi-unit-picker.component.spec.ts`, `unit-browse-dialog.component.spec.ts`, `kpi-editor.component.spec.ts`, `shared-contributions-editor` spec, `e2e/a11y-shared.spec.ts`, `e2e/us05-*.spec.ts` — green.
+- **Review:** checklist — shared component (override b).
+- **Done criteria:** consumers green; falsifiers executed, reds quoted; lint green; owner visual approval before commit (KPI setup picker and the editor).
+- **Skills:** `angular-developer`, `ui-ux-pro-max`
+
 ### Increment 3 — Evidence
 
 ### T-21 — SharePoint storage service (Microsoft Graph)

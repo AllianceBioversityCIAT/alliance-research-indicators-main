@@ -252,4 +252,17 @@ describe('KpiUnitPickerComponent (T-17)', () => {
       expect(el('unit-chip-reason')?.textContent?.trim()).toBe('Not in the 2026 structure');
     });
   });
+
+  // T-20a (NFR-RPT-004): axe aria-input-field-name + nested-interactive. jsdom has no axe (KZ-017): the DOM facts axe reads are asserted instead.
+  describe('accessible structure (T-20a)', () => {
+    it('keeps the search input named and labelled, and leaves no nameless listbox or option wrapping it', () => {
+      const input = fixture.nativeElement.querySelector('[id="kpiUnits"]') as HTMLInputElement;
+      expect(input.getAttribute('aria-label')).toBe('Search a contributing unit');
+      expect(input.getAttribute('role')).toBe('combobox');
+      expect(fixture.nativeElement.querySelector('label[for="kpiUnits"]')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.p-autocomplete-input-multiple')?.getAttribute('role')).toBe('none');
+      expect(fixture.nativeElement.querySelector('.p-autocomplete-input-chip')?.getAttribute('role')).toBe('none');
+      expect(fixture.nativeElement.querySelector('p-autocomplete [role="listbox"], p-autocomplete [role="option"]')).toBeNull();
+    });
+  });
 });

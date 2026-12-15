@@ -23,7 +23,7 @@
 .unit-picker__count {
   flex: 0 0 auto;
   font-size: 13px;
-  color: var(--ac-grey-600);
+  color: var(--ac-grey-800); // grey-600 was 2.9:1 on the entry card (NFR-RPT-004); grey-800 is 7.4:1 light, 8.0:1 dark
 }
 
 .unit-picker__search {

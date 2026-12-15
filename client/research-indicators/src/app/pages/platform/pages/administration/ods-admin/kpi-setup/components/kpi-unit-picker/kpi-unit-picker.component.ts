@@ -66,7 +66,20 @@ export class KpiUnitPickerComponent {
       this.chips();
       const input = this.host.nativeElement.querySelector(`[id="${this.inputId()}"]`);
       input?.setAttribute('aria-describedby', this.hintId());
+      this.flattenEmptyListbox();
     });
+  }
+
+  /**
+   * PrimeNG 19 multiple mode hard-codes `ul[role=listbox] > li[role=option] > input`. The chips live in our own list, so that listbox never
+   * holds an option: it is a nameless listbox (aria-input-field-name) whose single "option" holds the focusable search input (nested-interactive).
+   * The two wrappers are dropped from the tree (role=none); the input keeps its combobox role, its label and its focus. T-20a.
+   */
+  private flattenEmptyListbox(): void {
+    const list = this.host.nativeElement.querySelector('.p-autocomplete-input-multiple');
+    list?.setAttribute('role', 'none');
+    list?.removeAttribute('aria-orientation');
+    this.host.nativeElement.querySelector('.p-autocomplete-input-chip')?.setAttribute('role', 'none');
   }
 
   typeClass(type: KpiUnitType): string {

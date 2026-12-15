@@ -1680,3 +1680,68 @@
 - Review rounds: +1 (T-20: 1).
 - **I2 budget check:** LOC ≈ 24,700 + ≈ 580 (T-20 net) ≈ 25,300, against the owner-accepted ≈ 28,000 for I1+I2. Review rounds: 32. **Within budget.**
 - **Still owed before T-20 is done (point C):** an owner HITL on the I2 sections (keyboard, the picker/Browse overlays, contrast over chips, wording), plus the owner's decision on the 3 `KNOWN_I2` a11y defects and on the 7 + 4 = 11 wording.
+
+### T-20a — A11y fixes in the shared-contributions editor and the unit picker — Reviewer PASS (attempt 2); owner visual approval owed before commit
+- **Date:** 2026-12-14. **Origin:** the owner's decision on the T-20 finding ("fix the a11y defects in a production task"). The task was added to tasks.md by that decision.
+- **Attempt 1:** Implementer sonnet, effort medium. Ended complete with assumptions only.
+  - Files, all under `client/research-indicators/`:
+    - `kpi-unit-picker.component.{ts,scss,spec.ts}`
+    - `shared-contributions-editor.component.{html,scss}`
+    - `shared-contributions-editor.component.spec.ts` (new)
+    - `e2e/a11y-shared.spec.ts`: `KNOWN_I2` removed, so the scans gate on `[]`.
+  - Fixes:
+    - PrimeNG 19.0.6 has no pass-through for the multiple-autocomplete `ul[role=listbox] > li[role=option] > input`. `flattenEmptyListbox()` sets `role="none"` on that `ul`/`li` and removes `aria-orientation`. The combobox input keeps its role, `aria-label`, `aria-describedby` and `label[for]`.
+    - The Remove label uses `var(--ac-pfm-danger-fg)`.
+    - The picker count/hint moves from `--ac-grey-600` to `--ac-grey-800`, at the source, so KPI setup changes too.
+  - Contrast:
+    - Remove: 3.49 → 5.10 light (axe); 7.02 dark (computed).
+    - Hint: 2.91 → 7.44 light (axe); 7.95 dark (computed).
+  - Falsifiers:
+    - Hint revert → `color-contrast … 2.91 (foreground color: #8d9299, background color: #f4f7f9)` red.
+    - Remove selector broken → `color-contrast … 3.49 (foreground color: #ef4444 …)` red.
+    - Roles off → `aria-input-field-name` red, but the `nested-interactive` line was cut by an output filter.
+  - Implementer verification: Playwright a11y-shared + us05 ×2 at both widths, 24 passed; jest 15 + 8 suites green; lint passed; e2e tsc clean.
+  - **Leader re-run (non-author):**
+    - `npx jest …/kpi-setup …/institutional-indicators --silent` → 22 suites, 720 tests passed.
+    - `npx playwright test --project=desktop-1024 --project=desktop-1440 e2e/a11y-shared e2e/us05-shared-contributions e2e/us05-shared-with-me` → 24 passed (5.6m).
+    - `npm run lint -- --quiet` → All files pass linting.
+    - **VERIFIED.**
+  - The Implementer was stopped by the Leader after it reported, because it still had a background job. This avoided an overlapping Playwright run.
+  - **Reviewer (opus, checklist): FAIL**, 1 issue, evidence only:
+    1. **Discovered Issue:** the roles falsifier quotes only `aria-input-field-name`. The `nested-interactive` red was never seen.
+       - **Violated Rule:** T-20a Falsifier and Done criteria; CLAUDE.md §4.3 K-004/KZ-014; K-014.
+       - **Remediation:** disable `flattenEmptyListbox()` again, run unfiltered, quote both rules, restore.
+    - The Reviewer judged `role="none"` NOT a Disqualifier hit. It checked the PrimeNG template in `primeng-autocomplete.mjs` around lines 2250-2319: the `li` has no handlers or tabindex; the combobox's `aria-controls` and `aria-activedescendant` to the overlay are intact; the bindings are static, so the patch persists.
+- **Attempt 2 (rework, evidence only):** Implementer sonnet, effort high, 6 calls.
+  - Falsifier: an early `return;` in `flattenEmptyListbox()`, then `npx playwright test --project=desktop-1440 e2e/a11y-shared -g KPI-039 --reporter=line`, unfiltered (scratchpad `t20a-roles-red.txt`) → `1 failed`.
+  - The red, quoted: `AXE shared-editor @1440 scoped([data-testid=shared-editor]): serious/critical=2 :: serious:aria-input-field-name[… .p-autocomplete-input-multiple[role="listbox"][aria-orientation="horizontal"] …]; serious:nested-interactive[… .p-autocomplete-input-multiple[role="listbox"][aria-orientation="horizontal"] > .p-autocomplete-input-chip[role="option"] …]`.
+  - Restored: the file diff is IDENTICAL to the one before the falsifier, and the re-run gave `1 passed (14.1s)` with serious/critical=0.
+  - The Leader checked: the tree diff is byte-identical to the reviewed diff (`diff -q`), and `grep` finds the `nested-interactive` line in the red file. **VERIFIED.**
+  - **Reviewer (opus, same context, resumed): PASS.** Issue 1 is resolved: the red was read in full, and lines 118-177 hold the `nested-interactive` detail.
+- **ADVISORY, recorded:**
+  - The PrimeNG `ul` keeps `tabindex="-1"`, so `role="none"` may be ignored. That gives a minor `presentation-role-conflict`; it is harmless.
+  - The SCSS comment says 3.6:1, but the measured value is 3.49.
+  - `--ac-pfm-danger-fg` is a Pooled Funding Monitor token reused as a generic danger colour.
+  - The Remove button's hover colour depends on stylesheet order (equal specificity with Aura's hover rule). Check it at the HITL.
+- **KZ-017, what the checks cannot reach:** dark-mode contrast was computed, not run through axe; jsdom cannot run axe; screen-reader announcement and keyboard order go to the owner HITL.
+- spawns:
+  - implementer: not reported by host (≈ 43 calls, 149,330 tokens), ended complete, stopped by the Leader afterwards;
+  - reviewer: 9 calls, 74,733 tokens, ended FAIL;
+  - implementer: 6 calls, 89,069 tokens, ended complete;
+  - reviewer (resumed): not reported by host, ended PASS.
+- Review rounds: +2 (T-20a: 2). Running total 34. LOC ≈ 25,300 + ≈ 70 ≈ 25,370, against ≈ 28,000 for I1+I2. Within budget.
+- **Still owed:** owner visual approval of the KPI setup picker's "N selected" count (now grey-800) and of the editor's Remove colour, plus a hover check in both themes. Only then commit and set `[x]`.
+- **Owner visual check (2026-12-15), two follow-ups on the owner's feedback:**
+  1. "the hover isn't showing at all". Implementer sonnet, low, 5 calls, 88,322 tokens.
+     - Hover and `:focus-visible` on Remove got `var(--ac-pfm-danger-bg)`, an inset 1px `var(--ac-pfm-danger-fg)` outline and an underline.
+     - `:not(:disabled)` outranks Aura's hover rule.
+     - Contrast (computed): 4.80:1 light, 7.06:1 dark.
+     - The SCSS comment was corrected to 3.49:1 (Reviewer advisory).
+     - Checks: jest editor 8 tests passed; lint passed; `a11y-shared -g KPI-039` @1440 1 passed.
+     - Stylelint: 18 → 20 errors, and the 2 new ones are of the kinds the file already had (`selector-class-pattern` BEM, `::ng-deep`). The Leader confirmed this by comparing against HEAD.
+  2. "remove the underline from the text". Implementer sonnet, low, 5 calls, 83,619 tokens. The underline was removed; lint passed.
+  - The Leader saw both hovers in Chrome on the Dev data (PISA, KPI-039).
+  - These are style-only continuations after the Reviewer PASS, made at the owner's request; no new review round.
+- **Owner visual approval (chat 2026-12-15):** "ya se ve bien, haz el commit". This covers the KPI setup "N selected" grey-800, the Remove colour, and the hover (outline + fill, no underline).
+- **Incident:** during the check, the owner clicked Remove by accident. It is client-side only; the page was reloaded without saving, and the entry is intact.
+- **Final status: PASS.**

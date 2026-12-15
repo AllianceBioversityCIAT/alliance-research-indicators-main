@@ -78,6 +78,23 @@
   min-width: 0;
 }
 
+// The Aura danger text button is 3.49:1 on the entry card (NFR-RPT-004); the danger-foreground token is 5.1:1 light, 7.0:1 dark.
+// Hover/focus: danger-bg fill + 1px inset outline (no layout shift); :not(:disabled) outranks Aura's own hover rule.
+:host ::ng-deep .shared-editor__remove.p-button-danger.p-button-text {
+  color: var(--ac-pfm-danger-fg);
+
+  &:not(:disabled):hover,
+  &:not(:disabled):focus-visible {
+    background: var(--ac-pfm-danger-bg);
+    color: var(--ac-pfm-danger-fg);
+    box-shadow: inset 0 0 0 1px var(--ac-pfm-danger-fg);
+
+    .p-button-icon {
+      color: var(--ac-pfm-danger-fg);
+    }
+  }
+}
+
 :host ::ng-deep input.p-inputtext {
   width: 100%;
   box-sizing: border-box;
