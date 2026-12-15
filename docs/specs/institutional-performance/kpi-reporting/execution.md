@@ -2085,3 +2085,23 @@ It asks three things:
 - whether file upload (T-21) stays parked.
 
 T-25/T-26 remain blocked until he answers.
+
+### T-24 — PASS, I3 closed (2026-12-15)
+- **Leader check on Dev:** the deploy is live on https://allianceindicatorstest.ciat.cgiar.org (KPI-039, ADG Research). Seen on the page:
+  - "Evidence" heading and the ⓘ note;
+  - compact link row (🔗, URL, optional label, ×);
+  - dashed *Add link* button;
+  - no *Upload file* button.
+  - One empty row was added for the check, then the page was reloaded; nothing was saved.
+  - Dark theme: forcing `data-theme='dark'` turns the icon to `rgb(157, 194, 242)` (`--ac-pfm-info-fg` dark). The app exposes no dark toggle and the page surfaces stay light, so a dark visual check is not possible on Dev.
+- **Owner HITL** (chat, 2026-12-15): *"ya probé todo en dev y está bien, cierra T-24"*. This covers add/save/reload, invalid URL, remove and order, and submit without links.
+- **Budget check for I3:**
+  - I3 code since T-22 (`10679f8db~1..HEAD`, server + client): +2,109 / −38 lines across 36 files.
+  - Running total ≈ 28,500 LOC, against ≈ 24,000 planned for the whole spec and 28,000 owner-accepted for I1 + I2. Most of the overrun is tests.
+  - Review rounds: 41, against ≈ 39 planned.
+  - Remaining: I4 (T-25/T-26) is blocked on Q-13 and T-21 is parked, so no further build is planned until Manuel answers.
+  - Reported to the owner at this gate.
+- **Status:**
+  - done: 26 of 29 tasks;
+  - T-21 parked (Héctor);
+  - T-25 and T-26 blocked on Q-13 (asked of Manuel 2026-12-15).
