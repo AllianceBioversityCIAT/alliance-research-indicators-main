@@ -2016,3 +2016,72 @@
 - **Incident:** the worker's prettier run churned four out-of-scope client files (`reporting-year-strip.component.scss`, `report-home.util.ts`, `report-kpis.component.{html,spec.ts}`). The Leader restored them to HEAD.
 - **Spawns:** Implementer 17 calls / 125k tokens, complete; Reviewer 10 calls / 76k, PASS.
 - **Open:** owner visual approval, then commit.
+- **T-23 mockup alignment, 2026-12-15:**
+  - The Leader compared the local screen with mockup `1797349256-bef7` (Evidence section, mockup lines ~892-902).
+  - Owner approved ("si"):
+    1. the heading is just "Evidence";
+    2. the helper line is removed;
+    3. each link is a compact row: link icon, URL input, label input on the same row, and a × remove button;
+    4. the label stays optional, on the same row as option (a); the official scope message says "URL + optional label";
+    5. the Add link button is dashed, uses the primary color and has a link icon.
+  - Colours come from STAR tokens, not mockup hex. This is a UI-only change; the contract is unchanged.
+
+### T-23 — Client: evidence links editor and display — PASS (2026-12-15)
+- **Layout alignment** (Implementer sonnet, effort medium; 14 calls / 118k tokens, complete):
+  - heading "Evidence"; helper line removed;
+  - each link is a compact row: `pi-link` icon, URL, optional label (240px, wraps below 768px), × button;
+  - a stored link renders as an anchor in the row;
+  - Add link is dashed with `--ac-pfm-info-fg`;
+  - focus is shown with `:focus-within` on the row and `:focus-visible` on the ×.
+  - Files: `evidence-editor.component.{html,scss,spec.ts}`, `kpi-report-page.component.spec.ts`.
+- **Leader evidence re-run: VERIFIED**
+  - jest institutional-indicators: 10 suites / 168 tests passed;
+  - `npm run lint -- --quiet`: all files pass;
+  - Playwright us03 + us05-shared-with-me + a11y-shared: 20 passed (4.7m).
+  - The earlier continuation re-run also holds: jest institutional-indicators + shared/services 135 / 2358; tsc 0 errors in touched paths.
+- **Reviewer (opus): PASS** (10 + 6 calls across both reviews). Conforms to the six owner decisions, R-RPT-023 client half, design §9 (`rel` on all three anchors) and the a11y checks.
+- **ADVISORY** (not gating):
+  - the row link icon uses `--ac-primary-blue-400`, nearly invisible in dark theme;
+  - WCAG 1.4.11: the row border `--ac-grey-200` is probably below 3:1 — matches the mockup, owner prefers visual consistency;
+  - an SCSS comment lists token hex;
+  - the editable `h3` has `.label` but the locked `h3` does not;
+  - the earlier-reviewed version was never committed, so the final diff is reviewed whole.
+- **Owner visual approval:** "super" (2026-12-15), after the Leader demonstrated it in Chrome on localhost:4200. That demo typed an unsaved example link, added a row and removed it with ×; nothing was saved to the Dev DB.
+- **Requirements covered:** R-RPT-023 client half and AC.1, R-RPT-015, R-RPT-014.
+
+### T-24 — I3 Playwright, HITL, docs, opening rule — code and docs PASS; owner HITL on Dev owed (2026-12-15)
+- **Implementer** (sonnet, effort medium; 10 calls, 101k tokens, ended complete):
+  - New `e2e/us03-evidence-links.spec.ts`. It runs on `ReportingFake`, with writeGuard intact, and covers: add a link; add and remove a second; save; the stored anchor `href`/`target`/`rel`; remove the stored link → `links: []`; submit without a link → "at least one link"; submit with one link → locked, with the locked anchor checked.
+  - `e2e/README.md`: hand-over subsection "I3 — evidence links (T-24, US-03)". It covers:
+    - D-14 opening rule: the switch stays off in Prod until I3 is deployed there;
+    - the owner's D-14 tension decision: a pre-I3 Submitted report edited by ODS must add a link in the same edit, or the server returns 400;
+    - links-only, one list, stored order, a pure reorder is a no-op;
+    - file upload is parked (T-21);
+    - `docs/infrastructure.md` unchanged.
+  - `[advisory-grade, owner-approved]` The row link icon token is now `--ac-pfm-info-fg`, so it is visible in the dark theme. The hex values were dropped from the SCSS comment.
+- **Falsifier, observed red:** with the expected `href` set to URL_B, `Expected: "https://example.org/evidence-b" Received: "https://example.org/evidence-a"` at line 38. Restored afterwards.
+- **Leader evidence re-run: VERIFIED.**
+  - jest institutional-indicators: 10 suites / 168 tests passed.
+  - Lint: all files pass.
+  - Playwright us07 + us03-submit + a11y-shared: 12 passed (2.9m).
+  - After the rename below, `e2e/us03-evidence-links.spec.ts` alone: 4 passed.
+- **Reviewer** (opus, 12 calls): **PASS**.
+- **ADVISORY**
+  - Applied by the Leader: the file was named US-07, but US-07 is the STAR story (requirements.md:742). It was renamed to `us03-evidence-links.spec.ts`, and its describe label and the README now say US-03. Mechanical rename; the re-run above covers it.
+  - Recorded only:
+    - the submit-without step does not assert whether a request was sent;
+    - the reorder no-op is covered by the server Jest from T-22a, not by Playwright;
+    - prettier reformatted existing README lines (cosmetic).
+- **Open:**
+  - The owner's HITL on Dev, after push and merge. It includes a dark-theme glance at the icon.
+  - The I3 budget check: about 27.5k LOC total, against 28k owner-accepted for I1 + I2 and about 24k planned for the whole spec; 41 review rounds, against about 39 planned. These figures are to be confirmed at close.
+
+### Q-13 asked to Manuel Almanzar (2026-12-15)
+The owner approved the text, and the DM was sent on Slack: https://cgiar-ibd.slack.com/archives/D03E48A70FN/p1797363163632319
+
+It asks three things:
+- whether the STAR KPIs (T-25/T-26) are in this delivery;
+- if they are, which KPIs, the final formulas and which result statuses count. The message names the mismatch: the mockup has 4 STAR KPIs (107/119/128/131), the source spec names 119 and 128, and per C-11 only KPI-119 matches the seed;
+- whether file upload (T-21) stays parked.
+
+T-25/T-26 remain blocked until he answers.

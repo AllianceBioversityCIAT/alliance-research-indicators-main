@@ -127,6 +127,21 @@ export interface PageReport extends ReportUnitRef {
   isMine: boolean;
   /** The report's own stored shared contributions [I2], in the order the server keeps; re-sent unchanged by the editor (R-RPT-009). */
   sharedContributions: SharedContribution[];
+  /** The report's evidence links [I3], in the order added; `id` is the stored id (R-RPT-023). */
+  evidence: EvidenceLink[];
+}
+
+/** One stored evidence link (R-RPT-023). */
+export interface EvidenceLink {
+  id: number;
+  url: string;
+  label: string | null;
+}
+
+/** One evidence link sent by R3 / R4: an http(s) URL and an optional label. */
+export interface EvidenceLinkInput {
+  url: string;
+  label?: string | null;
 }
 
 /** One shared contribution entry (R-RPT-020): the value shared, what was done, and the units named. */
@@ -226,6 +241,8 @@ export interface SaveReportPayload {
   description?: string | null;
   /** The whole list: omitted = unchanged, `[]` removes all. With entries the value is derived: do not send `value` (400). */
   sharedContributions?: SharedContribution[];
+  /** The whole evidence list [I3], in display order: omitted = unchanged, `[]` removes all, a sent list replaces the stored one. */
+  links?: EvidenceLinkInput[];
 }
 
 /** R5 body. A report that does not exist cannot be reopened, so there is no null here. */

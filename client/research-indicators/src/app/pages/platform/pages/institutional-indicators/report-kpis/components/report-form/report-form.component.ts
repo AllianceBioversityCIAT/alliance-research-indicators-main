@@ -6,7 +6,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { KpiUnitOption } from '@shared/interfaces/institutional-kpis.interface';
-import { PageReport, ReciprocalWarning, SharedContribution } from '@shared/interfaces/kpi-reporting.interface';
+import { EvidenceLinkInput, PageReport, ReciprocalWarning, SharedContribution } from '@shared/interfaces/kpi-reporting.interface';
 import {
   ReportFormState,
   formatDate,
@@ -17,6 +17,8 @@ import {
   unitName,
   valueRuleError
 } from '../../kpi-report-page/report-page.util';
+import { EvidenceEditorComponent } from '../evidence-editor/evidence-editor.component';
+import { EvidenceDraft, EvidenceErrors, evidenceDraftsOf, evidenceErrors, evidenceFields, hasEvidenceErrors } from '../evidence-editor/evidence.util';
 import { SharedContributionsEditorComponent } from '../shared-contributions-editor/shared-contributions-editor.component';
 import {
   SharedEntryDraft,
@@ -37,6 +39,8 @@ export interface ReportFormValues {
   description: string | null;
   /** The whole list of entries, in the order shown; undefined when the KPI-year is not joint-reporting. */
   sharedContributions?: SharedContribution[];
+  /** The whole evidence list [I3], in display order (R-RPT-023): it replaces the stored one, `[]` removes all; undefined when untouched. */
+  links?: EvidenceLinkInput[];
 }
 
 // @akili-spec institutional-performance/kpi-reporting T-15, T-19 — R-RPT-014, R-RPT-006 AC.1, R-RPT-007, R-RPT-008 (admin edit UI), design §2.2, §8.1.
@@ -53,7 +57,8 @@ export interface ReportFormValues {
     SelectModule,
     TextareaModule,
     StatusChipComponent,
-    SharedContributionsEditorComponent
+    SharedContributionsEditorComponent,
+    EvidenceEditorComponent
   ],
   templateUrl: './report-form.component.html',
   styleUrl: './report-form.component.scss',
@@ -98,6 +103,9 @@ export class ReportFormComponent {
   // The entries as typed, re-seeded with the report like the value; the server's order is kept (R-RPT-009).
   readonly drafts = linkedSignal<SharedEntryDraft[]>(() => draftsOf(this.report().sharedContributions ?? []));
   readonly entryErrors = signal<SharedEntryErrors[]>([]);
+  // The evidence links as typed, re-seeded with the report like the entries (R-RPT-023).
+  readonly evidence = linkedSignal<EvidenceDraft[]>(() => evidenceDraftsOf(this.report().evidence ?? []));
+  readonly evidenceErrorList = signal<EvidenceErrors[]>([]);
 
   readonly metadata = computed(() => this.unit()?.metadata ?? null);
   readonly isBoolean = computed(() => isBooleanUnit(this.metadata()));
@@ -146,14 +154,22 @@ export class ReportFormComponent {
     this.valueError.set(message);
     const errors = entries ? draftErrors(this.drafts(), this.metadata()) : [];
     this.entryErrors.set(hasErrors(errors) ? errors : []);
-    if (message !== null || hasErrors(errors)) return null;
+    const linkErrors = evidenceErrors(this.evidence());
+    this.evidenceErrorList.set(hasEvidenceErrors(linkErrors) ? linkErrors : []);
+    if (message !== null || hasErrors(errors) || hasEvidenceErrors(linkErrors)) return null;
     const description = this.descriptionText().trim();
     const text = description === '' ? null : this.descriptionText();
-    if (!this.joint()) return { value: parseReportValue(this.valueText()), description: text };
-    if (entries) return { description: text, sharedContributions: payloadOf(this.drafts()) };
+    const links = evidenceFields(this.evidence(), this.report().evidence ?? []);
+    if (!this.joint()) return { value: parseReportValue(this.valueText()), description: text, ...links };
+    if (entries) return { description: text, sharedContributions: payloadOf(this.drafts()), ...links };
     // No entries: the list is sent (as []) only when the stored report had some, which is how removing them all reaches the server.
     const removed = (this.report().sharedContributions ?? []).length > 0;
-    return { value: parseReportValue(this.valueText()), description: text, ...(removed ? { sharedContributions: [] } : {}) };
+    return { value: parseReportValue(this.valueText()), description: text, ...(removed ? { sharedContributions: [] } : {}), ...links };
+  }
+
+  onEvidence(drafts: EvidenceDraft[]): void {
+    this.evidence.set(drafts);
+    this.evidenceErrorList.set([]);
   }
 
   onDrafts(drafts: SharedEntryDraft[]): void {

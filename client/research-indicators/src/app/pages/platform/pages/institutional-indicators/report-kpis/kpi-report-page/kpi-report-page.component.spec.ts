@@ -50,6 +50,7 @@ const report = (over: Partial<PageReport> = {}): PageReport => ({
   canEdit: true,
   isMine: true,
   sharedContributions: [],
+  evidence: [],
   ...over
 });
 
@@ -486,7 +487,7 @@ describe('KpiReportPageComponent (T-15)', () => {
       await mount();
       api['POST_KpiReportSubmit'].mockResolvedValue(failure(400, { description: 'Bad request', missing: ['description', 'evidence'] }));
       await press(el('submit'));
-      expect(text('form-error')).toBe('To submit, add an overall description, at least one file or link.');
+      expect(text('form-error')).toBe('To submit, add an overall description, at least one link.');
     });
 
     it('a stale version (409) raises an alert with Reload, shows no inline error, and Reload reads R2 again', async () => {
@@ -1020,6 +1021,128 @@ describe('KpiReportPageComponent (T-15)', () => {
         await mount({ page: joint({ reports: [report(), OTHER({ status: 'DRAFT' })] }) });
         expect(el('card-shared')).toBeNull();
       });
+    });
+  });
+
+  // @akili-spec institutional-performance/kpi-reporting T-23 — R-RPT-023 client half, R-RPT-015, R-RPT-014 (evidence links). Every test asserts the rendered DOM (KZ-001).
+  describe('evidence links (T-23)', () => {
+    const STORED = [
+      { id: 11, url: 'https://example.org/a', label: 'Annual report' },
+      { id: 12, url: 'https://example.org/b', label: null }
+    ];
+    const withLinks = (over: Partial<PageReport> = {}) => saved({ evidence: STORED, ...over });
+    const typeAt = async (testId: string, index: number, value: string) => {
+      const input = all(testId)[index] as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+    };
+
+    it('shows the stored links in R2 order and an untouched save omits `links` (unchanged)', async () => {
+      await mount({ page: pageOf({ reports: [withLinks(), OTHER()] }) });
+      expect(all('evidence-link').map(node => node.textContent?.trim())).toEqual(['Annual report', 'https://example.org/b']);
+      expect(all('evidence-title')).toHaveLength(0);
+      await press(el('save'));
+      expect(api['PUT_KpiReport'].mock.calls[0][2]).toEqual({ rowVersion: 3, value: 4, description: 'Four policies' });
+    });
+
+    it('Add link draws a row, trims the URL, and sends the whole list with the new link last (null label)', async () => {
+      await mount({ page: pageOf({ reports: [withLinks(), OTHER()] }) });
+      await press(el('evidence-add'));
+      await typeAt('evidence-url-input', 0, '  https://example.org/new  ');
+      await press(el('save'));
+      const body = api['PUT_KpiReport'].mock.calls[0][2];
+      expect(body.links).toEqual([
+        { url: 'https://example.org/a', label: 'Annual report' },
+        { url: 'https://example.org/b', label: null },
+        { url: 'https://example.org/new', label: null }
+      ]);
+      expect(body).not.toHaveProperty('keepEvidenceIds');
+    });
+
+    it('removing a stored link sends a list without it, and removing all sends []', async () => {
+      await mount({ page: pageOf({ reports: [withLinks(), OTHER()] }) });
+      await press(all('evidence-remove')[0]);
+      await press(el('save'));
+      const body = api['PUT_KpiReport'].mock.calls[0][2];
+      expect(body.links).toEqual([{ url: 'https://example.org/b', label: null }]);
+      expect(JSON.stringify(body)).not.toContain('example.org/a');
+      expect(body).not.toHaveProperty('keepEvidenceIds');
+      await press(all('evidence-remove')[0]);
+      expect(all('evidence-item')).toHaveLength(0);
+      await press(el('save'));
+      expect(api['PUT_KpiReport'].mock.calls[1][2].links).toEqual([]);
+    });
+
+    it('the editor shows the reviewer-access note verbatim, icon hidden from assistive tech', async () => {
+      await mount({ page: pageOf({ reports: [withLinks(), OTHER()] }) });
+      expect(text('evidence-note')).toBe(
+        'Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information.'
+      );
+      expect(el('evidence-note')?.querySelector('i')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('a submitted report shows no evidence note', async () => {
+      await mount({ page: pageOf({ reports: [withLinks({ status: 'SUBMITTED', submittedAt: '2026-10-20T12:00:00Z', rowVersion: 4 }), OTHER()] }) });
+      expect(el('evidence-note')).toBeNull();
+    });
+
+    it('an ftp:// link is refused in place with the problem and what to do, and nothing is sent', async () => {
+      await mount();
+      await press(el('evidence-add'));
+      await typeAt('evidence-url-input', 0, 'ftp://example.org/file');
+      await press(el('save'));
+      expect(text('evidence-url-error')).toBe('This is not a web link. Start it with http:// or https:// and do not use spaces.');
+      expect(el('evidence-url-input')?.getAttribute('aria-invalid')).toBe('true');
+      expect(api['PUT_KpiReport']).not.toHaveBeenCalled();
+    });
+
+    it('a blank new link and a too-long label are refused at their own field', async () => {
+      await mount();
+      await press(el('evidence-add'));
+      await typeAt('evidence-label-input', 0, 'x'.repeat(256));
+      await press(el('submit'));
+      expect(text('evidence-url-error')).toBe('Enter the link address, for example https://example.org/report, or remove this link.');
+      expect(text('evidence-label-error')).toBe('The label is longer than 255 characters. Shorten it.');
+      expect(api['POST_KpiReportSubmit']).not.toHaveBeenCalled();
+    });
+
+    it('stops at 10 links: Add is disabled and says why', async () => {
+      const ten = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, url: `https://example.org/${i}`, label: null }));
+      await mount({ page: pageOf({ reports: [saved({ evidence: ten }), OTHER()] }) });
+      expect((el('evidence-add')?.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+      expect(text('evidence-full')).toContain('at most 10');
+    });
+
+    it('every evidence link opens in a new tab with rel="noopener noreferrer"', async () => {
+      await mount({
+        page: pageOf({
+          reports: [withLinks(), OTHER({ status: 'DRAFT', evidence: [{ id: 30, url: 'https://example.org/c', label: 'Their file' }] })]
+        })
+      });
+      const links = [...all('evidence-link'), ...all('card-evidence-link')];
+      expect(links).toHaveLength(3);
+      for (const link of links) {
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      }
+    });
+
+    it('a submitted report shows its links as text-links with no controls (locked)', async () => {
+      await mount({ page: pageOf({ reports: [withLinks({ status: 'SUBMITTED', submittedAt: '2026-10-20T12:00:00Z', rowVersion: 4 }), OTHER()] }) });
+      expect(all('evidence-link').map(node => node.textContent?.trim())).toEqual(['Annual report', 'https://example.org/b']);
+      expect(el('evidence-add')).toBeNull();
+      expect(el('evidence-remove')).toBeNull();
+      expect(el('evidence-url-input')).toBeNull();
+    });
+
+    it('another unit card lists its links; a card without evidence has no list', async () => {
+      await mount({
+        page: pageOf({ reports: [report(), OTHER({ status: 'DRAFT', evidence: [{ id: 30, url: 'https://example.org/c', label: null }] })] })
+      });
+      expect(all('card-evidence-link').map(node => node.textContent?.trim())).toEqual(['https://example.org/c']);
+      await mount({ page: pageOf({ reports: [report(), OTHER({ status: 'DRAFT' })] }) });
+      expect(el('card-evidence')).toBeNull();
     });
   });
 });

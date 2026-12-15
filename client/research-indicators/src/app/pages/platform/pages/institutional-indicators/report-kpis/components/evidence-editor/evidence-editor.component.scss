@@ -1,0 +1,191 @@
+// @akili-spec institutional-performance/kpi-reporting T-23 — tokens only (design §8.2). jsdom cannot judge layout or colour (KZ-017).
+:host {
+  display: block;
+}
+
+.evidence-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.evidence-editor__title {
+  margin: 0;
+}
+
+.evidence-editor__hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--ac-grey-800);
+}
+
+.evidence-editor__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-grey-800);
+}
+
+.evidence-editor__note .pi {
+  margin-top: 3px;
+}
+
+.evidence-editor__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evidence-editor__entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+// One compact row per link (mockup Report KPIs, Evidence block). The row owns the border and the focus ring (:focus-within), the inputs are borderless.
+.evidence-editor__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--ac-grey-200);
+  border-radius: 6px;
+
+  &:focus-within {
+    outline: 2px solid var(--ac-pfm-info-fg);
+    outline-offset: 1px;
+  }
+}
+
+.evidence-editor__icon {
+  flex: none;
+  color: var(--ac-pfm-info-fg);
+}
+
+.evidence-editor__stored {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.evidence-editor__remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ac-grey-800);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ac-grey-100);
+    color: var(--ac-grey-900);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-pfm-info-fg);
+  }
+}
+
+.evidence-editor__item {
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.evidence-editor__link {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: var(--ac-grey-900);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+// Add link: dashed, link-blue (the info token), 40px.
+:host ::ng-deep .evidence-editor__add.p-button {
+  align-self: flex-start;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px dashed var(--ac-pfm-info-fg);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ac-pfm-info-fg);
+  font-weight: 600;
+
+  .p-button-icon,
+  .p-button-label {
+    color: var(--ac-pfm-info-fg);
+  }
+
+  &:not(:disabled):hover {
+    background: var(--ac-pfm-info-bg);
+    border-color: var(--ac-pfm-info-fg);
+  }
+}
+
+:host ::ng-deep .evidence-editor__row input.p-inputtext {
+  height: 36px;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.evidence-editor__input--url {
+  flex: 1;
+}
+
+:host ::ng-deep .evidence-editor__row input.p-inputtext.evidence-editor__input--label {
+  flex: none;
+  width: 240px;
+  padding-left: 12px;
+  border-left: 1px solid var(--ac-grey-200);
+  border-radius: 0;
+}
+
+.evidence-editor__error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ac-red-1);
+}
+
+@media (max-width: 767px) {
+  .evidence-editor__row {
+    flex-wrap: wrap;
+  }
+
+  .evidence-editor__input--url {
+    flex: 1 1 calc(100% - 90px);
+  }
+
+  :host ::ng-deep .evidence-editor__row input.p-inputtext.evidence-editor__input--label {
+    order: 3;
+    flex: 1 1 100%;
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--ac-grey-200);
+    padding-left: 0;
+  }
+}

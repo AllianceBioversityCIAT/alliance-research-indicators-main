@@ -238,7 +238,9 @@ export default class KpiReportPageComponent implements OnInit {
       rowVersion: report.rowVersion,
       ...(values.value === undefined ? {} : { value: values.value }),
       description: values.description,
-      ...(values.sharedContributions === undefined ? {} : { sharedContributions: values.sharedContributions })
+      ...(values.sharedContributions === undefined ? {} : { sharedContributions: values.sharedContributions }),
+      // Evidence: the whole list in display order replaces the stored one (omitted = unchanged, [] = remove all, R-RPT-023).
+      ...(values.links === undefined ? {} : { links: values.links })
     };
     const admin = this.isEditor() && report.status === 'SUBMITTED';
     await this.run(

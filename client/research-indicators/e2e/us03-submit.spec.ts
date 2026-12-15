@@ -7,7 +7,8 @@ import { ReportingFake, UNITS, seedKpis, draft } from './reporting-fake';
 test.describe('US-03 · submit', () => {
   test('missing items refuse the submit with one message and change nothing; a complete submit locks, confirms and counts', async ({ page, app }) => {
     const kpis = seedKpis();
-    kpis[0].reports[UNITS.BOF.id] = draft(4, null); // BOF's Draft with a value and no description
+    // BOF's Draft with a value and one evidence link, and no description (R-RPT-024: a submit also needs a link).
+    kpis[0].reports[UNITS.BOF.id] = { ...draft(4, null), evidence: [{ id: 1, url: 'https://example.org/evidence', label: null }] };
     const fake = new ReportingFake({ isEditor: false, myUnitIds: [UNITS.BOF.id] }, kpis);
     await fake.install(page);
     await app.open(`${HOME}/2026/3`);

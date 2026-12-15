@@ -74,3 +74,24 @@
 p-button {
   align-self: flex-start;
 }
+
+.dept-card__evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.dept-card__link {
+  overflow-wrap: anywhere;
+  color: var(--ac-grey-900);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}

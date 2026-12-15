@@ -489,7 +489,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### T-23 — Client: evidence links editor and display
-- **Status:** in progress — attempt 1 Reviewer PASS; re-scoped 2026-12-15 (whole list, text, note), continuation owed; then owner visual approval · **Size:** S · **Depends:** T-22a
+- **Status:** done (2026-12-15, Reviewer PASS, owner visual approval) · **Size:** S · **Depends:** T-22a
 - **Requirements:** R-RPT-023 client half (*Add link*, remove while editable, locked after submit, invalid link error in place naming the problem and what to do; links on other units' cards), AC.1 client half; R-RPT-015 evidence on cards; R-RPT-014 evidence section
 - **Design:** §2.2 (`evidence-editor`), §4 R3/R4 `links`, §9 (links with `rel="noopener noreferrer"`)
 - **Scope:** `evidence-editor` for links only (no *Upload file*); send the **whole** `links` list with R3/R4 (no `keepEvidenceIds` — amended 2026-12-15 with T-22a); the missing-item text in `report-page.util.ts:111` becomes *at least one link* (mirror of T-22a; amended from *at least one evidence link*); the section shows the note *"Make sure each link can be opened by the ODS team and the stakeholders across the organization who will review this information."* (mockup `1797349256-bef7`); owner visual approval before commit.
