@@ -1768,3 +1768,21 @@
 - **KZ-017, what this cannot reach:** NFR scale. Dev has 1 published KPI-year; the NFR assumes 72.
 - **Still owed for T-16:** the owner's HITL on Dev (keyboard, contrast over bars, wording), plus the owner's call on the inconclusive timing.
 - **Owner decision on the timing (chat 2026-12-15, "si correcto"):** the owner accepts the Dev timing as it is: every run within budget, spread inconclusive. NFR-RPT-001 is recorded as **accepted by the owner, measured inconclusive**, not as a pass.
+
+### T-16 and T-20 — closed (2026-12-15) — PASS
+- **Owner HITL on Dev** (chat 2026-12-15: "si, revisé todo y está bien"), on https://allianceindicatorstest.ciat.cgiar.org. Covered, per the checklist the Leader gave:
+  - T-16: keyboard on the Report KPIs home and on KPI-039, contrast over the progress bars, wording;
+  - T-20: keyboard in the unit picker, the search and *Browse* overlays, *Shared with* and the reciprocal warning.
+  - The owner found nothing to correct.
+- **T-16 Done criteria:**
+  - suite green with each red quoted (attempt 2 entry);
+  - axe quoted;
+  - timings quoted and accepted by the owner as inconclusive;
+  - HITL quoted above;
+  - I1 budget check reported.
+- **T-20 Done criteria:**
+  - specs green with the red quoted;
+  - HITL quoted above;
+  - I2 budget check reported (≈ 25,370 LOC against ≈ 28,000; 34 review rounds).
+  - The `KNOWN_I2` defects were fixed in T-20a.
+- **Final status: PASS** for both.

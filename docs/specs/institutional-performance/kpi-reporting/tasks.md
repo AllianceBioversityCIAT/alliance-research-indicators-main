@@ -351,7 +351,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-16 — I1 Playwright flows, Dev checks, docs and HITL
-- **Status:** in progress — code Reviewer PASS (attempt 2, `execution.md`); owner HITL on Dev (point B) and Dev timing owed · **Size:** L · **Depends:** T-11, T-12, T-14, T-15
+- **Status:** done (2026-12-15, Reviewer PASS on attempt 2 + owner HITL on Dev; timing accepted as inconclusive — `execution.md`) · **Size:** L · **Depends:** T-11, T-12, T-14, T-15
 - **Requirements:** NFR-RPT-006 (US-01…US-04, US-06, US-08, US-09 with src §5.9 scenarios); NFR-RPT-004 (axe scan of S1, S2; bounding-rect checks at 1024 and 1440 px, table scrolls inside its container; keyboard + contrast over bars → human check); NFR-RPT-001 (home ≤ 2 s p95, page ≤ 1 s, 3 runs, spread > 30% inconclusive); NFR-RPT-005 (owner wording pass); R-RPT-007 AC.2 end-to-end (totals include the value; *Just updated*)
 - **Design:** §10 (Playwright), §11 (rollout I1: switch stays off except a Dev test window); DC-4, DC-5, DC-11
 - **Scope:**
@@ -413,7 +413,7 @@ Parallel-safe pairs (one server + one client, editing only): T-11 with any of T-
 - **Skills:** `angular-developer`, `ui-ux-pro-max`
 
 ### T-20 — I2 Playwright (US-05) and HITL
-- **Status:** in progress — code Reviewer PASS (`execution.md`); owner HITL (point C) and a11y decision owed · **Size:** S · **Depends:** T-19
+- **Status:** done (2026-12-15, Reviewer PASS + owner HITL on Dev; a11y fixed in T-20a — `execution.md`) · **Size:** S · **Depends:** T-19
 - **Requirements:** NFR-RPT-006 (US-05); R-RPT-021 AC.1/AC.2 and R-RPT-022 scenarios end-to-end; NFR-RPT-004 for the new sections
 - **Design:** §10, §11 (I2: switch off)
 - **Scope:** Playwright specs for KPI-039 (two entries) and KPI-127 (Shared with, reciprocal warning); axe on the sections; owner HITL.
