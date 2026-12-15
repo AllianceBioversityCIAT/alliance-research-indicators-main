@@ -111,7 +111,25 @@ export interface PfmPortfolioProject {
   status: string | null;
   delegates: PfmProjectDelegate[];
   results: number;
+  /**
+   * The project's bilateral mapping of the current year (Bilateral Mapping). Inactive = declared
+   * "no results this year": the project stays in the no-results folder. Null = no mapping, so it
+   * cannot be marked.
+   */
+  mapping?: PfmProjectMapping | null;
 }
+
+/** The current-year bilateral mapping of a project, with its last status change. */
+export interface PfmProjectMapping {
+  id: number;
+  is_active: boolean;
+  justification: string | null;
+  changed_at: string | null;
+  changed_by: string | null;
+}
+
+/** The project was declared "no results this year": its current-year mapping is inactive. */
+export const isNoResultsDeclared = (p: { mapping?: PfmProjectMapping | null }): boolean => p.mapping?.is_active === false;
 
 /** A PI delegate as My PI Delegates shows it. */
 export interface PfmProjectDelegate {

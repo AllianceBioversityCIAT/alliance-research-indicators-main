@@ -16,7 +16,7 @@ export const PFM_HELP = {
 
   // What requires your attention: one tip per folder tab
   folderNoResults:
-    'W3/BLTR projects mapped to the CGIAR Portfolio that have not reported any result yet. The PI or a delegate has to create at least one result for each.',
+    'W3/BLTR projects mapped to the CGIAR Portfolio that have not reported any result yet. The PI or a delegate has to create at least one result for each, or mark the project as reporting no results this year, with a justification. A marked project stays in this list, where its comment can be read and it can be reactivated.',
   folderNotSent:
     'W3/BLTR results that are not in PRMS yet: still being edited, with the CGIAR Portfolio mapping pending, or waiting for approval in STAR. Once finished, mapped and approved they are sent to PRMS automatically.',
   folderRejected:
