@@ -535,6 +535,19 @@ describe('PfmOverviewTabComponent', () => {
       expect(q('pfm-nores-reactivate-P-1')).not.toBeNull();
     });
 
+    it('a marked row is greyed out with a grey bar down the left; an unmarked row is not', () => {
+      build(summaryWith(project('P-1', 0, { mapping: marked }), project('P-2', 0, { mapping: mapping() })));
+      const markedRow = q('pfm-nores-row-P-1')!;
+      expect(markedRow.getAttribute('data-marked')).toBe('true');
+      expect(markedRow.className).toContain('text-[14px]');
+      expect(markedRow.className).toContain('!bg-[color-mix(in_srgb,var(--ac-grey-500)_6%,var(--ac-white-1))]');
+      expect(markedRow.className).toContain('[&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-400)]');
+      const plainRow = q('pfm-nores-row-P-2')!;
+      expect(plainRow.getAttribute('data-marked')).toBeNull();
+      expect(plainRow.className).toContain('text-[14px]');
+      expect(plainRow.className).not.toContain('--ac-grey-500');
+    });
+
     it('View comment shows the justification, who marked it and when', async () => {
       build(summaryWith(project('P-1', 0, { mapping: marked })));
       q('pfm-nores-comment-P-1')!.click();
