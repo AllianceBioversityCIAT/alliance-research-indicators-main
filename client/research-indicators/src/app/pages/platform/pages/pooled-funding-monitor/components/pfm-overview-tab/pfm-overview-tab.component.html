@@ -199,7 +199,7 @@
                     <span class="mt-[3px] block text-[12px] font-medium text-[var(--ac-pfm-ov-nores)]">No results reported</span>
                     @if (isMarked(p)) {
                       <span class="mt-1 inline-flex items-center gap-1 rounded-lg bg-[var(--ac-pfm-neutral-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ac-pfm-neutral-fg)]" [attr.data-testid]="'pfm-nores-marked-' + p.code">
-                        <i class="pi pi-ban !text-[11px]" aria-hidden="true"></i>Marked: no results for {{ noResultsYear() }}
+                        <i class="pi pi-ban !text-[11px]" aria-hidden="true"></i>Not contributing in {{ noResultsYear() }}
                       </span>
                     }
                   </td>
@@ -215,23 +215,23 @@
                     }
                   </td>
                   <td class="w-[1%] whitespace-nowrap">
-                    <div class="flex items-center gap-2">
+                    <div class="grid grid-cols-2 items-center gap-2" data-testid="pfm-nores-actions">
                       @if (isMarked(p)) {
-                        <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [attr.data-testid]="'pfm-nores-comment-' + p.code" [attr.aria-label]="'View the comment of ' + p.code" (click)="openNoResultsComment(p)">
+                        <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [attr.data-testid]="'pfm-nores-comment-' + p.code" [attr.aria-label]="'View the comment of ' + p.code" (click)="openNoResultsComment(p)">
                           <span class="material-symbols-rounded !text-[14px] leading-none" aria-hidden="true">chat_bubble_outline</span>View comment
                         </button>
                         @if (canDeclareNoResults()) {
-                          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border-0 bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" [attr.data-testid]="'pfm-nores-reactivate-' + p.code" [attr.aria-label]="'Reactivate ' + p.code" (click)="reactivate(p)">
+                          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" [attr.data-testid]="'pfm-nores-reactivate-' + p.code" [attr.aria-label]="'Reactivate ' + p.code" (click)="reactivate(p)">
                             <span class="material-symbols-rounded !text-[14px] leading-none" aria-hidden="true">replay</span>Reactivate
                           </button>
                         }
                       } @else {
-                        <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border-0 bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" [attr.data-testid]="'pfm-nores-create-' + p.code" (click)="createResult(p.code)">
+                        <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" [attr.data-testid]="'pfm-nores-create-' + p.code" (click)="createResult(p.code)">
                           <span class="material-symbols-rounded !text-[14px] leading-none" aria-hidden="true">add_circle_outline</span>Create result
                         </button>
                         @if (canMark(p)) {
-                          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [attr.data-testid]="'pfm-nores-mark-' + p.code" [attr.aria-label]="'Mark ' + p.code + ' as reporting no results for ' + noResultsYear()" (click)="openMarkNoResults(p)">
-                            <span class="material-symbols-rounded !text-[14px] leading-none" aria-hidden="true">do_not_disturb_on</span>No results for {{ noResultsYear() }}
+                          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [attr.data-testid]="'pfm-nores-mark-' + p.code" [attr.aria-label]="'Mark ' + p.code + ' as not contributing in ' + noResultsYear()" (click)="openMarkNoResults(p)">
+                            <span class="material-symbols-rounded !text-[14px] leading-none" aria-hidden="true">do_not_disturb_on</span>Mark as not contributing
                           </button>
                         }
                       }
@@ -311,7 +311,7 @@
                               <td class="min-w-[8rem]">{{ r.row.type || '—' }}</td>
                               <td class="w-[1%] whitespace-nowrap">
                                 <a
-                                  class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border-0 bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95"
+                                  class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95"
                                   [routerLink]="r.link.commands"
                                   [queryParams]="r.link.queryParams"
                                   data-testid="pfm-notsent-open"
@@ -395,7 +395,7 @@
                           </td>
                           <td class="min-w-[8rem]">{{ r.row.type || '—' }}</td>
                           <td class="w-[1%] whitespace-nowrap">
-                            <a class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border-0 bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" [routerLink]="r.link.commands" [queryParams]="r.link.queryParams" data-testid="pfm-rej-fix">Open result and check sync history</a>
+                            <a class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" [routerLink]="r.link.commands" [queryParams]="r.link.queryParams" data-testid="pfm-rej-fix">Open result and check sync history</a>
                           </td>
                         </tr>
                       </ng-template>
@@ -442,7 +442,7 @@
 
 <!-- "No results this year": mark a project (required justification) or read the comment of a marked one -->
 <p-dialog
-  [header]="noResultsDialog()?.mode === 'view' ? 'No results for ' + noResultsYear() : 'Mark as no results for ' + noResultsYear()"
+  [header]="noResultsDialog()?.mode === 'view' ? 'Not contributing in ' + noResultsYear() : 'Mark as not contributing in ' + noResultsYear()"
   [visible]="!!noResultsDialog()"
   (visibleChange)="$event || closeNoResultsDialog()"
   [modal]="true"
@@ -470,7 +470,7 @@
             rows="4"
             class="w-full rounded-md border border-solid border-[color:var(--ac-grey-300)] p-2 text-[14px]"
             [attr.maxlength]="justificationMax"
-            placeholder="Why will this project report no results this year?"
+            placeholder="Why will this project not contribute results this year?"
             aria-required="true"
             [value]="justification()"
             (input)="onJustificationInput($any($event.target).value)"
@@ -498,15 +498,15 @@
     @if (noResultsDialog(); as d) {
       <div class="flex justify-end gap-2">
         @if (d.mode === 'mark') {
-          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [disabled]="noResultsSaving()" (click)="closeNoResultsDialog()" data-testid="pfm-nores-cancel">Cancel</button>
-          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border-0 bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" [disabled]="!canSaveNoResults()" (click)="confirmMarkNoResults()" data-testid="pfm-nores-save">
-            {{ noResultsSaving() ? 'Saving…' : 'Mark as no results' }}
+          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [disabled]="noResultsSaving()" (click)="closeNoResultsDialog()" data-testid="pfm-nores-cancel">Cancel</button>
+          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" [disabled]="!canSaveNoResults()" (click)="confirmMarkNoResults()" data-testid="pfm-nores-save">
+            {{ noResultsSaving() ? 'Saving…' : 'Mark as not contributing' }}
           </button>
         } @else {
           @if (canDeclareNoResults() && d.project.mapping) {
-            <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" (click)="reactivate(d.project)" data-testid="pfm-nores-dialog-reactivate">Reactivate</button>
+            <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" (click)="reactivate(d.project)" data-testid="pfm-nores-dialog-reactivate">Reactivate</button>
           }
-          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] border-0 bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" (click)="closeNoResultsDialog()" data-testid="pfm-nores-close">Close</button>
+          <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-[var(--ac-light-blue-300)] !text-white hover:brightness-95" (click)="closeNoResultsDialog()" data-testid="pfm-nores-close">Close</button>
         }
       </div>
     }
