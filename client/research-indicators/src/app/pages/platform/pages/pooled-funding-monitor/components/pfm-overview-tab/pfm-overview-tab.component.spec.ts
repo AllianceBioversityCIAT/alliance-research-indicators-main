@@ -540,8 +540,8 @@ describe('PfmOverviewTabComponent', () => {
       const markedRow = q('pfm-nores-row-P-1')!;
       expect(markedRow.getAttribute('data-marked')).toBe('true');
       expect(markedRow.className).toContain('text-[14px]');
-      expect(markedRow.className).toContain('!bg-[color-mix(in_srgb,var(--ac-grey-500)_6%,var(--ac-white-1))]');
-      expect(markedRow.className).toContain('[&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-400)]');
+      expect(markedRow.className).toContain('!bg-[color-mix(in_srgb,var(--ac-grey-500)_12%,var(--ac-white-1))]');
+      expect(markedRow.className).toContain('[&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-500)]');
       const plainRow = q('pfm-nores-row-P-2')!;
       expect(plainRow.getAttribute('data-marked')).toBeNull();
       expect(plainRow.className).toContain('text-[14px]');
