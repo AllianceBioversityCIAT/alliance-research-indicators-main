@@ -471,7 +471,10 @@ describe('PfmOverviewTabComponent', () => {
     it('a project with an active mapping and no results gets Create result and "No results for 2026"', () => {
       build(summaryWith(project('P-1', 0, { mapping: mapping() })));
       expect(q('pfm-nores-create-P-1')).not.toBeNull();
-      expect(q('pfm-nores-mark-P-1')?.textContent?.trim()).toBe('No results for 2026');
+      // The label, after the header-style icon (its ligature text is aria-hidden)
+      const mark = q('pfm-nores-mark-P-1')!;
+      expect(mark.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden')).toBe('true');
+      expect(mark.textContent?.replace(mark.querySelector('.material-symbols-rounded')?.textContent ?? '', '').trim()).toBe('No results for 2026');
       expect(q('pfm-nores-marked-P-1')).toBeNull();
     });
 
