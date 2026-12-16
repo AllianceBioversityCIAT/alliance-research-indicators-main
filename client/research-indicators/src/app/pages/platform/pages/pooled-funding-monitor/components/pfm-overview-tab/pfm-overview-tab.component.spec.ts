@@ -529,6 +529,9 @@ describe('PfmOverviewTabComponent', () => {
       build(summaryWith(project('P-1', 0, { mapping: marked }), project('P-2', 0, { mapping: mapping() })));
       expect(q('pfm-nores-row-P-1')).not.toBeNull();
       expect(q('pfm-nores-marked-P-1')?.textContent).toContain('Not contributing in 2026');
+      // Darker than the grey wash of its row, so the tag still stands out
+      expect(q('pfm-nores-marked-P-1')?.className).toContain('bg-[var(--ac-grey-300)]');
+      expect(q('pfm-nores-marked-P-1')?.className).toContain('text-[var(--ac-grey-800)]');
       expect(q('pfm-nores-create-P-1')).toBeNull();
       expect(q('pfm-nores-mark-P-1')).toBeNull();
       expect(q('pfm-nores-comment-P-1')).not.toBeNull();
