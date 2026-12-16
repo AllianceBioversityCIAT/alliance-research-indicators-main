@@ -468,15 +468,15 @@ describe('PfmOverviewTabComponent', () => {
       fixture.detectChanges();
     };
 
-    it('a project with an active mapping and no results gets Create result and "Mark as not contributing", one size each', () => {
+    it('a project with an active mapping and no results gets Create result and "No contributing", one size each', () => {
       build(summaryWith(project('P-1', 0, { mapping: mapping() })));
       expect(q('pfm-nores-create-P-1')).not.toBeNull();
       // The label, after the header-style icon (its ligature text is aria-hidden)
       const mark = q('pfm-nores-mark-P-1')!;
       expect(mark.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden')).toBe('true');
-      expect(mark.textContent?.replace(mark.querySelector('.material-symbols-rounded')?.textContent ?? '', '').trim()).toBe('Mark as not contributing');
+      expect(mark.textContent?.replace(mark.querySelector('.material-symbols-rounded')?.textContent ?? '', '').trim()).toBe('No contributing');
       // With two buttons both take the width of the longest one; a lone button keeps its own width
-      expect(q('pfm-nores-row-P-1')!.querySelector('[data-testid="pfm-nores-actions"]')?.className).toContain('[&:has(>:nth-child(2))>*]:min-w-[12.5rem]');
+      expect(q('pfm-nores-row-P-1')!.querySelector('[data-testid="pfm-nores-actions"]')?.className).toContain('[&:has(>:nth-child(2))>*]:min-w-[9rem]');
       expect(q('pfm-nores-marked-P-1')).toBeNull();
     });
 
