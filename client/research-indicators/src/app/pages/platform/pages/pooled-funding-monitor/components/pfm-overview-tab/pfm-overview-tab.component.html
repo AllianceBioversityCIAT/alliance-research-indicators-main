@@ -202,7 +202,7 @@
                     {{ p.name || '—' }}
                     <span class="mt-[3px] block text-[12px] font-medium text-[var(--ac-pfm-ov-nores)]">No results reported</span>
                     @if (isMarked(p)) {
-                      <span class="mt-1 inline-flex items-center gap-1 rounded-lg bg-[var(--ac-pfm-neutral-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ac-pfm-neutral-fg)]" [attr.data-testid]="'pfm-nores-marked-' + p.code">
+                      <span class="mt-1 inline-flex items-center gap-1 rounded-lg bg-[var(--ac-grey-300)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ac-grey-800)]" [attr.data-testid]="'pfm-nores-marked-' + p.code">
                         <i class="pi pi-ban !text-[11px]" aria-hidden="true"></i>Not contributing in {{ noResultsYear() }}
                       </span>
                     }
