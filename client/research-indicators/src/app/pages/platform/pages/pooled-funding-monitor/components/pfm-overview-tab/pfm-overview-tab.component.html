@@ -190,7 +190,11 @@
                 </tr>
               </ng-template>
               <ng-template pTemplate="body" let-p>
-                <tr class="text-[14px]" [attr.data-testid]="'pfm-nores-row-' + p.code">
+                <tr
+                  class="text-[14px]"
+                  [class]="isMarked(p) ? '!bg-[color-mix(in_srgb,var(--ac-grey-500)_6%,var(--ac-white-1))] [&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-400)]' : ''"
+                  [attr.data-marked]="isMarked(p) ? 'true' : null"
+                  [attr.data-testid]="'pfm-nores-row-' + p.code">
                   <td class="min-w-[6rem]">
                     <span class="inline-flex items-center whitespace-nowrap rounded-lg bg-[var(--ac-pfm-neutral-bg)] px-2 py-1 text-[13px] text-[var(--ac-pfm-ov-code-fg)]">{{ p.code }}</span>
                   </td>
