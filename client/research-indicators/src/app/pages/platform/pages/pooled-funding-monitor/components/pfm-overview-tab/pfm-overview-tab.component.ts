@@ -2,10 +2,17 @@
 // mockup draws it. Three summary donuts, one per attention folder (W3/BLTR projects, W3/BLTR results, CGIAR
 // (PRMS) QA rejection rate), then the three folders: projects with no results yet, results not yet sent to CGIAR (the queue, grouped by
 // project) and results rejected in PRMS QA (grouped by project). "Sent to CGIAR" opens the Stats tab's
-// "Results sent to CGIAR" list. Read-only except Create result, which opens the usual create-result modal.
+// "Results sent to CGIAR" list. Read-only except Create result, which opens the usual create-result modal, and
+// the first folder's "no results this year" mark: the PI, a delegate or an admin inactivates the project's
+// current-year bilateral mapping with a justification, exactly as Bilateral Mapping does (same service and
+// endpoints). A marked project stays in the folder, with View comment and Reactivate instead of Create result.
 // Colours are the mockup's, as --ac-pfm-ov-* tokens (styles/colors.scss): never a hex here.
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input } from '@angular/core';
-import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, signal } from '@angular/core';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { DialogModule } from 'primeng/dialog';
+import { BilateralMappingService } from '@shared/services/bilateral-mapping.service';
+import { RolesService } from '@shared/services/cache/roles.service';
+import { ActionsService } from '@services/actions.service';
 import { RouterLink } from '@angular/router';
 import { TooltipModule } from 'primeng/tooltip';
 import { TableModule } from 'primeng/table';
@@ -17,7 +24,7 @@ import { ProjectUtilsService } from '@shared/services/project-utils.service';
 import { FindContracts } from '@shared/interfaces/find-contracts.interface';
 import { AllModalsService } from '@shared/services/cache/all-modals.service';
 import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
-import { PfmAttentionTab, PfmGroup, PfmPortfolioProject, PfmSummary, PfmSyncedResultRow } from '../../pfm.interfaces';
+import { PfmAttentionTab, PfmGroup, PfmPortfolioProject, PfmSummary, PfmSyncedResultRow, isNoResultsDeclared } from '../../pfm.interfaces';
 import { PFM_HELP } from '../../pfm-help';
 import { PFM_ATTENTION_PAGE_SIZES, PfmStoreService } from '../../services/pfm-store.service';
 
@@ -84,9 +91,15 @@ function codeBadge(isExternal: boolean | undefined, officialCode: number) {
 
 const byCode = (a: { code: string }, b: { code: string }) => a.code.localeCompare(b.code);
 
+/** Same cap as Bilateral Mapping's inactivation justification (server: 1–500 characters, trimmed). */
+export const PFM_NO_RESULTS_JUSTIFICATION_MAX = 500;
+
+/** A row of the no-results folder: the project plus its resolved status badge. */
+export type PfmNoResultsRow = PfmPortfolioProject & { statusId: number | null | undefined; statusName: string | null | undefined };
+
 @Component({
   selector: 'app-pfm-overview-tab',
-  imports: [DecimalPipe, NgTemplateOutlet, RouterLink, TooltipModule, TableModule, PaginatorModule, SearchExportControlsComponent],
+  imports: [DatePipe, DecimalPipe, NgTemplateOutlet, RouterLink, TooltipModule, TableModule, PaginatorModule, DialogModule, SearchExportControlsComponent],
   templateUrl: './pfm-overview-tab.component.html',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -96,6 +109,9 @@ export class PfmOverviewTabComponent implements OnDestroy {
   private readonly allModalsService = inject(AllModalsService);
   private readonly createResultManagementService = inject(CreateResultManagementService);
   private readonly projectUtils = inject(ProjectUtilsService);
+  private readonly bilateralMapping = inject(BilateralMappingService);
+  private readonly roles = inject(RolesService);
+  private readonly actions = inject(ActionsService);
 
   summary = input.required<PfmSummary>();
 
@@ -114,9 +130,9 @@ export class PfmOverviewTabComponent implements OnDestroy {
   readonly cards = computed<PfmOverviewCard[]>(() => {
     const s = this.summary();
     const projects = s.journey?.projects ?? {
-      total: s.portfolio_projects?.length ?? 0,
+      total: (s.portfolio_projects ?? []).filter(p => !isNoResultsDeclared(p)).length,
       with_results: (s.portfolio_projects ?? []).filter(p => p.results > 0).length,
-      without_results: this.projectsWithout().length
+      without_results: this.projectsWithout().filter(p => !isNoResultsDeclared(p)).length
     };
     const sent = s.pipeline.in_prms;
     const notSent = s.pipeline.not_synced;
@@ -223,7 +239,7 @@ export class PfmOverviewTabComponent implements OnDestroy {
       .map(p => this.projectRow(p));
   });
 
-  private projectRow(p: PfmPortfolioProject) {
+  private projectRow(p: PfmPortfolioProject): PfmNoResultsRow {
     const status = this.projectUtils.getStatusDisplay({ contract_status: p.status } as FindContracts);
     return { ...p, statusId: status.statusId, statusName: status.statusName };
   }
@@ -389,6 +405,110 @@ export class PfmOverviewTabComponent implements OnDestroy {
       default:
         return -1;
     }
+  }
+
+  // ── "No results this year" (first folder) ────────────────────────────────────────────────
+
+  /** Report year of the page, for the button and dialog copy. */
+  readonly noResultsYear = computed(() => this.summary().report_year ?? new Date().getFullYear());
+  /**
+   * Own projects (Only my results) or an admin anywhere. The server decides per project too: the
+   * PI or an active delegate of it, or an admin (PATCH bilateral-project-mappings/:id/deactivate).
+   */
+  readonly canDeclareNoResults = computed(() => this.store.scope() === 'mine' || this.roles.isAdmin());
+
+  readonly justificationMax = PFM_NO_RESULTS_JUSTIFICATION_MAX;
+  /** Open dialog: mark a project (justification) or read the comment of a marked one. */
+  readonly noResultsDialog = signal<{ mode: 'mark' | 'view'; project: PfmNoResultsRow } | null>(null);
+  readonly justification = signal('');
+  readonly noResultsSaving = signal(false);
+  readonly noResultsError = signal<string | null>(null);
+  readonly canSaveNoResults = computed(() => !this.noResultsSaving() && this.justification().trim().length > 0);
+
+  isMarked(p: PfmPortfolioProject): boolean {
+    return isNoResultsDeclared(p);
+  }
+
+  /** Only an active mapping of a project without results can be marked. */
+  canMark(p: PfmPortfolioProject): boolean {
+    return this.canDeclareNoResults() && p.mapping?.is_active === true && p.results === 0;
+  }
+
+  openMarkNoResults(p: PfmNoResultsRow): void {
+    this.justification.set('');
+    this.noResultsError.set(null);
+    this.noResultsDialog.set({ mode: 'mark', project: p });
+  }
+
+  openNoResultsComment(p: PfmNoResultsRow): void {
+    this.noResultsError.set(null);
+    this.noResultsDialog.set({ mode: 'view', project: p });
+  }
+
+  closeNoResultsDialog(): void {
+    if (this.noResultsSaving()) return;
+    this.noResultsDialog.set(null);
+  }
+
+  onJustificationInput(value: string): void {
+    this.justification.set(value.slice(0, PFM_NO_RESULTS_JUSTIFICATION_MAX));
+  }
+
+  /** Inactivates the project's current-year mapping with the justification, as Bilateral Mapping does. */
+  async confirmMarkNoResults(): Promise<void> {
+    const dialog = this.noResultsDialog();
+    const id = dialog?.project.mapping?.id;
+    const justification = this.justification().trim();
+    if (!dialog || id == null || !justification || this.noResultsSaving()) return;
+    this.noResultsSaving.set(true);
+    this.noResultsError.set(null);
+    const result = await this.bilateralMapping.deactivate(id, justification);
+    this.noResultsSaving.set(false);
+    if (!result.ok) {
+      this.noResultsError.set(result.message || 'The project could not be marked. Please try again.');
+      return;
+    }
+    this.noResultsDialog.set(null);
+    this.actions.showToast({
+      severity: 'success',
+      summary: 'Not contributing',
+      detail: `${dialog.project.code} is marked as not contributing in ${this.noResultsYear()}.`
+    });
+    void this.store.loadSummary();
+  }
+
+  /** Asks first, then activates the mapping again, as Bilateral Mapping does. */
+  reactivate(p: PfmNoResultsRow): void {
+    const id = p.mapping?.id;
+    if (id == null) return;
+    this.noResultsDialog.set(null);
+    this.actions.showGlobalAlert({
+      severity: 'confirm',
+      summary: 'Reactivate project',
+      detail: `${p.code} will be expected to report results for ${this.noResultsYear()} again. Continue?`,
+      hideCloseButton: true,
+      confirmCallback: {
+        label: 'Reactivate',
+        event: () => {
+          void this.applyReactivate(p.code, id);
+        }
+      },
+      cancelCallback: { label: 'Cancel', event: () => undefined }
+    });
+  }
+
+  private async applyReactivate(code: string, id: number): Promise<void> {
+    const result = await this.bilateralMapping.activate(id);
+    if (!result.ok) {
+      this.actions.showToast({
+        severity: 'error',
+        summary: 'No results this year',
+        detail: result.message || 'The project could not be reactivated. Please try again.'
+      });
+      return;
+    }
+    this.actions.showToast({ severity: 'success', summary: 'No results this year', detail: `${code} is active again.` });
+    void this.store.loadSummary();
   }
 
   createResult(code: string): void {

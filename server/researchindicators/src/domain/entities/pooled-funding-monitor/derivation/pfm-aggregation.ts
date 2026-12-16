@@ -5,6 +5,7 @@ import { PfmSyncedStatusEnum } from '../enum/pfm-synced-status.enum';
 import type {
   PfmContributingProjectRow,
   PfmProjectDelegate,
+  PfmProjectMapping,
   PfmMonitoredRow,
   PfmMonthlySync,
 } from '../repositories/pooled-funding-monitor.repository';
@@ -238,7 +239,17 @@ export interface PfmPortfolioProject {
   status: string | null;
   delegates: PfmProjectDelegate[];
   results: number;
+  /** Current-year bilateral mapping; null when the project has none. */
+  mapping: PfmProjectMapping | null;
 }
+
+/**
+ * The project's current-year mapping was inactivated: it reports no results this year. It is
+ * listed (folder "no results") but no longer part of the portfolio the journey counts.
+ */
+export const isNoResultsDeclared = (p: {
+  mapping?: PfmProjectMapping | null;
+}): boolean => p.mapping?.is_active === false;
 
 /** Most results first, then by code; projects without results last. */
 export const buildPortfolioProjects = (
@@ -253,7 +264,11 @@ export const buildPortfolioProjects = (
     );
   }
   return projects
-    .map((p) => ({ ...p, results: perProject.get(p.code) ?? 0 }))
+    .map((p) => ({
+      ...p,
+      mapping: p.mapping ?? null,
+      results: perProject.get(p.code) ?? 0,
+    }))
     .sort(
       (a, b) =>
         b.results - a.results ||
@@ -288,8 +303,10 @@ export interface PfmJourney {
 
 export const buildJourney = (
   rows: PfmDerivedMonitoredRow[],
-  projects: PfmPortfolioProject[],
+  allProjects: PfmPortfolioProject[],
 ): PfmJourney => {
+  // A project declared "no results this year" no longer contributes (its mapping is inactive).
+  const projects = allProjects.filter((p) => !isNoResultsDeclared(p));
   const j: PfmJourney = {
     projects: {
       total: projects.length,

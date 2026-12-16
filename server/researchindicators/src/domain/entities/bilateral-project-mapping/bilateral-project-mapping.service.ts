@@ -1,4 +1,17 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
+import {
+  PFM_KNOWLEDGE_PRODUCT_INDICATOR_ID,
+  PFM_MONITORED_INDICATOR_IDS,
+  PFM_PLATFORM_CODE,
+  PFM_TIP_PLATFORM_CODE,
+} from '../pooled-funding-monitor/repositories/pooled-funding-monitor.repository';
 import { DataSource, SelectQueryBuilder } from 'typeorm';
 import { User } from '../../complementary-entities/secondary/user/user.entity';
 import { BilateralProjectMapping } from './entities/bilateral-project-mapping.entity';
@@ -394,6 +407,119 @@ export class BilateralProjectMappingService {
       row.notes = notes;
     }
     return this.repo.save(row);
+  }
+
+  /**
+   * Who may activate / inactivate a mapping. An admin (System or Center) passes unchanged, as in
+   * Bilateral Mapping. Anyone else, from the CGIAR Portfolio monitor ("no results this year"),
+   * must be the PI or an active delegate of the mapping's project (the My Projects rule), may not
+   * change its CLARISA project, and may inactivate only a project with no monitored result of the
+   * mapping's year. Activate and deactivate themselves are the same for everyone.
+   */
+  async assertCanChangeStatus(
+    id: number,
+    user: { sec_user_id: number; roles?: number[] },
+    action: 'activate' | 'deactivate',
+    clarisaProjectId?: number,
+  ): Promise<void> {
+    const roles = Array.isArray(user?.roles) ? user.roles : [];
+    if (
+      roles.includes(SecRolesEnum.SYSTEM_ADMIN) ||
+      roles.includes(SecRolesEnum.CENTER_ADMIN)
+    ) {
+      return;
+    }
+    const row = await this.loadCurrentYearRow(id);
+    if (clarisaProjectId !== undefined) {
+      throw new ForbiddenException(
+        'Only an admin can change the CLARISA project of a mapping',
+      );
+    }
+    if (
+      !(await this.managesAgreement(user.sec_user_id, row.agresso_agreement_id))
+    ) {
+      throw new ForbiddenException(
+        'Only the PI or an active PI delegate of this project can change its mapping status',
+      );
+    }
+    if (
+      action === 'deactivate' &&
+      row.is_active !== false &&
+      (await this.countMonitoredResults(
+        row.agresso_agreement_id,
+        row.reporting_year,
+      )) > 0
+    ) {
+      throw new ConflictException(
+        `This project already has results for ${row.reporting_year}, so it cannot be marked as not contributing`,
+      );
+    }
+  }
+
+  /** The user is the project lead (carnet through the e-mail join) or an active delegate. */
+  private async managesAgreement(
+    userId: number,
+    agreementId: string,
+  ): Promise<boolean> {
+    if (!Number.isInteger(userId)) return false;
+    const rows: unknown[] = await this.dataSource.query(
+      `SELECT 1 AS ok
+       FROM agresso_contracts ac
+       WHERE ac.agreement_id = ?
+         AND (
+           ac.projectLeadId IN (
+             SELECT aus.carnet
+             FROM sec_users su
+             INNER JOIN alliance_user_staff aus
+               ON LOWER(TRIM(aus.email)) = LOWER(TRIM(su.email))
+             WHERE su.sec_user_id = ?
+               AND aus.carnet IS NOT NULL
+           )
+           OR EXISTS (
+             SELECT 1
+             FROM pi_delegates pd
+             WHERE pd.project_id = ac.agreement_id
+               AND pd.delegate_user_id = ?
+               AND pd.is_active = 1
+           )
+         )
+       LIMIT 1`,
+      [agreementId, userId, userId],
+    );
+    return rows.length > 0;
+  }
+
+  /**
+   * Results of the project the CGIAR Portfolio monitor counts for the year: same platforms,
+   * types and primary-contract link as its query, so the monitor's "no results" and this agree.
+   */
+  private async countMonitoredResults(
+    agreementId: string,
+    reportingYear: number,
+  ): Promise<number> {
+    const rows: { total: string | number }[] = await this.dataSource.query(
+      `SELECT COUNT(DISTINCT r.result_official_code, r.platform_code) AS total
+       FROM results r
+       INNER JOIN result_contracts rc
+         ON rc.result_id = r.result_id
+        AND rc.is_primary = 1
+        AND rc.is_active = 1
+       WHERE rc.contract_id = ?
+         AND r.report_year_id = ?
+         AND r.is_active = 1
+         AND r.is_snapshot = 0
+         AND r.deleted_at IS NULL
+         AND (r.platform_code = ? OR (r.platform_code = ? AND r.indicator_id = ?))
+         AND r.indicator_id IN (${PFM_MONITORED_INDICATOR_IDS.join(', ')})`,
+      [
+        agreementId,
+        reportingYear,
+        PFM_PLATFORM_CODE,
+        PFM_TIP_PLATFORM_CODE,
+        PFM_KNOWLEDGE_PRODUCT_INDICATOR_ID,
+      ],
+    );
+    return Number(rows[0]?.total ?? 0);
   }
 
   async activate(
