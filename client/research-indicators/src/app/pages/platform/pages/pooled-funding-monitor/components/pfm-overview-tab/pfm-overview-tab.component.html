@@ -192,7 +192,7 @@
               <ng-template pTemplate="body" let-p>
                 <tr
                   class="text-[14px]"
-                  [class]="isMarked(p) ? '!bg-[color-mix(in_srgb,var(--ac-grey-500)_6%,var(--ac-white-1))] [&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-400)]' : ''"
+                  [class]="isMarked(p) ? '!bg-[color-mix(in_srgb,var(--ac-grey-500)_12%,var(--ac-white-1))] [&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-500)]' : ''"
                   [attr.data-marked]="isMarked(p) ? 'true' : null"
                   [attr.data-testid]="'pfm-nores-row-' + p.code">
                   <td class="min-w-[6rem]">
