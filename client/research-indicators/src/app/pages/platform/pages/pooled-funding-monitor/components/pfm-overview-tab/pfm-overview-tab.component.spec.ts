@@ -468,13 +468,15 @@ describe('PfmOverviewTabComponent', () => {
       fixture.detectChanges();
     };
 
-    it('a project with an active mapping and no results gets Create result and "No results for 2026"', () => {
+    it('a project with an active mapping and no results gets Create result and "Mark as not contributing", one size each', () => {
       build(summaryWith(project('P-1', 0, { mapping: mapping() })));
       expect(q('pfm-nores-create-P-1')).not.toBeNull();
       // The label, after the header-style icon (its ligature text is aria-hidden)
       const mark = q('pfm-nores-mark-P-1')!;
       expect(mark.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden')).toBe('true');
-      expect(mark.textContent?.replace(mark.querySelector('.material-symbols-rounded')?.textContent ?? '', '').trim()).toBe('No results for 2026');
+      expect(mark.textContent?.replace(mark.querySelector('.material-symbols-rounded')?.textContent ?? '', '').trim()).toBe('Mark as not contributing');
+      // Both buttons share one two-column grid, so they have the same width
+      expect(q('pfm-nores-row-P-1')!.querySelector('[data-testid="pfm-nores-actions"]')?.classList).toContain('grid-cols-2');
       expect(q('pfm-nores-marked-P-1')).toBeNull();
     });
 
@@ -526,7 +528,7 @@ describe('PfmOverviewTabComponent', () => {
     it('a marked project stays in the folder with View comment and Reactivate instead of Create result', () => {
       build(summaryWith(project('P-1', 0, { mapping: marked }), project('P-2', 0, { mapping: mapping() })));
       expect(q('pfm-nores-row-P-1')).not.toBeNull();
-      expect(q('pfm-nores-marked-P-1')?.textContent).toContain('Marked: no results for 2026');
+      expect(q('pfm-nores-marked-P-1')?.textContent).toContain('Not contributing in 2026');
       expect(q('pfm-nores-create-P-1')).toBeNull();
       expect(q('pfm-nores-mark-P-1')).toBeNull();
       expect(q('pfm-nores-comment-P-1')).not.toBeNull();
