@@ -215,7 +215,7 @@
                     }
                   </td>
                   <td class="w-[1%] whitespace-nowrap">
-                    <div class="grid grid-cols-2 items-center gap-2" data-testid="pfm-nores-actions">
+                    <div class="flex items-center gap-2 [&>*]:min-w-[12.5rem]" data-testid="pfm-nores-actions">
                       @if (isMarked(p)) {
                         <button type="button" class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-[8px] px-[12.25px] font-['Barlow'] text-[13px] font-normal leading-none tracking-[0.03em] no-underline transition-[filter,background-color] duration-150 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ac-light-blue-300)] box-border border border-solid border-[color:var(--ac-light-blue-300)] bg-transparent text-[var(--ac-light-blue-300)] hover:bg-[var(--ac-pfm-info-bg)]" [attr.data-testid]="'pfm-nores-comment-' + p.code" [attr.aria-label]="'View the comment of ' + p.code" (click)="openNoResultsComment(p)">
                           <span class="material-symbols-rounded !text-[14px] leading-none" aria-hidden="true">chat_bubble_outline</span>View comment
