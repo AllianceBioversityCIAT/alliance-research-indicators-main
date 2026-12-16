@@ -475,8 +475,8 @@ describe('PfmOverviewTabComponent', () => {
       const mark = q('pfm-nores-mark-P-1')!;
       expect(mark.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden')).toBe('true');
       expect(mark.textContent?.replace(mark.querySelector('.material-symbols-rounded')?.textContent ?? '', '').trim()).toBe('Mark as not contributing');
-      // Every action button gets the width of the longest one, so they line up row after row
-      expect(q('pfm-nores-row-P-1')!.querySelector('[data-testid="pfm-nores-actions"]')?.className).toContain('[&>*]:min-w-[12.5rem]');
+      // With two buttons both take the width of the longest one; a lone button keeps its own width
+      expect(q('pfm-nores-row-P-1')!.querySelector('[data-testid="pfm-nores-actions"]')?.className).toContain('[&:has(>:nth-child(2))>*]:min-w-[12.5rem]');
       expect(q('pfm-nores-marked-P-1')).toBeNull();
     });
 
