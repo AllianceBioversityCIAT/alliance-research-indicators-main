@@ -451,7 +451,7 @@ export class BilateralProjectMappingService {
       )) > 0
     ) {
       throw new ConflictException(
-        `This project already has results for ${row.reporting_year}, so it cannot be marked as reporting no results`,
+        `This project already has results for ${row.reporting_year}, so it cannot be marked as not contributing`,
       );
     }
   }

@@ -471,8 +471,8 @@ export class PfmOverviewTabComponent implements OnDestroy {
     this.noResultsDialog.set(null);
     this.actions.showToast({
       severity: 'success',
-      summary: 'No results this year',
-      detail: `${dialog.project.code} is marked as reporting no results for ${this.noResultsYear()}.`
+      summary: 'Not contributing',
+      detail: `${dialog.project.code} is marked as not contributing in ${this.noResultsYear()}.`
     });
     void this.store.loadSummary();
   }
