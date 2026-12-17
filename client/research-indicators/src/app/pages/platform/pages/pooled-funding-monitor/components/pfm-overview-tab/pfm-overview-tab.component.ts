@@ -35,7 +35,7 @@ export interface PfmOverviewItem {
   label: string;
   value: number;
   color: string;
-  go?: { attention: PfmAttentionTab } | { sent: 'all' };
+  go?: { attention: PfmAttentionTab };
 }
 
 export interface PfmOverviewCard {
@@ -160,11 +160,12 @@ export class PfmOverviewTabComponent implements OnDestroy {
       {
         key: 'results',
         title: 'W3/BLTR projects mapped results reported in STAR',
+        // Owner 2026-12-17: read-only, none of its rows opens a list.
         total: sent + noSp + notFinalized,
         items: [
-          { key: 'sent', label: 'Finalized and synced with PRMS', value: sent, color: PFM_OV_COLOR.sent, go: { sent: 'all' } },
+          { key: 'sent', label: 'Finalized and synced with PRMS', value: sent, color: PFM_OV_COLOR.sent },
           { key: 'no_sp', label: 'Finalized - Not contributing to SP/A', value: noSp, color: PFM_OV_COLOR.noSp },
-          { key: 'not_sent', label: 'Not yet finalized', value: notFinalized, color: PFM_OV_COLOR.notSent, go: { attention: 'notsent' } }
+          { key: 'not_sent', label: 'Not yet finalized', value: notFinalized, color: PFM_OV_COLOR.notSent }
         ]
       },
       {
@@ -194,12 +195,7 @@ export class PfmOverviewTabComponent implements OnDestroy {
   }
 
   pickItem(item: PfmOverviewItem): void {
-    if (!item.go) return;
-    if ('attention' in item.go) {
-      this.store.setAttentionTab(item.go.attention);
-      return;
-    }
-    this.store.openSentList(null);
+    if (item.go) this.store.setAttentionTab(item.go.attention);
   }
 
   // ─── Folders ───
