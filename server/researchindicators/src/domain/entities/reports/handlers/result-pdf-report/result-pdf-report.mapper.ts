@@ -28,6 +28,7 @@ import {
   ResultPdfReportAlignmentCatalogItem,
   ResultPdfReportAlignmentLever,
   ResultPdfReportAllianceAlignmentSection,
+  ResultPdfReportScienceProgram,
   ResultPdfReportLeverSdgTarget,
   ResultPdfReportSdg,
   ResultPdfReportSdgTarget,
@@ -350,6 +351,8 @@ export type AllianceAlignmentPdfSource = {
    * second half of `effectivePoolFundingContributorSql`. Optional: none means no mapping.
    */
   poolFundingAgreementIds?: ReadonlySet<string>;
+  /** SP/As of the result's CGIAR Portfolio mapping, primary first. Optional: none means none sent. */
+  sciencePrograms?: ResultPdfReportScienceProgram[];
   /** `result_levers` at role ALIGNMENT (Portfolio 1 levers). */
   levers: ResultLever[];
   /** `result_levers` at role RESEARCH_AREAS_ALIGNMENT (Portfolio 2). */
@@ -401,6 +404,9 @@ export const mapAllianceAlignmentSection = (
     result_sdgs: isOicr
       ? []
       : source.resultSdgs.map((row) => mapSdg(row.clarisa_sdg)).filter(Boolean),
+    ...(source.sciencePrograms?.length
+      ? { cgiar_science_programs: source.sciencePrograms }
+      : {}),
   };
 
   if (isPortfolio2) {
