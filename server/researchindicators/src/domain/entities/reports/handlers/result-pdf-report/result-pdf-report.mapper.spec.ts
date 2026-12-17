@@ -427,6 +427,26 @@ describe('result-pdf-report.mapper', () => {
       expect(result.portfolio).toBeNull();
       expect(result.primary_levers).toHaveLength(1);
     });
+    it('sends the mapped SP/As as cgiar_science_programs, and leaves the key out when there are none', () => {
+      const mapped = mapAllianceAlignmentSection(
+        source({
+          sciencePrograms: [
+            { code: 'SP02', name: 'Sustainable Farming' },
+            { code: 'SP06', name: 'Climate Action' },
+          ],
+        }),
+      );
+      expect(mapped.cgiar_science_programs).toEqual([
+        { code: 'SP02', name: 'Sustainable Farming' },
+        { code: 'SP06', name: 'Climate Action' },
+      ]);
+      expect(
+        mapAllianceAlignmentSection(source({ sciencePrograms: [] })),
+      ).not.toHaveProperty('cgiar_science_programs');
+      expect(mapAllianceAlignmentSection(source({}))).not.toHaveProperty(
+        'cgiar_science_programs',
+      );
+    });
   });
 
   it('mapYesNoLabel resolves booleans and 0/1 and leaves a missing answer out', () => {

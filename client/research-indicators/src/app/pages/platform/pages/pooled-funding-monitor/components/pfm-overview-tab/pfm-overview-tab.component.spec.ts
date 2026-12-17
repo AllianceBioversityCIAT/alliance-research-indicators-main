@@ -16,6 +16,7 @@ import { signal } from '@angular/core';
 import { BilateralMappingService } from '@shared/services/bilateral-mapping.service';
 import { RolesService } from '@shared/services/cache/roles.service';
 import { ActionsService } from '@services/actions.service';
+import { statusColor } from '@shared/constants/pfm-status-colors';
 
 const ok = <T>(data: T) => ({ successfulRequest: true, data });
 
@@ -191,10 +192,10 @@ describe('PfmOverviewTabComponent', () => {
       expect(q('pfm-overview-note')?.textContent).toContain('Automatic synchronization with PRMS.');
       expect(all('pfm-overview-slice').length).toBeGreaterThan(0);
       expect(card('projects').querySelector('h2')?.textContent?.trim()).toBe('Alliance W3/BLTR projects mapped to the CGIAR Portfolio');
-      expect(card('results').querySelector('h2')?.textContent?.trim()).toBe('W3/BLTR results reported in STAR');
+      expect(card('results').querySelector('h2')?.textContent?.trim()).toBe('W3/BLTR projects mapped results reported in STAR');
       expect(card('rejection').querySelector('h2')?.textContent?.trim()).toBe('CGIAR (PRMS) QA rejection rate');
       expect(total('projects')).toBe('5');
-      // sent (12) + not sent (8)
+      // synced (12) + not contributing (0) + not yet finalized (8)
       expect(total('results')).toBe('20');
       // rejected 2 of the 12 results in PRMS
       expect(total('rejection')).toBe('2/12');
@@ -208,16 +209,18 @@ describe('PfmOverviewTabComponent', () => {
       const row = (key: string) => Array.from(q(`pfm-overview-item-${key}`)!.querySelectorAll('span')).map(x => x.textContent?.trim()).filter(Boolean);
       expect(row('with')).toEqual(['With results', '3']);
       expect(row('without')).toEqual(['No results yet', '2']);
-      expect(row('sent')).toEqual(['Submitted to CGIAR (PRMS)', '12']);
-      expect(row('not_sent')).toEqual(['Not yet submitted', '8']);
+      expect(row('sent')).toEqual(['Finalized and synced with PRMS', '12']);
+      expect(row('no_sp')).toEqual(['Finalized - Not contributing to SP/A', '0']);
+      expect(row('not_sent')).toEqual(['Not yet finalized', '8']);
       expect(row('rejected')).toEqual(['Rejected in QA', '2']);
       expect(row('not_rejected')).toEqual(['Approved or pending QA', '10']);
     });
 
-    it('"With results" and "Approved or pending QA" are plain rows, every other legend row is a button', () => {
-      expect(q('pfm-overview-item-with')?.tagName).toBe('DIV');
-      expect(q('pfm-overview-item-not_rejected')?.tagName).toBe('DIV');
-      for (const key of ['without', 'sent', 'not_sent', 'rejected']) {
+    it('"With results", "Approved or pending QA" and every results-card row are plain rows; the others are buttons', () => {
+      for (const key of ['with', 'not_rejected', 'sent', 'no_sp', 'not_sent']) {
+        expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('DIV');
+      }
+      for (const key of ['without', 'rejected']) {
         expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('BUTTON');
       }
     });
@@ -225,7 +228,9 @@ describe('PfmOverviewTabComponent', () => {
     it('slice colours are the mockup tokens, card by card', () => {
       const strokes = (key: string) => Array.from(card(key).querySelectorAll('[data-testid="pfm-overview-slice"]')).map(c => c.getAttribute('stroke'));
       expect(strokes('projects')).toEqual([PFM_OV_COLOR.withResults, PFM_OV_COLOR.noResults]);
-      expect(strokes('results')).toEqual([PFM_OV_COLOR.sent, PFM_OV_COLOR.notSent]);
+      expect(strokes('results')).toEqual([PFM_OV_COLOR.sent, PFM_OV_COLOR.noSp, PFM_OV_COLOR.notSent]);
+      // Not contributing wears the No SP contribution status colour, as its table tag does
+      expect(PFM_OV_COLOR.noSp).toBe(statusColor({ mapping: 'No SP contribution' }));
       expect(strokes('rejection')).toEqual([PFM_OV_COLOR.rejectedCard, PFM_OV_COLOR.notRejected]);
       // 'Approved or pending QA' is the navy of the other 'all good' slices, not the empty grey
       expect(PFM_OV_COLOR.notRejected).toBe(PFM_OV_COLOR.sent);
@@ -242,9 +247,36 @@ describe('PfmOverviewTabComponent', () => {
 
     it('a donut slice is its share of the total, starting at 12 o\'clock', () => {
       const slices = Array.from(card('results').querySelectorAll('[data-testid="pfm-overview-slice"]'));
-      // 12 of 20 = 60 %, then 8 of 20 = 40 % starting after the first
-      expect(slices.map(s => s.getAttribute('stroke-dasharray'))).toEqual(['60 40', '40 60']);
-      expect(slices.map(s => s.getAttribute('stroke-dashoffset'))).toEqual(['25', '-35']);
+      // 12 of 20 = 60 %, then 0 %, then 8 of 20 = 40 % starting after the first
+      expect(slices.map(s => s.getAttribute('stroke-dasharray'))).toEqual(['60 40', '0 100', '40 60']);
+      expect(slices.map(s => s.getAttribute('stroke-dashoffset'))).toEqual(['25', '-35', '-35']);
+    });
+
+    it('results card: synced, approved but not contributing, and everything else not yet finalized', () => {
+      // 25 results: 12 in PRMS, 3 approved and answered "No", 10 left (draft, submitted, or contribution not filled)
+      fixture.componentRef.setInput(
+        'summary',
+        baseSummary({
+          pipeline: { ...baseSummary().pipeline, total: 25, out_of_scope: 5 },
+          journey: { ...baseSummary().journey!, answer: { not_answered: 1, contributes: 4, no_sp: 3 } }
+        })
+      );
+      fixture.detectChanges();
+      const row = (key: string) => Array.from(q(`pfm-overview-item-${key}`)!.querySelectorAll('span')).map(x => x.textContent?.trim()).filter(Boolean);
+      expect(total('results')).toBe('25');
+      expect(row('sent')).toEqual(['Finalized and synced with PRMS', '12']);
+      expect(row('no_sp')).toEqual(['Finalized - Not contributing to SP/A', '3']);
+      expect(row('not_sent')).toEqual(['Not yet finalized', '10']);
+      const dash = Array.from(card('results').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => Number(s.getAttribute('stroke-dasharray')!.split(' ')[0]));
+      expect(dash).toEqual([48, 12, 40]);
+    });
+
+    it('results card on an older server without the journey: nothing is counted as not contributing', () => {
+      fixture.componentRef.setInput('summary', baseSummary({ journey: undefined }));
+      fixture.detectChanges();
+      expect(q('pfm-overview-item-no_sp')?.textContent).toContain('0');
+      expect(q('pfm-overview-item-not_sent')?.textContent).toContain('8');
+      expect(total('results')).toBe('20');
     });
 
     it('an empty card draws no share (no division by zero)', () => {
@@ -257,6 +289,7 @@ describe('PfmOverviewTabComponent', () => {
       );
       const dashes = Array.from(card('rejection').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'));
       expect(dashes).toEqual(['0 100', '0 100']);
+      expect(Array.from(card('results').querySelectorAll('[data-testid="pfm-overview-slice"]')).map(s => s.getAttribute('stroke-dasharray'))).toEqual(['0 100', '0 100', '0 100']);
     });
 
     it('older servers without the journey: the projects card is counted from the portfolio projects', () => {
@@ -278,11 +311,6 @@ describe('PfmOverviewTabComponent', () => {
       expect(store.attentionTab()).toBe('nores');
     });
 
-    it('"Not yet sent" opens the not-sent folder', () => {
-      q('pfm-overview-item-not_sent')!.click();
-      expect(store.attentionTab()).toBe('notsent');
-    });
-
     it('"Rejected in QA" opens the rejected folder, which loads its list', async () => {
       q('pfm-overview-item-rejected')!.click();
       await settle();
@@ -290,21 +318,11 @@ describe('PfmOverviewTabComponent', () => {
       expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected' }));
     });
 
-    it('"Submitted to CGIAR (PRMS)" opens Stats with the sent list unfiltered', async () => {
-      const spy = jest.spyOn(store, 'openSentList');
-      q('pfm-overview-item-sent')!.click();
-      expect(spy).toHaveBeenCalledWith(null);
-      await settle();
-      expect(store.tab()).toBe('stats');
-      expect(store.sentOpen()).toBe(true);
-      expect(store.sentFilter()).toBeNull();
-      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: null, page: 1 }));
-    });
-
-    it('"With results" and "Approved or pending QA" do nothing', () => {
+    it('"With results", "Approved or pending QA" and the results-card rows do nothing', () => {
+      const openSentList = jest.spyOn(store, 'openSentList');
       const before = { tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() };
-      q('pfm-overview-item-with')!.click();
-      q('pfm-overview-item-not_rejected')!.click();
+      for (const key of ['with', 'not_rejected', 'sent', 'no_sp', 'not_sent']) q(`pfm-overview-item-${key}`)!.click();
+      expect(openSentList).not.toHaveBeenCalled();
       expect({ tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() }).toEqual(before);
     });
 
@@ -529,10 +547,26 @@ describe('PfmOverviewTabComponent', () => {
       build(summaryWith(project('P-1', 0, { mapping: marked }), project('P-2', 0, { mapping: mapping() })));
       expect(q('pfm-nores-row-P-1')).not.toBeNull();
       expect(q('pfm-nores-marked-P-1')?.textContent).toContain('Not contributing in 2026');
+      // Darker than the grey wash of its row, so the tag still stands out
+      expect(q('pfm-nores-marked-P-1')?.className).toContain('bg-[var(--ac-grey-300)]');
+      expect(q('pfm-nores-marked-P-1')?.className).toContain('text-[var(--ac-grey-800)]');
       expect(q('pfm-nores-create-P-1')).toBeNull();
       expect(q('pfm-nores-mark-P-1')).toBeNull();
       expect(q('pfm-nores-comment-P-1')).not.toBeNull();
       expect(q('pfm-nores-reactivate-P-1')).not.toBeNull();
+    });
+
+    it('a marked row is greyed out with a grey bar down the left; an unmarked row is not', () => {
+      build(summaryWith(project('P-1', 0, { mapping: marked }), project('P-2', 0, { mapping: mapping() })));
+      const markedRow = q('pfm-nores-row-P-1')!;
+      expect(markedRow.getAttribute('data-marked')).toBe('true');
+      expect(markedRow.className).toContain('text-[14px]');
+      expect(markedRow.className).toContain('!bg-[color-mix(in_srgb,var(--ac-grey-500)_12%,var(--ac-white-1))]');
+      expect(markedRow.className).toContain('[&>td:first-child]:shadow-[inset_3px_0_0_0_var(--ac-grey-500)]');
+      const plainRow = q('pfm-nores-row-P-2')!;
+      expect(plainRow.getAttribute('data-marked')).toBeNull();
+      expect(plainRow.className).toContain('text-[14px]');
+      expect(plainRow.className).not.toContain('--ac-grey-500');
     });
 
     it('View comment shows the justification, who marked it and when', async () => {

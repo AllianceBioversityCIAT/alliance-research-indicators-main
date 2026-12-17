@@ -70,6 +70,7 @@ describe('ResultPdfReportService', () => {
     postData: jest.fn(),
     renderPdf: jest.fn(),
   };
+  const dataSourceQuery = jest.fn();
   const reportMsApp = {
     getPdfReport: jest.fn(),
   };
@@ -112,6 +113,7 @@ describe('ResultPdfReportService', () => {
     strategicObjectiveRepo.find.mockResolvedValue([]);
     impactOutcomeRepo.find.mockResolvedValue([]);
     bilateralMappingRepo.find.mockResolvedValue([]);
+    dataSourceQuery.mockResolvedValue([]);
     indicatorSectionRegistry.buildSections.mockResolvedValue({});
   };
 
@@ -131,6 +133,7 @@ describe('ResultPdfReportService', () => {
         {
           provide: DataSource,
           useValue: {
+            query: dataSourceQuery,
             getRepository: jest.fn((entity) => {
               if (entity === ResultContract) return contractRepo;
               if (entity === ResultLever) return leverRepo;
@@ -454,6 +457,42 @@ describe('ResultPdfReportService', () => {
     await service.buildReport(10, PdfTemplates.CAP_SHARING);
 
     expect(bilateralMappingRepo.find).not.toHaveBeenCalled();
+  });
+
+  it("sends the SP/As of the result's CGIAR Portfolio mapping, primary first, with their CLARISA names", async () => {
+    mockReportDependencies();
+    dataSourceQuery.mockResolvedValue([
+      { code: 'SP06', role: 'CONTRIBUTING', name: 'Climate Action' },
+      { code: 'SP02', role: 'PRIMARY', name: 'Sustainable Farming' },
+    ]);
+    reportMsApp.getPdfReport.mockResolvedValue('url');
+
+    await service.buildReport(10, PdfTemplates.POLICY_CHANGE);
+
+    const [sql, params] = dataSourceQuery.mock.calls[0];
+    expect(params).toEqual([10]);
+    // Only a result that answered Yes, read from the newest alignment of the result-year
+    expect(sql).toContain('pfa.has_contribution = 1');
+    expect(sql).toContain('sp.is_active = 1');
+    expect(sql).toContain('clarisa_science_programs');
+    expect(
+      reportMsApp.getPdfReport.mock.calls[0][2].alliance_alignment
+        .cgiar_science_programs,
+    ).toEqual([
+      { code: 'SP02', name: 'Sustainable Farming' },
+      { code: 'SP06', name: 'Climate Action' },
+    ]);
+  });
+
+  it('leaves cgiar_science_programs out when the result has no mapped SP/A', async () => {
+    mockReportDependencies();
+    reportMsApp.getPdfReport.mockResolvedValue('url');
+
+    await service.buildReport(10, PdfTemplates.CAP_SHARING);
+
+    expect(
+      reportMsApp.getPdfReport.mock.calls[0][2].alliance_alignment,
+    ).not.toHaveProperty('cgiar_science_programs');
   });
 
   it('throws BadRequestException for unsupported report names', async () => {

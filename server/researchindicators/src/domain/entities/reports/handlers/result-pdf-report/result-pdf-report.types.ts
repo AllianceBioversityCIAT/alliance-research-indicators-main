@@ -130,10 +130,22 @@ export type ResultPdfReportAlignmentCatalogItem = {
   description?: string;
 };
 
+/** A CGIAR Science Program / Accelerator, printed as "SP02 - Sustainable Farming". */
+export type ResultPdfReportScienceProgram = {
+  code: string;
+  name: string;
+};
+
 export type ResultPdfReportAllianceAlignmentSection = {
   indicator_id: number;
   portfolio: ResultPdfReportPortfolio | null;
   contracts: ResultPdfReportAlignmentContract[];
+  /**
+   * The SP/As of the result's CGIAR Portfolio mapping, primary first. Sent only when the
+   * result answered Yes to contributing and named at least one; the PDF prints them under
+   * "Mapped Science Program / Accelerator" (results from 2026 on).
+   */
+  cgiar_science_programs?: ResultPdfReportScienceProgram[];
   result_sdgs: ResultPdfReportSdg[];
   /** Portfolio 1 */
   primary_levers?: ResultPdfReportAlignmentLever[];

@@ -32,6 +32,13 @@ import {
   mapIpRightsSection,
   mapPartnersSection,
 } from './result-pdf-report.mapper';
+import { ResultPdfReportScienceProgram } from './result-pdf-report.types';
+import {
+  ALIGNMENT_ID_SQL,
+  SP_CATALOG_JOIN_SQL,
+  SpJson,
+  splitSciencePrograms,
+} from '../../../pooled-funding-monitor/repositories/pooled-funding-monitor.repository';
 import { ResultPdfIndicatorSectionRegistry } from './indicator-sections/result-pdf-indicator-section.registry';
 import { PdfViewerService } from '../../../../tools/pdf-viewer/pdf-viewer.service';
 import { PdfTemplates } from '../../../../tools/pdf-viewer/enums/pdf-templates.enum';
@@ -94,6 +101,7 @@ export class ResultPdfReportService {
       leverByDepartmentId,
       indicatorSections,
       poolFundingAgreementIds,
+      sciencePrograms,
     ] = await Promise.all([
       this.findPortfolio(metadata.report_year),
       this.buildLeverLookupByDepartment(contractsWithAgresso),
@@ -102,6 +110,7 @@ export class ResultPdfReportService {
         metadata.indicator_id,
       ),
       this.findMappedAgreementIds(contractsWithAgresso),
+      this.findMappedSciencePrograms(resultId),
     ]);
     const alignmentRows = await this.findAlignmentRows(resultId, portfolio);
 
@@ -115,6 +124,7 @@ export class ResultPdfReportService {
         portfolio,
         contracts: contractsWithAgresso,
         poolFundingAgreementIds,
+        sciencePrograms,
         ...alignmentRows,
         bucketUrl: this.appConfig.BUCKET_URL,
         leverByDepartmentId,
@@ -191,6 +201,38 @@ export class ResultPdfReportService {
         select: { agresso_agreement_id: true },
       });
     return new Set(mappings.map((row) => row.agresso_agreement_id));
+  }
+
+  /**
+   * The SP/As the result's CGIAR Portfolio mapping names, primary first. Read the way the
+   * Pooled Funding Monitor reads them: from the newest active alignment of the result-year,
+   * on the live row or its approved version (approval moves the alignment to the version).
+   * Empty unless the result answered Yes to contributing.
+   */
+  private async findMappedSciencePrograms(
+    resultId: number,
+  ): Promise<ResultPdfReportScienceProgram[]> {
+    const rows: SpJson[] = await this.dataSource.query(
+      `SELECT sp.sp_code AS code,
+              sp.sp_role AS role,
+              csp.name AS name,
+              csp.color AS color,
+              csp.category AS category
+         FROM results r
+         INNER JOIN result_pool_funding_alignment pfa
+           ON pfa.id = ${ALIGNMENT_ID_SQL}
+          AND pfa.has_contribution = 1
+         INNER JOIN result_pool_funding_alignment_sp sp
+           ON sp.alignment_id = pfa.id
+          AND sp.is_active = 1
+         ${SP_CATALOG_JOIN_SQL}
+        WHERE r.result_id = ?`,
+      [resultId],
+    );
+    const { primary, contributing } = splitSciencePrograms(rows ?? []);
+    return [primary, ...contributing]
+      .filter(Boolean)
+      .map((sp) => ({ code: sp.code, name: sp.name }));
   }
 
   /** Same rule as `get_portfolio_id_by_result`: the active portfolio spanning the reporting year. */
