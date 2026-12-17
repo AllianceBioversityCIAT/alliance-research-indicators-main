@@ -334,7 +334,8 @@ describe('PooledFundingMonitorComponent', () => {
     await flush();
 
     // Folder tabs only name a list ("Synced … rejected in CGIAR (PRMS) QA"); what may not exist is a button that syncs.
-    const buttons = Array.from(el.querySelectorAll('button:not([role="tab"])')).map(b => b.textContent ?? '');
+    // Likewise a donut legend row only opens the list it names ("Finalized and synced with PRMS").
+    const buttons = Array.from(el.querySelectorAll('button:not([role="tab"]):not([data-testid^="pfm-overview-item-"])')).map(b => b.textContent ?? '');
     expect(buttons.some(t => /sync/i.test(t))).toBe(false);
     expect(el.textContent).not.toMatch(/Sync now/i);
     expect(el.textContent).not.toMatch(/PRMS sync:/i);
