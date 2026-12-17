@@ -2105,3 +2105,18 @@ T-25/T-26 remain blocked until he answers.
   - done: 26 of 29 tasks;
   - T-21 parked (Héctor);
   - T-25 and T-26 blocked on Q-13 (asked of Manuel 2026-12-15).
+
+### Navigation moved to the top navbar (2026-12-16, owner)
+- **Finding (owner):** the mockup puts *Institutional Indicators* in the top navbar (`Home · Projects · Results Center · Results Dashboard · Institutional Indicators`), but T-13 built a sidebar group.
+- **Cause:** at specify time I read D-8's "new top-level item" as a top-level **sidebar** group (R-RPT-019, design §2.2). No Reviewer and no visual review compared the global navigation with the mockup header; the visual checks were per screen. Same family as the child-4 kaizen lesson 1 (layout fidelity).
+- **Owner decision** (chat): *"sí, muévelo al navbar y quítalo del sidebar"*.
+- **Execute-time spec edit:** R-RPT-019 details + AC.1 and design §2.2 amended (navbar option, prefix-active, sidebar group removed). No requirement meaning changes beyond the placement the owner set; recorded here and carried to the Reviewer as a named conformance check.
+- **Work item:** a correction to T-13's surface, run as **T-13a** through the triad (client only).
+
+### T-13a delivered + mockup alignment of the report home header (2026-12-17, owner)
+- **Navbar move (T-13a):** *Institutional Indicators* is a navbar option (`/institutional-indicators/report-kpis`, prefix-active on KPI pages); the sidebar group is removed. `matchOptionsFor` accepts `string | undefined` (NG5 under `strictTemplates`, seen by the owner on `ng serve`).
+- **Tab bar (owner, from the mockup):** new `institutional-indicators-shell` with the mockup sub-navigation. Only *Report KPIs* today; a new tab is one entry in `tabs` plus a child route. Both KPI routes are now children of the shell; URLs unchanged.
+- **Section header hidden on these pages:** opt-in route flag `data.hideSectionHeader` read by `platform.component` (only this route sets it). Also read on init — the first `NavigationEnd` of a reload/deep link fires before the subscription, which the owner caught on Dev-local after the first version passed its tests.
+- **Year strip (owner, from the mockup):** navy selected pill with green *Open* tag, next year tagged *Opens Jan 1, <year>* (was *Not open yet*; R-RPT-003 amended), note *Closed years are read-only.*, label in Space Grotesk navy.
+- **Evidence:** full client suite run: only `app.routes.spec.ts` (updated for the nested routes, 30/30) and `ods-field.spec` (0 failed tests, passes alone — known runner flake) were red. Platform hide tests (route change + direct load) observed RED with the condition / init sync removed, GREEN restored (K-004). Spec type-check: no errors in the touched files.
+- **Owner HITL** (chat, local): *"ya está haz commit"*. No separate Reviewer round was run for this cut.

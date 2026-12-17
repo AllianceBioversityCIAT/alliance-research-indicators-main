@@ -126,7 +126,7 @@ client/research-indicators/e2e/             # Playwright (D-12, §10)
 ```
 
 - Route `institutional-indicators/report-kpis` and `institutional-indicators/report-kpis/:year/:kpiYearId`, lazy `loadComponent`, no role guard (every signed-in user, D-9). They sit under the platform shell's existing auth guard.
-- Sidebar: a new top-level group **Institutional Indicators** with the item **Report KPIs**. It is **not** behind `canAccessOdsAdmin()` (`alliance-sidebar.component.ts:124`).
+- Navigation (**amended 2026-12-16, owner**): a fifth top navbar option **Institutional Indicators** → `/institutional-indicators/report-kpis` in `alliance-navbar.component.ts` `options`, after *Results Dashboard*, as the mockup header shows. It matches by prefix so it stays active on `…/report-kpis/:year/:kpiYearId`. No role check. The sidebar group T-13 added is removed. *Was: a sidebar group, a misreading of D-8 "top-level" at specify time.*
 - The KPI-setup pickers move or are re-exported for reuse. `KpiUnitPickerComponent` and `UnitBrowseDialogComponent` live in `pages/platform/pages/administration/ods-admin/kpi-setup/components/` (path corrected 2026-12-10; `find client/research-indicators/src/app -name 'kpi-unit-picker*'`). They gain an `excludeIds` input so the report's own unit cannot be picked. Their KPI setup consumers stay unchanged.
 
 ---

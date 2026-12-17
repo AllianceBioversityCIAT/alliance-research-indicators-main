@@ -54,8 +54,7 @@
       background-color: var(--sidebar-option-logout-selected-bg) !important;
     }
 
-    .administration-block--collapsed,
-    .indicators-block--collapsed {
+    .administration-block--collapsed {
       padding: 0 0 8px;
       gap: 0;
       box-sizing: border-box;
@@ -254,10 +253,7 @@
     }
   }
 
-  // `.indicators-block` is the Institutional Indicators group (kpi-reporting T-13): same look, but its own
-  // class so the Administration block stays the only thing `.administration-block` selects.
-  .administration-block,
-  .indicators-block {
+  .administration-block {
     align-self: stretch;
 
     .admin-parent {

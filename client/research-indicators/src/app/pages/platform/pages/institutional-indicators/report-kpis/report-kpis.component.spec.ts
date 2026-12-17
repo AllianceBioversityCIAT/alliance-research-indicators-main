@@ -585,11 +585,12 @@ describe('ReportKpisComponent (T-14)', () => {
   });
 
   describe('R-RPT-003 year strip', () => {
-    it('tags Open / Closed / Not open yet, and the next year cannot be picked', async () => {
+    it('tags Open / Closed / Opens Jan 1, <year>, and the next year cannot be picked', async () => {
       await mount({ mine: [], isEditor: false });
       expect(text('year-tag-2026')).toBe('Open');
       expect(text('year-tag-2025')).toBe('Closed');
-      expect(text('year-tag-2027')).toBe('Not open yet');
+      expect(text('year-tag-2027')).toBe('Opens Jan 1, 2027');
+      expect(text('year-strip-note')).toBe('Closed years are read-only.');
       const toggle = (id: string) => el(id)?.closest('p-togglebutton')?.querySelector('button') as HTMLButtonElement;
       expect(toggle('year-2027').classList.contains('p-disabled')).toBe(true);
       expect(toggle('year-2026').getAttribute('data-p-checked')).toBe('true');

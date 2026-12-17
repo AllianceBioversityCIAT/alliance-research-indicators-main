@@ -1,0 +1,45 @@
+// @akili-spec institutional-performance/kpi-reporting T-13a — tab bar from the mockup ("Dashboard · Report KPIs"), tokens only.
+:host {
+  display: block;
+  width: 100%;
+}
+
+.ii-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 42px;
+  padding: 0 18px;
+  background: var(--ac-white-1);
+  border-bottom: 1px solid var(--ac-grey-200);
+}
+
+.ii-tabs__tab {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 3px 16px 0;
+  box-sizing: border-box;
+  border-bottom: 3px solid transparent;
+  color: var(--ac-grey-800);
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ac-primary-blue-400);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-pfm-info-fg);
+    outline-offset: -2px;
+  }
+}
+
+// Active is not colour-only: underline + weight (NFR-RPT-004).
+.ii-tabs__tab--active {
+  border-bottom-color: var(--ac-light-blue-400);
+  color: var(--ac-primary-blue-400);
+  font-weight: 600;
+}

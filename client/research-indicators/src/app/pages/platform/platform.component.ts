@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { AllianceNavbarComponent } from '@components/alliance-navbar/alliance-navbar.component';
 import { AllianceSidebarComponent } from '@components/alliance-sidebar/alliance-sidebar.component';
 import { SectionHeaderComponent } from '@components/section-header/section-header.component';
@@ -22,11 +22,20 @@ export default class PlatformComponent implements OnInit, OnDestroy {
   private readonly scrollService = inject(ScrollToTopService);
   cache = inject(CacheService);
   public readonly errorState = signal<Error | null>(null);
+  /**
+   * @akili-spec institutional-performance/kpi-reporting T-13a — opt-in per route (`data.hideSectionHeader`), for
+   * sections that draw their own sub-navigation (Institutional Indicators tab bar). Every other route keeps the header.
+   */
+  readonly hideSectionHeader = signal(false);
 
   ngOnInit(): void {
+    // On a reload or a direct URL, the first NavigationEnd fires before this subscription exists: read the
+    // already-active route now, or the header stays visible until the next navigation.
+    this.syncSectionHeader();
     this.routerSubscription = this.router.events.pipe(filter(event => event instanceof NavigationEnd)).subscribe({
       next: () => {
         this.scrollService.scrollContentToTop('content');
+        this.syncSectionHeader();
         this.errorState.set(null); // Reset the error state on successful navigation
       },
       error: (err: Error) => {
@@ -34,6 +43,18 @@ export default class PlatformComponent implements OnInit, OnDestroy {
         console.error('Error in the router subscription:', err);
       }
     });
+  }
+
+  private syncSectionHeader(): void {
+    this.hideSectionHeader.set(PlatformComponent.routeHidesSectionHeader(this.router.routerState?.snapshot?.root));
+  }
+
+  /** True when any route on the active branch sets `data.hideSectionHeader` (a parent flag covers its children). */
+  static routeHidesSectionHeader(root: ActivatedRouteSnapshot | null | undefined): boolean {
+    for (let route = root ?? null; route; route = route.firstChild) {
+      if (route.data?.['hideSectionHeader'] === true) return true;
+    }
+    return false;
   }
 
   ngOnDestroy(): void {

@@ -96,8 +96,19 @@ export class AllianceNavbarComponent implements OnInit, AfterViewInit, OnDestroy
     { label: 'Home', path: '/home', underConstruction: false },
     { label: 'Projects', path: '/projects', underConstruction: false },
     { label: 'Results Center', path: '/results-center', underConstruction: false, disabled: false },
-    { label: 'Results Dashboard', path: '/dashboard', underConstruction: false }
+    { label: 'Results Dashboard', path: '/dashboard', underConstruction: false },
+    // @akili-spec institutional-performance/kpi-reporting T-13a — R-RPT-019: every signed-in user, no role check.
+    { label: 'Institutional Indicators', path: '/institutional-indicators/report-kpis', underConstruction: false }
   ];
+
+  // Options that stay active on nested routes (e.g. /report-kpis/:year/:kpiYearId), matched by path prefix.
+  private readonly prefixMatchPaths = new Set(['/projects', '/institutional-indicators/report-kpis']);
+  readonly prefixPathMatch: IsActiveMatchOptions = { paths: 'subset', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' };
+
+  matchOptionsFor(path: string | undefined): IsActiveMatchOptions | { exact: boolean } {
+    if (path === '/projects') return { exact: false };
+    return path && this.prefixMatchPaths.has(path) ? this.prefixPathMatch : this.exactPathMatch;
+  }
 
   // Exact on the path only: Results Center writes its filters to the query string,
   // and `{ exact: true }` would also require the query params to match the bare link.

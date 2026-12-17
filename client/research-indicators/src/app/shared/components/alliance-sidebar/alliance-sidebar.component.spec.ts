@@ -1086,48 +1086,22 @@ describe('AllianceSidebarComponent KPI setup item (R-KPI-024)', () => {
     expect(kpiHrefs(collapsed.nativeElement)).toEqual([]);
   });
 
-  // @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019 AC.1, D-RPT-9, P-14.
-  // Asserted in the rendered DOM. NONE holds no admin role at all: only that can show the item is open to everyone.
-  describe('Institutional Indicators group (open to every signed-in user)', () => {
-    const REPORT_HREF = '/institutional-indicators/report-kpis';
-    const reportLink = (root: ParentNode) => root.querySelector(`a[href="${REPORT_HREF}"]`);
-
-    it('shows Report KPIs, expanded, to a user with no admin role and no Administration block', async () => {
-      const fixture = await render(NONE, false);
-      const root = fixture.nativeElement as HTMLElement;
-      expect(root.textContent).toContain('Institutional Indicators');
-      expect(reportLink(root)?.textContent).toContain('Report KPIs');
-      expect(root.querySelector('.administration-block')).toBeNull();
-      expect(root.textContent).not.toContain('ODS Admin');
-    });
-
-    it('offers the group in the collapsed sidebar too, to a user with no admin role', async () => {
-      const fixture = await render(NONE, true);
-      const root = fixture.nativeElement as HTMLElement;
-      expect(root.querySelector('button.admin-parent--collapsed[aria-label="Institutional Indicators"]')).not.toBeNull();
-    });
-
+  // @akili-spec institutional-performance/kpi-reporting T-13a — R-RPT-019: navigation moved to the top navbar.
+  describe('Institutional Indicators is not in the sidebar (moved to the navbar)', () => {
     it.each([
-      ['ODS Admin', ODS_ADMIN],
-      ['System Admin', SYSTEM_ADMIN],
-      ['Center Admin', CENTER_ADMIN]
-    ])('%s sees Report KPIs as well, and the ODS Admin links are unchanged', async (_name, access) => {
-      const fixture = await render(access, false);
-      const root = fixture.nativeElement as HTMLElement;
-      expect(reportLink(root)?.textContent).toContain('Report KPIs');
-      expect(kpiHrefs(root)).toEqual(access.ods ? ODS_HREFS : []);
-    });
-
-    it('keeps Institutional Indicators out of the role-gated administration groups', async () => {
-      const fixture = await render(SYSTEM_ADMIN, false);
-      const component = fixture.componentInstance;
-      expect(component.administrationGroups().map(g => g.id)).toEqual(['center-admin', 'ods-admin', 'system-admin']);
-      expect(component.institutionalIndicatorGroups()).toEqual([
-        expect.objectContaining({
-          id: 'institutional-indicators',
-          children: [expect.objectContaining({ label: 'Report KPIs', link: REPORT_HREF })]
-        })
-      ]);
+      ['a plain user', NONE],
+      ['an ODS admin', ODS_ADMIN]
+    ])('does not render Institutional Indicators or Report KPIs for %s, expanded or collapsed', async (_name, access) => {
+      const expanded = await render(access, false);
+      const root = expanded.nativeElement as HTMLElement;
+      expect(root.textContent).not.toContain('Institutional Indicators');
+      expect(root.querySelector('a[href="/institutional-indicators/report-kpis"]')).toBeNull();
+      expanded.destroy();
+      TestBed.resetTestingModule();
+      const collapsed = await render(access, true);
+      const croot = collapsed.nativeElement as HTMLElement;
+      expect(croot.querySelector('[aria-label="Institutional Indicators"]')).toBeNull();
+      expect(croot.textContent).not.toContain('Institutional Indicators');
     });
   });
 });
