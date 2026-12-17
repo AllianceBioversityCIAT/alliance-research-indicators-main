@@ -13,6 +13,7 @@ import {
   ApiBody,
   ApiOperation,
   ApiParam,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { SetUpInterceptor } from '../../shared/Interceptors/setup.interceptor';
@@ -114,6 +115,20 @@ export class ResultStatusWorkflowController {
       'Rejects with 409 Conflict when the target result is synced from an ' +
       'external platform (TIP/PRMS/AICCRA) — status changes are only ' +
       'permitted for STAR-origin results.',
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Status changed. `data.prms_sync_triggered` is true only when the ' +
+      'transition target is Approved and a background PRMS push was started.',
+    schema: {
+      properties: {
+        data: {
+          type: 'object',
+          properties: { prms_sync_triggered: { type: 'boolean' } },
+        },
+      },
+    },
   })
   async changeStatus(
     @Body() body: AditionalDataChangeStatusDto,

@@ -54,11 +54,18 @@ import {
  * import (child guide §4). That gate lives in `entities.module.spec.ts`.
  */
 describe('ResultPrmsSyncController', () => {
-  const mutationRoles = [
+  // @akili-spec changes/prms-auto-sync R-PAS-005: POST is admin-only, GET keeps CONTRIBUTOR.
+  const postRoles = [SecRolesEnum.CENTER_ADMIN, SecRolesEnum.SYSTEM_ADMIN];
+  const getRoles = [
     SecRolesEnum.CONTRIBUTOR,
     SecRolesEnum.CENTER_ADMIN,
     SecRolesEnum.SYSTEM_ADMIN,
   ];
+  const expectedRoles = {
+    sync: postRoles,
+    getStatus: getRoles,
+    getHistory: getRoles,
+  } as const;
   const reflector = new Reflector();
   const sync = jest.fn();
   const getStatus = jest.fn();
@@ -100,7 +107,7 @@ describe('ResultPrmsSyncController', () => {
         const roles = reflector.get<SecRolesEnum[]>(ROLES_KEY, fn);
         const owners = Reflect.getMetadata(RESULT_OWNER_KEY, fn);
 
-        expect(roles).toEqual(mutationRoles);
+        expect(roles).toEqual(expectedRoles[handler]);
         expect(owners).toBeDefined();
         expect(guards).toContain(RolesGuard);
         expect(guards).toContain(ResultOwnerGuard);
@@ -258,9 +265,21 @@ describe('ResultPrmsSyncController', () => {
       expect(history.guards).toContain(ResultOwnerGuard);
       expect(history.guards).toContain(RolesGuard);
       expect(history.roles).toEqual(status.roles);
-      expect(history.roles).toEqual(mutationRoles);
+      expect(history.roles).toEqual(getRoles);
       expect(history.owners).toEqual(status.owners);
       expect(history.owners).toBeDefined();
+    });
+
+    it('keeps CONTRIBUTOR on GET and off POST (R-PAS-005)', () => {
+      const rolesOf = (handler: 'sync' | 'getStatus' | 'getHistory') =>
+        reflector.get<SecRolesEnum[]>(
+          ROLES_KEY,
+          ResultPrmsSyncController.prototype[handler],
+        );
+
+      expect(rolesOf('sync')).not.toContain(SecRolesEnum.CONTRIBUTOR);
+      expect(rolesOf('getStatus')).toContain(SecRolesEnum.CONTRIBUTOR);
+      expect(rolesOf('getHistory')).toContain(SecRolesEnum.CONTRIBUTOR);
     });
 
     it('denies a caller whose roles contain none of the three (403)', () => {
@@ -571,6 +590,7 @@ describe('ResultPrmsSyncController', () => {
     let loadGateSnapshot: jest.Mock;
     let claimAttempt: jest.Mock;
     let ingest: jest.Mock;
+    let insertRefusedByStarGate: jest.Mock;
     let gateController: ResultPrmsSyncController;
 
     beforeEach(async () => {
@@ -581,6 +601,7 @@ describe('ResultPrmsSyncController', () => {
         .spyOn(LoggerUtil.prototype, '_warn')
         .mockImplementation(() => undefined);
       loadGateSnapshot = jest.fn().mockResolvedValue(eligibleSnapshot);
+      insertRefusedByStarGate = jest.fn();
       claimAttempt = jest.fn().mockResolvedValue({
         kind: 'claimed',
         attemptId: 9,
@@ -606,7 +627,7 @@ describe('ResultPrmsSyncController', () => {
           loadGateSnapshot,
           claimAttempt,
           settleIfInFlight: jest.fn().mockResolvedValue('settled'),
-          insertRefusedByStar: jest.fn(),
+          insertRefusedByStar: insertRefusedByStarGate,
         } as unknown as ResultPrmsSyncLogRepository,
         {
           loadByResultId: jest.fn().mockResolvedValue({ result_id: 42 }),
@@ -691,6 +712,27 @@ describe('ResultPrmsSyncController', () => {
 
       expect(response.status).toBe(HttpStatus.CONFLICT);
       expect(data.gate_entry_id).toBe('not_already_synced');
+    });
+
+    // @akili-spec changes/prms-auto-sync
+    it('refuses a live row with 409 must_be_version, attempt_number null, no Normalizer call and no log row', async () => {
+      loadGateSnapshot.mockResolvedValue({
+        ...eligibleSnapshot,
+        is_snapshot: false,
+      });
+
+      const response = await gateController.sync();
+      const data = response.data as {
+        gate_entry_id?: string | null;
+        attempt_number: number | null;
+      };
+
+      expect(response.status).toBe(HttpStatus.CONFLICT);
+      expect(data.gate_entry_id).toBe('must_be_version');
+      expect(data.attempt_number).toBeNull();
+      expect(ingest).not.toHaveBeenCalled();
+      expect(claimAttempt).not.toHaveBeenCalled();
+      expect(insertRefusedByStarGate).not.toHaveBeenCalled();
     });
 
     it('returns gate_entry_id null when the 409 is a claim collision', async () => {

@@ -176,11 +176,13 @@ export class ResultPrmsSyncController {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     description: PRMS_SYNC_HTTP_DESCRIPTIONS.transportOrRetryable,
   })
-  @Roles(
-    SecRolesEnum.CONTRIBUTOR,
-    SecRolesEnum.CENTER_ADMIN,
-    SecRolesEnum.SYSTEM_ADMIN,
-  )
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description:
+      'Only a Center Admin or System Admin can send a result to PRMS manually',
+  })
+  // @akili-spec changes/prms-auto-sync R-PAS-005: manual sync is admin-only.
+  @Roles(SecRolesEnum.CENTER_ADMIN, SecRolesEnum.SYSTEM_ADMIN)
   @ResultOwner()
   @UseGuards(RolesGuard, ResultOwnerGuard)
   async sync() {

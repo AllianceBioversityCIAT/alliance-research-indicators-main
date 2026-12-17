@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked, ViewChild, WritableSignal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked, ViewChild, WritableSignal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CacheService } from '../../services/cache/cache.service';
@@ -14,13 +14,15 @@ import { CustomTagComponent } from '../custom-tag/custom-tag.component';
 import { PrmsSyncCardComponent } from '../prms-sync-card/prms-sync-card.component';
 import { PrmsSyncHistoryModalComponent } from '../prms-sync-history-modal/prms-sync-history-modal.component';
 import { PrmsSyncHistoryResponse } from '@shared/interfaces/prms-sync-history.interface';
-import { PrmsPushStatus } from '@shared/interfaces/prms-push-status.interface';
+import { PrmsPushStatus, PrmsSyncLastAttempt } from '@shared/interfaces/prms-push-status.interface';
 import { StatusDropdownComponent } from '../status-dropdown/status-dropdown.component';
 import { S3ImageUrlPipe } from '@shared/pipes/s3-image-url.pipe';
 import { RolesService } from '@shared/services/cache/roles.service';
 import { GlobalAlert } from '@shared/interfaces/global-alert.interface';
 import { CurrentResultService } from '@shared/services/cache/current-result.service';
 import { BilateralService } from '@shared/services/bilateral.service';
+import { PostApprovalNavigationService } from '@shared/services/post-approval-navigation.service';
+import { PatchSubmitResult } from '@shared/interfaces/patch_submit-result.interface';
 import { PoolFundingFlagsService } from '@shared/services/pool-funding-flags.service';
 import { VersionWatcherService } from '@shared/services/version-watcher.service';
 import { AlignmentResponse } from '@interfaces/bilateral/pool-funding-alignment.interface';
@@ -79,6 +81,7 @@ export class ResultSidebarComponent {
   roles = inject(RolesService);
   currentResultService = inject(CurrentResultService);
   bilateralService = inject(BilateralService);
+  private readonly postApprovalNavigation = inject(PostApprovalNavigationService);
   poolFundingFlags = inject(PoolFundingFlagsService);
   private readonly versionWatcher = inject(VersionWatcherService);
   private readonly publishedOicrStatusId = 14;
@@ -138,7 +141,11 @@ export class ResultSidebarComponent {
   readonly OPTIONAL_GROUP_LABEL = 'Optional';
   readonly OPTIONAL_GROUP_TOOLTIP = 'This section does not count toward completed sections and is not required to submit the result.';
 
-  canSyncPrms = computed(() => {
+  /** A non-empty `?version=` means the approved snapshot row; none, or an empty value, is the live row. */
+  readonly isViewingVersion = computed(() => !!this.versionWatcher.version());
+
+  /** Today's enable rules, before the version rule (R-PAS-005). */
+  private readonly prmsSyncPrerequisitesMet = computed(() => {
     const meta = this.cache.currentMetadata();
     const isApproved = meta?.status_id === 6;
     const isPoolFundingComplete = Boolean(this.cache.greenChecks()?.pool_funding_alignment);
@@ -152,10 +159,19 @@ export class ResultSidebarComponent {
     return isApproved && isPoolFundingComplete && contributesToPoolFunding;
   });
 
+  // The server refuses a live-row push with 409 `must_be_version` (T-05), so the
+  // button must be disabled there rather than enabled and then failing.
+  canSyncPrms = computed(() => this.prmsSyncPrerequisitesMet() && this.isViewingVersion());
+
   prmsAlreadySynced = computed(() => !!this.bilateralService.currentAlignment()?.is_synced_to_prms);
 
   /** Why PRMS SYNC is unavailable, so a disabled button never explains itself wrongly. */
   prmsSyncTooltip = computed(() => {
+    // A push the server is still working on outranks every other explanation:
+    // the button is disabled for that reason, whatever else is true of the year.
+    if (this.prmsSendingToPrms()) {
+      return 'This result is being sent to PRMS.';
+    }
     // Checked first: an already-synced result leaves canSyncPrms() true, and
     // the button is disabled by prmsAlreadySynced() in the template.
     if (this.prmsAlreadySynced()) {
@@ -170,6 +186,9 @@ export class ResultSidebarComponent {
           : 'PRMS is reviewing this version and it can be sent again only if PRMS rejects it.';
       }
       return '';
+    }
+    if (this.prmsSyncPrerequisitesMet()) {
+      return 'Open the approved version of this result to sync it to PRMS.';
     }
     if (this.bilateralService.currentAlignment()?.has_contribution === false) {
       return 'This result does not contribute to a Science Program or Accelerator, so there is nothing to sync to PRMS.';
@@ -191,6 +210,114 @@ export class ResultSidebarComponent {
   readonly prmsPushStatus = signal<PrmsPushStatus | null>(null);
   readonly prmsPushStatusLoading = signal(false);
   private prmsPushStatusFetchGen = 0;
+  /** Last sync-log attempt from the same `GET prms-sync` read; drives the early stop of the post-auto-push refresh. */
+  private readonly prmsLastAttempt = signal<PrmsSyncLastAttempt | null>(null);
+  /** True from an auto-push trigger until its refresh window closes (settled, 8 ticks, left the result, destroyed). */
+  private readonly prmsRefreshActive = signal(false);
+
+  /**
+   * The server is still pushing this version (T-08b): the refresh window after
+   * an auto-push is open, or the latest attempt is IN_FLIGHT. Until it settles
+   * the card is not there yet and the button must not offer a second push.
+   */
+  readonly prmsSendingToPrms = computed(() => {
+    // Read so the computed re-runs when the expiry timer fires: time passing is not a signal.
+    this.prmsLiveClock();
+    return this.prmsRefreshActive() || this.prmsAttemptIsLive(this.prmsLastAttempt());
+  });
+
+  /**
+   * Why the last PRMS push did not go through (R-PAS-008): `technical` (a retry
+   * may work; includes an IN_FLIGHT attempt past the live window, i.e. the server
+   * stopped mid-push), `data` (a retry fails the same way), or null (no attempt,
+   * ACCEPTED, or a push still live). Depends on `prmsLiveClock` through
+   * `prmsSendingToPrms`, so an open page flips from "Sending" to the notice when
+   * the attempt ages out.
+   */
+  readonly prmsFailureKind = computed<'technical' | 'data' | null>(() => {
+    if (this.prmsSendingToPrms()) return null;
+    switch (this.prmsLastAttempt()?.outcome) {
+      case 'TRANSPORT_FAILED':
+      case 'RETRYABLE':
+      case 'UNKNOWN':
+      case 'AUTH_FAILED':
+      case 'IN_FLIGHT':
+        return 'technical';
+      case 'REJECTED_BY_PRMS':
+      case 'REFUSED_BY_STAR':
+        return 'data';
+      default:
+        return null;
+    }
+  });
+
+  /** Whether the PRMS SYNC button is rendered at all; the failure notice's "try again with Sync" wording depends on it. */
+  readonly prmsSyncButtonVisible = computed(
+    () =>
+      this.roles.isAdmin() &&
+      this.poolFundingFlags.prmsSyncButtonEnabled() &&
+      this.bilateralService.currentAlignment()?.version_locked !== true &&
+      this.bilateralService.currentAlignment()?.display_only !== true
+  );
+
+  readonly prmsFailureNotice = computed(() => {
+    const kind = this.prmsFailureKind();
+    if (!kind) return null;
+    if (!this.prmsSyncButtonVisible()) return "This result couldn't be sent to PRMS. Please contact support.";
+    return kind === 'technical'
+      ? "This result couldn't be sent to PRMS. Please try again later with Sync. If the problem continues, contact support."
+      : "PRMS didn't accept this result, so trying again won't help. Please contact support.";
+  });
+
+  /** Bumped by the single expiry timer when the attempt in `prmsLastAttempt` passes its live bound. */
+  private readonly prmsLiveClock = signal(0);
+  private prmsLiveExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * An IN_FLIGHT attempt locks Sync only while it can still settle. The server
+   * never moves an orphaned one (restart mid-push) off IN_FLIGHT by itself: the
+   * admin's next claim ages it, so a lock without a bound would remove the only
+   * recovery path. Missing or unreadable `created_at` is NOT live (fail open).
+   * Evaluated when the status is read, not on a clock.
+   */
+  private prmsAttemptIsLive(attempt: PrmsSyncLastAttempt | null): boolean {
+    if (attempt?.outcome !== 'IN_FLIGHT') return false;
+    const startedAt = Date.parse(String(attempt.created_at));
+    if (Number.isNaN(startedAt)) return false;
+    return Date.now() - startedAt <= ResultSidebarComponent.PRMS_IN_FLIGHT_LIVE_WINDOW_MS + ResultSidebarComponent.PRMS_CLOCK_TOLERANCE_MS;
+  }
+
+  private clearPrmsLiveExpiryTimer(): void {
+    if (this.prmsLiveExpiryTimer !== null) {
+      clearTimeout(this.prmsLiveExpiryTimer);
+      this.prmsLiveExpiryTimer = null;
+    }
+  }
+
+  /**
+   * One timer, re-armed whenever the last attempt changes: it releases the lock
+   * when a still-IN_FLIGHT attempt passes its live bound with no further read
+   * (an orphan seen on an open page). Cleared when the attempt settles, the
+   * result changes (the status read nulls the attempt) and on destroy.
+   */
+  private readonly prmsLiveExpiryEffect = effect(() => {
+    const attempt = this.prmsLastAttempt();
+    untracked(() => {
+      this.clearPrmsLiveExpiryTimer();
+      if (!this.prmsAttemptIsLive(attempt)) return;
+      const remaining =
+        ResultSidebarComponent.PRMS_IN_FLIGHT_LIVE_WINDOW_MS +
+        ResultSidebarComponent.PRMS_CLOCK_TOLERANCE_MS -
+        (Date.now() - Date.parse(String(attempt?.created_at)));
+      this.prmsLiveExpiryTimer = setTimeout(
+        () => {
+          this.prmsLiveExpiryTimer = null;
+          this.prmsLiveClock.update(v => v + 1);
+        },
+        Math.max(remaining, 0) + 1
+      );
+    });
+  });
 
   /** The status read succeeded and the server says this year cannot be pushed again. */
   readonly prmsHeldByPrms = computed(() => {
@@ -259,13 +386,19 @@ export class ResultSidebarComponent {
     }
   }
 
-  async fetchPrmsSyncHistory(resultCode: number): Promise<void> {
-    const generation = ++this.prmsHistoryFetchGen;
-    this.prmsHistoryPhase.set('loading');
+  /**
+   * `quiet` is the post-auto-push refresh: it does not blank the card behind a
+   * loading state every 5 s, keeps the last good data when a read fails, and is
+   * dropped if a normal fetch started meanwhile.
+   */
+  async fetchPrmsSyncHistory(resultCode: number, quiet = false): Promise<void> {
+    const generation = quiet ? this.prmsHistoryFetchGen : ++this.prmsHistoryFetchGen;
+    if (!quiet) this.prmsHistoryPhase.set('loading');
     try {
       const response = await this.api.GET_PrmsSyncHistory(resultCode);
       if (generation !== this.prmsHistoryFetchGen) return;
       if (!response?.successfulRequest || !response.data) {
+        if (quiet) return;
         this.prmsHistory.set(null);
         this.prmsHistoryPhase.set('failed');
         console.error('PRMS sync history request failed', { resultCode });
@@ -274,7 +407,7 @@ export class ResultSidebarComponent {
       this.prmsHistory.set(response.data);
       this.prmsHistoryPhase.set('loaded');
     } catch {
-      if (generation !== this.prmsHistoryFetchGen) return;
+      if (generation !== this.prmsHistoryFetchGen || quiet) return;
       this.prmsHistory.set(null);
       this.prmsHistoryPhase.set('failed');
       console.error('PRMS sync history request failed', { resultCode });
@@ -287,29 +420,146 @@ export class ResultSidebarComponent {
    * A new read clears the previous year before it waits, and a stale response
    * is dropped with `prmsPushStatusFetchGen`.
    */
-  async fetchPrmsPushStatus(resultCode: number): Promise<void> {
-    const generation = ++this.prmsPushStatusFetchGen;
-    this.prmsPushStatus.set(null);
-    this.prmsPushStatusLoading.set(true);
+  async fetchPrmsPushStatus(resultCode: number, quiet = false): Promise<void> {
+    const generation = quiet ? this.prmsPushStatusFetchGen : ++this.prmsPushStatusFetchGen;
+    if (!quiet) {
+      this.prmsPushStatus.set(null);
+      this.prmsLastAttempt.set(null);
+      this.prmsPushStatusLoading.set(true);
+    }
     try {
       const response = await this.api.GET_PrmsPushStatus(resultCode);
       if (generation !== this.prmsPushStatusFetchGen) return;
       const pushStatus = response?.successfulRequest ? response.data?.push_status : null;
       if (!pushStatus) {
+        if (quiet) return;
         this.prmsPushStatus.set(null);
         console.error('PRMS push status request failed', { resultCode });
         return;
       }
       this.prmsPushStatus.set(pushStatus);
+      const lastAttempt = response.data?.last_attempt ?? null;
+      this.prmsLastAttempt.set(lastAttempt);
+      // A live push seen without a trigger (reload, second admin) is polled the
+      // same bounded way. Quiet reads and an already-open window never restart it.
+      if (!quiet && !this.prmsRefreshActive() && this.prmsAttemptIsLive(lastAttempt)) {
+        this.restartPrmsRefresh(Date.now());
+      }
     } catch {
-      if (generation !== this.prmsPushStatusFetchGen) return;
+      if (generation !== this.prmsPushStatusFetchGen || quiet) return;
       this.prmsPushStatus.set(null);
       console.error('PRMS push status request failed', { resultCode });
     } finally {
-      if (generation === this.prmsPushStatusFetchGen) {
+      if (!quiet && generation === this.prmsPushStatusFetchGen) {
         this.prmsPushStatusLoading.set(false);
       }
     }
+  }
+
+  // R-PAS-007: after an auto-push the server works in the background, so the
+  // card is refreshed on a timer. 8 tries x 5 s covers the 30 s Normalizer
+  // transport ceiling plus margin (P-17). A history row is written only on
+  // ACCEPTED, so a failed or refused push shows up only in the status' last
+  // attempt (JD N-3): that is what ends the refresh early.
+  private static readonly PRMS_REFRESH_INTERVAL_MS = 5000;
+  private static readonly PRMS_REFRESH_MAX_TRIES = 8;
+  /**
+   * Mirror of the server's `PRMS_IN_FLIGHT_LIVE_WINDOW_MS` (30 s transport ceiling + 60 s claim
+   * margin) in `server/researchindicators/src/domain/entities/result-prms-sync/result-prms-sync.constants.ts`.
+   * Keep the two in step.
+   */
+  private static readonly PRMS_IN_FLIGHT_LIVE_WINDOW_MS = 90_000;
+  /** Allowed gap between the DB host's clock (`created_at`) and the browser's (trigger time). */
+  private static readonly PRMS_CLOCK_TOLERANCE_MS = 120_000;
+  private prmsRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private prmsRefreshRun = 0;
+
+  private readonly prmsAutoSyncRefreshEffect = effect(() => {
+    const triggeredAt = this.bilateralService.prmsAutoSyncTriggered();
+    untracked(() => this.restartPrmsRefresh(triggeredAt));
+  });
+
+  private readonly prmsRefreshCleanup = inject(DestroyRef).onDestroy(() => {
+    this.stopPrmsRefresh();
+    this.clearPrmsLiveExpiryTimer();
+  });
+
+  private clearPrmsRefreshTimer(): void {
+    if (this.prmsRefreshTimer !== null) {
+      clearInterval(this.prmsRefreshTimer);
+      this.prmsRefreshTimer = null;
+    }
+  }
+
+  private stopPrmsRefresh(): void {
+    this.prmsRefreshRun++;
+    this.clearPrmsRefreshTimer();
+    this.prmsRefreshActive.set(false);
+  }
+
+  private restartPrmsRefresh(triggeredAt: number | null): void {
+    this.stopPrmsRefresh();
+    if (triggeredAt === null) return;
+    this.prmsRefreshActive.set(true);
+    const run = this.prmsRefreshRun;
+    // The poll refreshes the sidebar's shared signals, which belong to the
+    // result on screen. If the user moves to another result the refresh ends:
+    // continuing on the old id would write that result's data over the new one.
+    const resultId = this.cache.getCurrentNumericResultId();
+    let tries = 0;
+    this.prmsRefreshTimer = setInterval(() => {
+      if (this.cache.getCurrentNumericResultId() !== resultId) {
+        this.stopPrmsRefresh();
+        return;
+      }
+      // The cap belongs to the clock, not to the responses: a slow or hung
+      // request must not keep the window open. The 8th tick is the last one
+      // started; its in-flight reads still land (the run token is untouched).
+      tries++;
+      const lastTick = tries >= ResultSidebarComponent.PRMS_REFRESH_MAX_TRIES;
+      if (lastTick) this.clearPrmsRefreshTimer();
+      const closeWindow = () => {
+        if (run === this.prmsRefreshRun) this.stopPrmsRefresh();
+      };
+      // A hung last read must not keep the button disabled for good: the window
+      // closes one interval after the last tick even if that read never lands.
+      if (lastTick) setTimeout(closeWindow, ResultSidebarComponent.PRMS_REFRESH_INTERVAL_MS);
+      void this.refreshPrmsAfterAutoSync(triggeredAt, run, resultId).then(settled => {
+        if (settled || lastTick) closeWindow();
+      });
+    }, ResultSidebarComponent.PRMS_REFRESH_INTERVAL_MS);
+  }
+
+  /** One refresh tick; resolves true when the push has settled (see prmsPushHasSettled). */
+  private async refreshPrmsAfterAutoSync(triggeredAt: number, run: number, numericId: number): Promise<boolean> {
+    const resultCode = this.route.snapshot.paramMap.get('id') ?? String(numericId);
+    await Promise.all([
+      this.fetchPrmsPushStatus(numericId, true),
+      this.fetchPrmsSyncHistory(numericId, true),
+      this.bilateralService.getAlignment(resultCode)
+    ]).catch(() => undefined);
+    if (run !== this.prmsRefreshRun) return false;
+    return this.prmsPushHasSettled(triggeredAt);
+  }
+
+  /**
+   * The refresh can end early for two reasons, both read from the server:
+   *  - PRMS accepted the push: `push_status` is `pending_review` or `approved`
+   *    AND the history already has an event. Waiting for the event closes the
+   *    server's settle-before-history gap, where the attempt is ACCEPTED but
+   *    the history row is not written yet and the card would not render.
+   *  - The attempt failed or was refused: it is settled with an outcome other
+   *    than ACCEPTED and is not older than the trigger by more than the clock
+   *    tolerance. `created_at` is stamped by the DB host and the trigger by the
+   *    browser, so the comparison is only a loose guard against an old attempt.
+   */
+  private prmsPushHasSettled(triggeredAt: number): boolean {
+    const status = this.prmsPushStatus()?.status;
+    const heldByPrms = status === 'pending_review' || status === 'approved';
+    if (heldByPrms && (this.prmsHistory()?.events.length ?? 0) > 0) return true;
+    const attempt = this.prmsLastAttempt();
+    if (attempt === null || attempt.outcome === 'IN_FLIGHT' || attempt.outcome === 'ACCEPTED') return false;
+    return Date.parse(String(attempt.created_at)) >= triggeredAt - ResultSidebarComponent.PRMS_CLOCK_TOLERANCE_MS;
   }
 
   async onPrmsSync(): Promise<void> {
@@ -318,7 +568,8 @@ export class ResultSidebarComponent {
       this.prmsSyncInFlight() ||
       this.prmsAlreadySynced() ||
       this.prmsPushStatusLoading() ||
-      this.prmsHeldByPrms()
+      this.prmsHeldByPrms() ||
+      this.prmsSendingToPrms()
     ) {
       return;
     }
@@ -695,11 +946,17 @@ export class ResultSidebarComponent {
     if (response.successfulRequest) {
       await this.metadata.update(this.cache.getCurrentNumericResultId());
       this.submissionService.refreshSubmissionHistory.update(v => v + 1);
+      const prmsSyncTriggered = (response.data as PatchSubmitResult | undefined)?.prms_sync_triggered === true;
+      // Set before navigating: the signal lives on the root service and survives a sidebar re-render.
+      if (prmsSyncTriggered) this.bilateralService.markPrmsAutoSyncTriggered();
       this.actions.showToast({
         severity: 'success',
-        summary: 'Result approved',
-        detail: 'The result has been approved successfully.'
+        summary: prmsSyncTriggered ? 'RESULT APPROVED' : 'Result approved',
+        detail: prmsSyncTriggered
+          ? 'The result was approved successfully and its information was sent to CGIAR.'
+          : 'The result has been approved successfully.'
       });
+      await this.postApprovalNavigation.run(true);
     } else {
       this.actions.showToast({
         severity: 'error',

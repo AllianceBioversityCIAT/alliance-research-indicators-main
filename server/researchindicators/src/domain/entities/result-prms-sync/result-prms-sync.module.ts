@@ -18,12 +18,14 @@ import { PrmsSyncHistoryReader } from './prms-sync-history.reader';
 import { ResultPrmsSyncController } from './result-prms-sync.controller';
 import { ResultPrmsSyncStatusReader } from './result-prms-sync-status.reader';
 import { ResultPrmsSyncService } from './result-prms-sync.service';
+import { PrmsAutoSyncTrigger } from './prms-auto-sync.trigger';
 
 @Module({
   imports: [PrmsNormalizerModule, AppConfigModule, ResultUsersModule],
   controllers: [ResultPrmsSyncController],
   providers: [
     ResultPrmsSyncService,
+    PrmsAutoSyncTrigger,
     ResultPrmsSyncStatusReader,
     PrmsPushStatusReader,
     PrmsSyncHistoryReader,
@@ -44,6 +46,10 @@ import { ResultPrmsSyncService } from './result-prms-sync.service';
     KnowledgeProductBuilder,
     ResultOwnerGuard,
   ],
-  exports: [ResultPrmsSyncService, ResultPrmsSyncStatusReader],
+  exports: [
+    ResultPrmsSyncService,
+    ResultPrmsSyncStatusReader,
+    PrmsAutoSyncTrigger,
+  ],
 })
 export class ResultPrmsSyncModule {}

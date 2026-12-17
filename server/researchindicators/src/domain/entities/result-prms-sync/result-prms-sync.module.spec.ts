@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { ResultPrmsSyncController } from './result-prms-sync.controller';
 import { ResultPrmsSyncModule } from './result-prms-sync.module';
 import { ResultPrmsSyncService } from './result-prms-sync.service';
+import { PrmsAutoSyncTrigger } from './prms-auto-sync.trigger';
 import { PrmsSyncHistoryReader } from './prms-sync-history.reader';
 import { ResultPrmsSyncStatusReader } from './result-prms-sync-status.reader';
 import { PrmsNormalizerModule } from '../../tools/prms-normalizer/prms-normalizer.module';
@@ -27,6 +28,13 @@ describe('ResultPrmsSyncModule', () => {
     // T-11: the outbound history write's collaborator must be resolvable
     // from this module — ResultPrmsSyncService's constructor now needs it.
     expect(providers).toContain(PrmsWebhookDeliveryRepository);
+    // @akili-spec changes/prms-auto-sync: provided and exported for T-05/T-06.
+    expect(providers).toContain(PrmsAutoSyncTrigger);
+    const exported: unknown[] = Reflect.getMetadata(
+      'exports',
+      ResultPrmsSyncModule,
+    );
+    expect(exported).toContain(PrmsAutoSyncTrigger);
   });
 
   it('imports the transport, config and ResultOwnerGuard graph', () => {

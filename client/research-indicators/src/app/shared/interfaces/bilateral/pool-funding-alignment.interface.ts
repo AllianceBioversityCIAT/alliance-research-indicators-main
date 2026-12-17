@@ -39,6 +39,8 @@ export interface AlignmentResponse {
   selected_levers: AlignmentLever[];
   justification?: string;
   is_synced_to_prms: boolean;
+  // prms-auto-sync: PATCH only. True when the save started a background PRMS push; absent otherwise.
+  prms_sync_triggered?: boolean;
   // Code PRMS assigns on a successful ingest, read off `results.prms_result_code`.
   // Null until the result has synced -- the sidebar shows the line only when set.
   prms_result_code?: number | null;

@@ -698,6 +698,35 @@ describe('ResultPrmsSyncLogRepository', () => {
       });
     });
 
+    // @akili-spec changes/prms-auto-sync
+    it('loadGateSnapshot selects r.is_snapshot and always sets is_snapshot on the facts', async () => {
+      query.mockResolvedValueOnce([
+        {
+          ...snapshotRow,
+          platform_code: null,
+          report_year_id: 2026,
+          is_snapshot: 1,
+        },
+      ]);
+      const version = await repository.loadGateSnapshot(555);
+
+      expect(String(query.mock.calls[0][0])).toContain('r.is_snapshot');
+      expect(version.is_snapshot).toBe(true);
+
+      query.mockClear();
+      query.mockResolvedValueOnce([
+        {
+          ...snapshotRow,
+          platform_code: null,
+          report_year_id: 2026,
+          is_snapshot: 0,
+        },
+      ]);
+      const live = await repository.loadGateSnapshot(555);
+
+      expect(live.is_snapshot).toBe(false);
+    });
+
     it('loadGateSnapshot does not call the reader when no result row exists', async () => {
       query.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
@@ -779,7 +808,10 @@ describe('ResultPrmsSyncLogRepository', () => {
 
       const snapshot = await repository.loadGateSnapshot(555);
 
-      expect(query.mock.calls[0][0] as string).not.toMatch(/is_snapshot/i);
+      // @akili-spec changes/prms-auto-sync: the column is SELECTed (must_be_version
+      // fact) but never filtered on -- a WHERE on it would 404 every version.
+      const sql = query.mock.calls[0][0] as string;
+      expect(sql.slice(sql.indexOf('WHERE'))).not.toMatch(/is_snapshot/i);
       expect(snapshot.exists).toBe(true);
       expect(snapshot.result_id).toBe(555);
       expect(snapshot.result_official_code).toBe(19949);

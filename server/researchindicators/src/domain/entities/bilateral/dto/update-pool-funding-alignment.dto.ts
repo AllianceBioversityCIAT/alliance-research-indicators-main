@@ -288,6 +288,18 @@ export class AlignmentResponse {
   toc_alignments: TocAlignmentReadbackResponse[];
 }
 
+// @akili-spec changes/prms-auto-sync — T-06 / R-PAS-003 (design §5.3, §6)
+// PATCH-only response: GET keeps `AlignmentResponse` unchanged (R-BIL-096).
+export class UpdateAlignmentResponse extends AlignmentResponse {
+  @ApiProperty({
+    type: Boolean,
+    required: false,
+    description:
+      'True only when a background PRMS push was started for this save. False when it was skipped (live row, gate, nothing to push) or the trigger failed. The push never affects the save.',
+  })
+  prms_sync_triggered?: boolean;
+}
+
 // @sdd-spec docs/specs/bilateral/toc-optional-mapping — T-03 / R-BIL-111, R-BIL-113
 //
 // One per-SP ToC alignment answer (design §5 PATCH contract). Field-presence

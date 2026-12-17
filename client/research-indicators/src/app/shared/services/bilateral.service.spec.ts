@@ -684,6 +684,23 @@ describe('BilateralService', () => {
       expect(service.currentAlignment()).toEqual(successAlignment);
     });
 
+    it('prms-auto-sync T-07 — passes prms_sync_triggered from the API response through to the caller', async () => {
+      mockApi.PATCH_PoolFundingAlignment.mockResolvedValue(ok<AlignmentResponse>({ ...successAlignment, prms_sync_triggered: true }));
+
+      const result = await service.patchAlignment('RES-001', { has_contribution: true, lever_codes: ['L1'] });
+
+      expect(result.ok && result.data.prms_sync_triggered).toBe(true);
+    });
+
+    it('prms-auto-sync T-07 — markPrmsAutoSyncTriggered sets the signal to the trigger time', () => {
+      expect(service.prmsAutoSyncTriggered()).toBeNull();
+      const before = Date.now();
+
+      service.markPrmsAutoSyncTriggered();
+
+      expect(service.prmsAutoSyncTriggered()).toBeGreaterThanOrEqual(before);
+    });
+
     it('does not let a slow save for A overwrite B once B is the result on screen', async () => {
       const alignmentA: AlignmentResponse = {
         ...successAlignment,
