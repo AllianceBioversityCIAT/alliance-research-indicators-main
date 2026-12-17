@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { PfmSyncedByTypeCardComponent } from './pfm-synced-by-type-card.component';
-import { PfmSyncedType } from '../../pfm.interfaces';
+import { PfmSentFilter, PfmSyncedType } from '../../pfm.interfaces';
 
 function render(types: PfmSyncedType[]) {
   TestBed.configureTestingModule({ imports: [PfmSyncedByTypeCardComponent] });
@@ -8,8 +8,10 @@ function render(types: PfmSyncedType[]) {
   fixture.componentRef.setInput('types', types);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
+  const picked: PfmSentFilter[] = [];
+  fixture.componentInstance.pick.subscribe(f => picked.push(f));
   const all = (id: string) => Array.from(el.querySelectorAll(`[data-testid="${id}"]`)) as HTMLElement[];
-  return { el, all, fixture };
+  return { el, all, fixture, picked };
 }
 
 describe('PfmSyncedByTypeCardComponent', () => {
@@ -31,9 +33,9 @@ describe('PfmSyncedByTypeCardComponent', () => {
     expect(all('pfm-type-bar').map(e => e.style.width)).toEqual(['100%', '20%']);
   });
 
-  it('explains that OICRs are not synced', () => {
+  it('explains that OICRs stay in STAR', () => {
     const { el } = render([{ id: 5, name: 'Knowledge Product', synced: 1 }]);
-    expect(el.querySelector('[data-testid="pfm-type-sub"]')?.textContent).toContain('OICRs) stay in STAR and are not synced');
+    expect(el.querySelector('[data-testid="pfm-type-sub"]')?.textContent?.trim()).toBe('Results already in PRMS, by indicator. OICRs stay in STAR. Click a type to filter the list.');
   });
 
   it('with nothing in PRMS shows the shared "Nothing yet" state', () => {
@@ -42,17 +44,31 @@ describe('PfmSyncedByTypeCardComponent', () => {
     expect(el.querySelector('[data-testid="pfm-empty-state"]')?.textContent?.trim()).toBe('Nothing yet');
   });
 
-  it('each type is a button that opens the queue on that type (DD-PFM-45)', () => {
+  it('each type is a button that picks that type with its label and count', () => {
+    const { el, picked } = render([
+      { id: 6, name: 'Innovation Use', synced: 6 },
+      { id: 2, name: 'Innovation Development', synced: 5 }
+    ]);
+    const row = el.querySelector('[data-testid="pfm-type-row-2"]') as HTMLButtonElement;
+    expect(row.tagName).toBe('BUTTON');
+    expect(row.getAttribute('aria-label')).toBe('Innovation Development: 5 results in PRMS');
+    row.click();
+    expect(picked).toEqual([{ kind: 'type', value: 2, label: 'Innovation Development', count: 5 }]);
+  });
+
+  it('the selected type is highlighted and aria-pressed; not once cleared', () => {
     const { el, fixture } = render([
       { id: 6, name: 'Innovation Use', synced: 6 },
       { id: 2, name: 'Innovation Development', synced: 5 }
     ]);
-    const opened: number[] = [];
-    fixture.componentInstance.openType.subscribe(id => opened.push(id));
-    const row = el.querySelector('[data-testid="pfm-type-row-2"]') as HTMLButtonElement;
-    expect(row.tagName).toBe('BUTTON');
-    expect(row.getAttribute('aria-label')).toBe('Open Innovation Development: 5 results in PRMS');
-    row.click();
-    expect(opened).toEqual([2]);
+    const row = (id: number) => el.querySelector(`[data-testid="pfm-type-row-${id}"]`) as HTMLElement;
+    fixture.componentRef.setInput('selected', { kind: 'type', value: 2, label: 'Innovation Development', count: 5 });
+    fixture.detectChanges();
+    expect(row(2).getAttribute('aria-pressed')).toBe('true');
+    expect(row(2).className).toContain('bg-[var(--ac-pfm-info-bg)]');
+    expect(row(6).getAttribute('aria-pressed')).toBe('false');
+    fixture.componentRef.setInput('selected', null);
+    fixture.detectChanges();
+    expect(row(2).getAttribute('aria-pressed')).toBe('false');
   });
 });

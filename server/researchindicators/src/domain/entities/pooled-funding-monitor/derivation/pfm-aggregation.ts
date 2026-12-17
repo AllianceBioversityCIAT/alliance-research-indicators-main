@@ -1,9 +1,11 @@
 import { PfmChipEnum } from '../enum/pfm-chip.enum';
 import { PfmPrmsStatusEnum } from '../enum/pfm-prms-status.enum';
 import { PfmScopeEnum } from '../enum/pfm-scope.enum';
+import { PfmSyncedStatusEnum } from '../enum/pfm-synced-status.enum';
 import type {
   PfmContributingProjectRow,
   PfmProjectDelegate,
+  PfmProjectMapping,
   PfmMonitoredRow,
   PfmMonthlySync,
 } from '../repositories/pooled-funding-monitor.repository';
@@ -164,6 +166,71 @@ export const buildSyncedByType = (
   );
 };
 
+export interface PfmSyncedFilters {
+  /** Primary SP code: same rule as `buildSpCoverage` (primary only, out of scope excluded). */
+  sp?: string;
+  /** Indicator id: same rule as `buildSyncedByType`. */
+  type?: number;
+  /** PRMS review status: same count as the matching `pipeline.stages` value. */
+  status?: PfmSyncedStatusEnum;
+  /** Case-insensitive substring over code (with and without platform), title, project code and name. */
+  search?: string;
+}
+
+const SYNCED_STATUS_TO_PRMS: Record<PfmSyncedStatusEnum, PfmPrmsStatusEnum> = {
+  [PfmSyncedStatusEnum.APPROVED]: PfmPrmsStatusEnum.APPROVED,
+  [PfmSyncedStatusEnum.PENDING_REVIEW]: PfmPrmsStatusEnum.PENDING_REVIEW,
+  [PfmSyncedStatusEnum.REJECTED]: PfmPrmsStatusEnum.REJECTED,
+};
+
+const matchesSyncedSearch = (
+  { row }: PfmDerivedMonitoredRow,
+  needle: string,
+): boolean =>
+  [
+    `${row.platform_code}-${row.result_official_code}`,
+    `${row.platform_code} ${row.result_official_code}`,
+    String(row.result_official_code),
+    row.title,
+    row.project_code,
+    row.project_name,
+  ].some((text) => text?.toLowerCase().includes(needle));
+
+/**
+ * Stats tab list "Results sent to CGIAR": rows already in PRMS (any review status), the same
+ * set as the In-PRMS stages. Each filter reuses the rule of the card that offers it, so the
+ * number a user clicks equals the list total it opens. Sorted newest update first (null last),
+ * then official code desc.
+ */
+export const buildSyncedResults = (
+  rows: PfmDerivedMonitoredRow[],
+  f: PfmSyncedFilters,
+): PfmDerivedMonitoredRow[] => {
+  const needle = f.search?.trim().toLowerCase();
+  return rows
+    .filter(
+      ({ row, d }) =>
+        d.prmsStatus !== PfmPrmsStatusEnum.NOT_SENT &&
+        (!f.sp ||
+          (!d.isOutOfScope &&
+            !!row.primary_sp &&
+            row.primary_sp.code === f.sp)) &&
+        (f.type == null || row.indicator_id === f.type) &&
+        (!f.status || d.prmsStatus === SYNCED_STATUS_TO_PRMS[f.status]),
+    )
+    .filter((r) => !needle || matchesSyncedSearch(r, needle))
+    .sort((a, b) => {
+      const ta = a.row.updated_at?.getTime();
+      const tb = b.row.updated_at?.getTime();
+      if (ta !== tb) {
+        if (ta == null) return 1;
+        if (tb == null) return -1;
+        return tb - ta;
+      }
+      return b.row.result_official_code - a.row.result_official_code;
+    });
+};
+
 /** A contributing project of the scope and how many monitored results it has (coverage stage 1). */
 export interface PfmPortfolioProject {
   code: string;
@@ -172,7 +239,17 @@ export interface PfmPortfolioProject {
   status: string | null;
   delegates: PfmProjectDelegate[];
   results: number;
+  /** Current-year bilateral mapping; null when the project has none. */
+  mapping: PfmProjectMapping | null;
 }
+
+/**
+ * The project's current-year mapping was inactivated: it reports no results this year. It is
+ * listed (folder "no results") but no longer part of the portfolio the journey counts.
+ */
+export const isNoResultsDeclared = (p: {
+  mapping?: PfmProjectMapping | null;
+}): boolean => p.mapping?.is_active === false;
 
 /** Most results first, then by code; projects without results last. */
 export const buildPortfolioProjects = (
@@ -187,7 +264,11 @@ export const buildPortfolioProjects = (
     );
   }
   return projects
-    .map((p) => ({ ...p, results: perProject.get(p.code) ?? 0 }))
+    .map((p) => ({
+      ...p,
+      mapping: p.mapping ?? null,
+      results: perProject.get(p.code) ?? 0,
+    }))
     .sort(
       (a, b) =>
         b.results - a.results ||
@@ -222,8 +303,10 @@ export interface PfmJourney {
 
 export const buildJourney = (
   rows: PfmDerivedMonitoredRow[],
-  projects: PfmPortfolioProject[],
+  allProjects: PfmPortfolioProject[],
 ): PfmJourney => {
+  // A project declared "no results this year" no longer contributes (its mapping is inactive).
+  const projects = allProjects.filter((p) => !isNoResultsDeclared(p));
   const j: PfmJourney = {
     projects: {
       total: projects.length,

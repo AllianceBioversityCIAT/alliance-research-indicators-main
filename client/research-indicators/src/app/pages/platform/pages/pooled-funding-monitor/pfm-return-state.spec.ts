@@ -2,7 +2,7 @@ import { PFM_RETURN_STATE_TTL_MS, resultCodeFromUrl, savePfmReturnState, takePfm
 
 const STATE = {
   scope: 'mine' as const,
-  tab: 'queue' as const,
+  tab: 'stats' as const,
   filters: { project: null, sp: null, type: null },
   chip: null,
   openGroups: ['A1080'],

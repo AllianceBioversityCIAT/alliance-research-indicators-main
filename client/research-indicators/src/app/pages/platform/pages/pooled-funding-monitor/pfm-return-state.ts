@@ -2,7 +2,7 @@
 // Back) reopens the same projects on the same page (owner 2026-10-22). Same idea as the Results Center
 // view state: sessionStorage, this browser tab only. It is read ONCE: opening the monitor any other
 // way starts fresh. Storage can be missing or blocked: every access is guarded and failure means "no state".
-import { PfmChip, PfmFilters, PfmProjectsFilter, PfmScope, PfmTab } from './pfm.interfaces';
+import { PfmAttentionTab, PfmChip, PfmFilters, PfmProjectsFilter, PfmScope, PfmTab } from './pfm.interfaces';
 
 /** One project table: page, rows per page, search and sort. */
 export interface PfmGroupView {
@@ -24,6 +24,8 @@ export interface PfmReturnState {
   groupViews: Record<string, PfmGroupView>;
   /** Portfolio coverage journey stage (0-based). Optional: snapshots saved before it existed omit it. */
   coverageStage?: number;
+  /** Overview "What requires your attention" folder. Optional, as above. */
+  attentionTab?: PfmAttentionTab;
   /** Portfolio coverage stage 1 projects filter. Optional, as above. */
   projectsFilter?: PfmProjectsFilter;
   /** The result that was opened: the page scrolls back to it. */

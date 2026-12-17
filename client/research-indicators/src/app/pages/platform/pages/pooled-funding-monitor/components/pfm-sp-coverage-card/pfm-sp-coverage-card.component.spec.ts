@@ -1,88 +1,78 @@
 import { TestBed } from '@angular/core/testing';
 import { PfmSpCoverageCardComponent } from './pfm-sp-coverage-card.component';
-import { PfmScope, PfmSpCoverage } from '../../pfm.interfaces';
+import { PfmSentFilter, PfmSpCoverage } from '../../pfm.interfaces';
 
 const ROWS: PfmSpCoverage[] = [
   { code: 'SP01', name: 'Breeding for Tomorrow', synced: 5, total: 40 },
-  { code: 'SP02', name: 'Sustainable Farming', synced: 10, total: 20 }
+  { code: 'SP02', name: 'Sustainable Farming', synced: 10, total: 20 },
+  { code: 'SP03', name: 'Nothing sent', synced: 0, total: 6 },
+  { code: 'SP04', name: 'Tiny', synced: 1, total: 3 }
 ];
 
-function render(scope: PfmScope) {
+function render(rows: PfmSpCoverage[] = ROWS) {
+  TestBed.configureTestingModule({ imports: [PfmSpCoverageCardComponent] });
   const fixture = TestBed.createComponent(PfmSpCoverageCardComponent);
-  fixture.componentRef.setInput('rows', ROWS);
-  fixture.componentRef.setInput('scope', scope);
+  fixture.componentRef.setInput('rows', rows);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  const q = (sel: string) => el.querySelector(sel)?.textContent?.trim();
-  return { el, q };
+  const q = (sel: string) => el.querySelector(sel);
+  const picked: PfmSentFilter[] = [];
+  fixture.componentInstance.pick.subscribe(f => picked.push(f));
+  return { fixture, el, q, picked };
 }
 
 describe('PfmSpCoverageCardComponent', () => {
-  beforeEach(() => TestBed.configureTestingModule({ imports: [PfmSpCoverageCardComponent] }));
-
-  it('renders "{code} — {name}" and "{synced} / {total}" per row, in server order', () => {
-    const { el, q } = render('all');
-    expect(el.querySelectorAll('li')).toHaveLength(2);
-    expect(q('[data-testid="pfm-sp-row-SP01"] [data-testid="pfm-sp-label"]')).toBe('SP01 — Breeding for Tomorrow');
-    expect(q('[data-testid="pfm-sp-row-SP01"] [data-testid="pfm-sp-count"]')).toBe('5 / 40');
-    expect(q('[data-testid="pfm-sp-row-SP02"] [data-testid="pfm-sp-count"]')).toBe('10 / 20');
+  it('lists only programs with results in PRMS, most first, as "{code} — {name}" with the count', () => {
+    const { el } = render();
+    const labels = Array.from(el.querySelectorAll('[data-testid="pfm-sp-label"]')).map(e => e.textContent?.trim());
+    expect(labels).toEqual(['SP02 — Sustainable Farming', 'SP01 — Breeding for Tomorrow', 'SP04 — Tiny']);
+    expect(Array.from(el.querySelectorAll('[data-testid="pfm-sp-count"]')).map(e => e.textContent?.trim())).toEqual(['10', '5', '1']);
   });
 
-  it('Portfolio copy, with a line on how to read the chart', () => {
-    const { q } = render('all');
-    expect(q('[data-testid="pfm-sp-sub"]')).toBe('Results mapped to each program, and how many are already in PRMS');
-    expect(q('[data-testid="pfm-sp-how"]')).toContain('the dark blue part is what is already in PRMS');
-    expect(q('[data-testid="pfm-sp-legend-synced"]')).toBe('In PRMS');
-    expect(q('[data-testid="pfm-sp-legend-unsynced"]')).toBe('Not in PRMS yet');
+  it('uses the mockup copy', () => {
+    const { q } = render();
+    expect(q('[data-testid="pfm-sp-sub"]')?.textContent?.trim()).toBe('Results already in PRMS. Click a program to filter the list.');
   });
 
-  it('PI copy', () => {
-    const { q } = render('mine');
-    expect(q('[data-testid="pfm-sp-sub"]')).toBe('Your results mapped to each program, and how many are already in PRMS');
+  it('bar width is count / max count, never below 3%', () => {
+    const { el } = render([...ROWS, { code: 'SP05', name: 'Sliver', synced: 1, total: 900 }, { code: 'SP06', name: 'Big', synced: 100, total: 900 }]);
+    const w = (code: string) => (el.querySelector(`[data-testid="pfm-sp-row-${code}"] [data-testid="pfm-sp-synced-bar"]`) as HTMLElement).style.width;
+    expect(w('SP06')).toBe('100%');
+    expect(w('SP01')).toBe('5%');
+    expect(w('SP05')).toBe('3%');
   });
 
-  it('fills in the section navy (not green) over the grey "not in PRMS yet" track', () => {
-    const fixture = TestBed.createComponent(PfmSpCoverageCardComponent);
-    // jsdom drops var() colours from the CSSOM, so assert the values the template binds.
-    expect(fixture.componentInstance.syncedFill).toBe('var(--ac-pfm-accent-navy)');
-    expect(fixture.componentInstance.unsyncedFill).toBe('var(--ac-state-empty)');
+  it('a row is a button that picks that program with its label and count', () => {
+    const { el, picked } = render();
+    const btn = el.querySelector('[data-testid="pfm-sp-open-SP02"]') as HTMLButtonElement;
+    expect(btn.tagName).toBe('BUTTON');
+    btn.click();
+    expect(picked).toEqual([{ kind: 'sp', value: 'SP02', label: 'SP02 — Sustainable Farming', count: 10 }]);
   });
 
-  // Owner 2026-10-21: every bar is the same length (its own 100%) and fills with the share in PRMS.
-  it('every bar has the same full length; the fill is synced / own total', () => {
-    const { el } = render('all');
-    const bar = (code: string, part: string) => el.querySelector<HTMLElement>(`[data-testid="pfm-sp-row-${code}"] [data-testid="${part}"]`)!;
-    expect(bar('SP01', 'pfm-sp-total-bar').className).toContain('w-full');
-    expect(bar('SP02', 'pfm-sp-total-bar').className).toContain('w-full');
-    expect(bar('SP01', 'pfm-sp-total-bar').style.width).toBe('');
-    expect(bar('SP01', 'pfm-sp-synced-bar').style.width).toBe('12.5%');
-    expect(bar('SP02', 'pfm-sp-synced-bar').style.width).toBe('50%');
-  });
-
-  it('clicking a program asks to open the queue filtered by it', () => {
-    const fixture = TestBed.createComponent(PfmSpCoverageCardComponent);
-    fixture.componentRef.setInput('rows', ROWS);
-    fixture.componentRef.setInput('scope', 'all');
+  it('the selected program is highlighted and aria-pressed, then not once the input is cleared', () => {
+    const { fixture, el } = render();
+    const btn = (code: string) => el.querySelector(`[data-testid="pfm-sp-open-${code}"]`) as HTMLElement;
+    expect(btn('SP02').getAttribute('aria-pressed')).toBe('false');
+    fixture.componentRef.setInput('selected', { kind: 'sp', value: 'SP02', label: 'x', count: 10 });
     fixture.detectChanges();
-    const codes: string[] = [];
-    fixture.componentInstance.openSp.subscribe(c => codes.push(c));
-    (fixture.nativeElement.querySelector('[data-testid="pfm-sp-open-SP02"]') as HTMLElement).click();
-    expect(codes).toEqual(['SP02']);
+    expect(btn('SP02').getAttribute('aria-pressed')).toBe('true');
+    expect(btn('SP02').className).toContain('bg-[var(--ac-pfm-info-bg)]');
+    expect(btn('SP01').getAttribute('aria-pressed')).toBe('false');
+    fixture.componentRef.setInput('selected', null);
+    fixture.detectChanges();
+    expect(btn('SP02').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('a program with no results has an empty fill and nothing unsynced', () => {
-    const fixture = TestBed.createComponent(PfmSpCoverageCardComponent);
-    fixture.componentRef.setInput('rows', [{ code: 'SP03', name: 'Empty', synced: 0, total: 0 }]);
-    fixture.componentRef.setInput('scope', 'all');
-
-    expect(fixture.componentInstance.view()[0]).toEqual(expect.objectContaining({ unsynced: 0, wSynced: '0%' }));
+  it('a type filter with the same value does not highlight a program', () => {
+    const { fixture, el } = render();
+    fixture.componentRef.setInput('selected', { kind: 'type', value: 'SP02', label: 'x', count: 1 } as unknown as PfmSentFilter);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="pfm-sp-open-SP02"]')?.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('synced is capped at the total', () => {
-    const fixture = TestBed.createComponent(PfmSpCoverageCardComponent);
-    fixture.componentRef.setInput('rows', [{ code: 'SP04', name: 'Over', synced: 9, total: 4 }]);
-    fixture.componentRef.setInput('scope', 'all');
-
-    expect(fixture.componentInstance.view()[0]).toEqual(expect.objectContaining({ unsynced: 0, wSynced: '100%' }));
+  it('with nothing in PRMS shows the shared "Nothing yet" state', () => {
+    const { q } = render([ROWS[2]]);
+    expect(q('[data-testid="pfm-empty-state"]')?.textContent?.trim()).toBe('Nothing yet');
   });
 });

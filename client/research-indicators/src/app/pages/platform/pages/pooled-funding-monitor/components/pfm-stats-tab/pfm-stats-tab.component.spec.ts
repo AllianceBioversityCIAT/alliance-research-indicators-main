@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ApiService } from '@services/api.service';
+import { PfmStoreService } from '../../services/pfm-store.service';
 import { PfmStatsTabComponent } from './pfm-stats-tab.component';
-import { PfmQueueTarget } from '../pfm-coverage-tab/pfm-coverage-tab.component';
 import { PfmSummary } from '../../pfm.interfaces';
 
 const SUMMARY: PfmSummary = {
@@ -38,34 +40,75 @@ const SUMMARY: PfmSummary = {
   chip_counts: { all: 31, attention: 18, mapping: 12, ready: 3, prms_rejected: 3, synced: 9 }
 };
 
-function render(summary: PfmSummary) {
-  TestBed.configureTestingModule({ imports: [PfmStatsTabComponent] });
+const PAGE = { items: [], total: 0, page: 1, limit: 10 };
+
+function render(summary: PfmSummary, opts: { sentResults?: jest.Mock } = {}) {
+  const api = { GET_PfmSyncedResults: opts.sentResults ?? jest.fn().mockResolvedValue({ successfulRequest: true, data: PAGE }) };
+  TestBed.configureTestingModule({
+    imports: [PfmStatsTabComponent],
+    providers: [
+      PfmStoreService,
+      { provide: ApiService, useValue: api },
+      { provide: Router, useValue: { navigate: jest.fn().mockResolvedValue(true) } },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } }
+    ]
+  });
   const fixture = TestBed.createComponent(PfmStatsTabComponent);
   fixture.componentRef.setInput('summary', summary);
-  fixture.componentRef.setInput('scope', 'all');
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el, q: (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null };
+  const store = TestBed.inject(PfmStoreService);
+  return { fixture, el, api, store, q: (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null };
 }
 
 describe('PfmStatsTabComponent', () => {
-  it('shows the four charts two by two: Science Program, PRMS status, by type, then sync activity', () => {
+  it('shows the three charts in one row on a wide screen, then the "Results sent to CGIAR" section; Sync activity is gone', () => {
     const { el, q } = render(SUMMARY);
-    const order = ['pfm-sp-card', 'pfm-prms-status-card', 'pfm-type-card', 'pfm-sync-card'].map(id =>
+    const order = ['pfm-sp-card', 'pfm-prms-status-card', 'pfm-type-card', 'pfm-sent-results'].map(id =>
       Array.from(el.querySelectorAll('[data-testid]')).indexOf(q(id) as Element)
     );
     expect(order.every(i => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(q('pfm-stats-tab')?.className).toContain('lg:grid-cols-2');
+    expect(q('pfm-stats-grid')?.className).toContain('grid-cols-1');
+    expect(q('pfm-stats-grid')?.className).toContain('lg:grid-cols-3');
+    expect(q('pfm-sync-card')).toBeNull();
   });
 
-  it('a click on a program or a PRMS status asks the page to open the queue on it', () => {
-    const { fixture, q } = render(SUMMARY);
-    const targets: PfmQueueTarget[] = [];
-    fixture.componentInstance.openQueue.subscribe(t => targets.push(t));
+  it('the list starts collapsed and nothing is requested until a chart is picked (KZ-015: closed -> picked)', async () => {
+    const { q, api, fixture, store } = render(SUMMARY, { sentResults: jest.fn().mockResolvedValue({ successfulRequest: true, data: { ...PAGE, total: 3 } }) });
+    expect(q('pfm-sent-body')).toBeNull();
+    expect(q('pfm-sent-toggle')?.getAttribute('aria-expanded')).toBe('false');
+    expect(api.GET_PfmSyncedResults).not.toHaveBeenCalled();
+
     q('pfm-sp-open-SP06')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(store.sentOpen()).toBe(true);
+    expect(api.GET_PfmSyncedResults).toHaveBeenCalledTimes(1);
+    expect(api.GET_PfmSyncedResults.mock.calls[0][0]).toEqual(expect.objectContaining({ sp: 'SP06', page: 1, limit: 10 }));
+    expect(q('pfm-sent-body')).not.toBeNull();
+    expect(q('pfm-sent-chip-label')?.textContent?.trim()).toBe('SP06 — Climate Action · 3');
+  });
+
+  it('a click on a PRMS status or a type picks it; the same row again clears the filter', async () => {
+    const { q, fixture, store } = render(SUMMARY);
     q('pfm-prms-legend-rejected')!.click();
-    expect(targets).toEqual([{ sp: 'SP06' }, { chip: 'rejected' }]);
+    expect(store.sentFilter()).toEqual({ kind: 'status', value: 'rejected', label: 'Rejected in QA', count: 2 });
+    fixture.detectChanges();
+    expect(q('pfm-prms-legend-rejected')?.getAttribute('aria-pressed')).toBe('true');
+
+    q('pfm-type-row-4')!.click();
+    expect(store.sentFilter()).toEqual({ kind: 'type', value: 4, label: 'Policy Change', count: 3 });
+    fixture.detectChanges();
+    expect(q('pfm-prms-legend-rejected')?.getAttribute('aria-pressed')).toBe('false');
+    expect(q('pfm-type-row-4')?.getAttribute('aria-pressed')).toBe('true');
+
+    q('pfm-type-row-4')!.click();
+    expect(store.sentFilter()).toBeNull();
+    fixture.detectChanges();
+    expect(q('pfm-type-row-4')?.getAttribute('aria-pressed')).toBe('false');
+    expect(q('pfm-sent-chip')).toBeNull();
   });
 
   it('a server without synced_by_type yet shows the by-type card empty, not broken', () => {
@@ -81,15 +124,12 @@ describe('PfmStatsTabComponent', () => {
       ...SUMMARY,
       pipeline: { total: 0, in_scope: 0, not_synced: 0, in_prms: 0, out_of_scope: 0, stages: [] },
       sp_coverage: [],
-      monthly: [{ month: '2026-09', synced: 0 }, { month: '2026-10', synced: 0 }],
-      synced_this_year: 0,
       synced_by_type: []
     };
     const { el } = render(empty);
-    for (const card of ['pfm-sp-card', 'pfm-prms-status-card', 'pfm-sync-card', 'pfm-type-card']) {
+    for (const card of ['pfm-sp-card', 'pfm-prms-status-card', 'pfm-type-card']) {
       expect(el.querySelector(`[data-testid="${card}"] [data-testid="pfm-empty-state"]`)?.textContent?.trim()).toBe('Nothing yet');
     }
-    expect(el.querySelector('[data-testid="pfm-sync-bars"]')).toBeNull();
-    expect(el.querySelector('[data-testid="pfm-sp-legend"]')).toBeNull();
+    expect(el.querySelector('[data-testid="pfm-sp-open-SP06"]')).toBeNull();
   });
 });

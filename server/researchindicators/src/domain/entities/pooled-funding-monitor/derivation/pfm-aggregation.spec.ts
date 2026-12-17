@@ -376,6 +376,7 @@ describe('pfm-aggregation', () => {
           status: null,
           delegates: [],
           results: 0,
+          mapping: null,
         },
       ]);
       expect(s.journey.projects).toEqual({
@@ -388,6 +389,58 @@ describe('pfm-aggregation', () => {
         submitted: 2,
         approved: 9,
         completed_in_tip: 0,
+      });
+    });
+
+    it('lists a project declared "no results this year" but leaves it out of the journey', () => {
+      const mapping = (is_active: boolean) => ({
+        id: 9,
+        is_active,
+        justification: is_active ? null : 'Field season moved to 2027',
+        changed_at: '2026-12-01T10:00:00.000Z',
+        changed_by: 'Jane Doe',
+      });
+      const s = buildPfmSummary({
+        scope: PfmScopeEnum.MINE,
+        rows: [],
+        projectsTotal: 2,
+        monthlySyncs: [],
+        contributingProjects: [
+          {
+            code: 'P-ON',
+            name: null,
+            lead_pi: null,
+            status: null,
+            delegates: [],
+            mapping: mapping(true),
+          },
+          {
+            code: 'P-OFF',
+            name: null,
+            lead_pi: null,
+            status: null,
+            delegates: [],
+            mapping: mapping(false),
+          },
+        ],
+        syncedThisYear: 0,
+        isPiOfAny: true,
+        now: new Date('2026-12-08T12:00:00Z'),
+      });
+      expect(
+        s.portfolio_projects.map((p) => [p.code, p.mapping?.is_active]),
+      ).toEqual([
+        ['P-OFF', false],
+        ['P-ON', true],
+      ]);
+      expect(
+        s.portfolio_projects.find((p) => p.code === 'P-OFF')?.mapping
+          ?.justification,
+      ).toBe('Field season moved to 2027');
+      expect(s.journey.projects).toEqual({
+        total: 1,
+        with_results: 0,
+        without_results: 1,
       });
     });
   });

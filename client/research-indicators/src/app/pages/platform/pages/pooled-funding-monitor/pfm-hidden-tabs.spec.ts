@@ -6,10 +6,10 @@ import { ApiService } from '@services/api.service';
 import { RolesService } from '@shared/services/cache/roles.service';
 import PooledFundingMonitorComponent from './pooled-funding-monitor.component';
 import { PfmStoreService } from './services/pfm-store.service';
-import { PFM_HIDDEN_TABS, PFM_VISIBLE_TABS, PfmQueue, PfmSummary, pfmHiddenTabs } from './pfm.interfaces';
+import { PFM_HIDDEN_TABS, PFM_TABS, PFM_VISIBLE_TABS, PfmQueue, PfmSummary, pfmHiddenTabs } from './pfm.interfaces';
 import { savePfmReturnState } from './pfm-return-state';
 
-// In production only the Stats tab is shown: Portfolio coverage and Results queue are hidden.
+// In production both tabs are shown (owner 2026-12-07): Overview and Stats. The Results queue tab no longer exists.
 jest.mock('@envs/environment', () => ({ environment: { ...jest.requireActual('@envs/environment').environment, production: true } }));
 
 const ok = <T>(data: T) => ({ successfulRequest: true, data });
@@ -31,7 +31,7 @@ const queue: PfmQueue = {
   totals: { results: 0, projects: 0, monitored_total: 0 }
 };
 
-describe('CGIAR Portfolio Contribution Monitor with hidden tabs', () => {
+describe('CGIAR Portfolio Contribution Monitor in production', () => {
   let navigate: jest.Mock;
 
   async function create(params: Record<string, string> = {}) {
@@ -57,44 +57,80 @@ describe('CGIAR Portfolio Contribution Monitor with hidden tabs', () => {
 
   beforeEach(() => sessionStorage.clear());
 
-  it('hides nothing outside production, so testing shows every tab', () => {
+  it('hides nothing in any environment, production included', () => {
     expect(pfmHiddenTabs(false)).toEqual([]);
-    expect(pfmHiddenTabs(true)).toEqual(['coverage', 'queue']);
+    expect(pfmHiddenTabs(true)).toEqual([]);
   });
 
-  it('hides Portfolio coverage and Results queue in production, leaving only Stats', () => {
-    expect(PFM_HIDDEN_TABS).toEqual(['coverage', 'queue']);
-    expect(PFM_VISIBLE_TABS).toEqual(['stats']);
+  it('with production on, every tab is visible: Overview (slug coverage) and Stats', () => {
+    expect(PFM_HIDDEN_TABS).toEqual([]);
+    expect(PFM_TABS).toEqual(['coverage', 'stats']);
+    expect(PFM_VISIBLE_TABS).toEqual(['coverage', 'stats']);
   });
 
-  it('shows only the Stats tab, selected, and its panel', async () => {
+  it('shows the Overview and Stats tabs, opens on Overview and renders its panel', async () => {
     const { el, store } = await create();
 
-    const tabs = Array.from(el.querySelectorAll('[role="tab"]')).map(tab => tab.getAttribute('data-testid'));
-    expect(tabs).toEqual(['pfm-tab-stats']);
+    const tabs = Array.from(el.querySelectorAll('[aria-label="Monitor sections"] [role="tab"]'));
+    expect(tabs.map(tab => tab.getAttribute('data-testid'))).toEqual(['pfm-tab-coverage', 'pfm-tab-stats']);
+    expect(tabs.map(tab => tab.textContent?.trim())).toEqual(['Overview', 'Stats']);
+    expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(store.tab()).toBe('coverage');
+    expect(el.querySelector('[data-testid="pfm-panel-coverage"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pfm-overview-tab"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pfm-stats-tab"]')).toBeNull();
+  });
+
+  it('?tab=stats opens the Stats tab', async () => {
+    const { el, store } = await create({ tab: 'stats' });
+    expect(store.tab()).toBe('stats');
     expect(el.querySelector('[data-testid="pfm-tab-stats"]')?.getAttribute('aria-selected')).toBe('true');
-    expect(store.tab()).toBe('stats');
-    expect(el.querySelector('[data-testid="pfm-panel-stats"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="pfm-stats-tab"]')).not.toBeNull();
   });
 
-  it.each(['coverage', 'queue'])('ignores ?tab=%s and opens Stats', async tab => {
-    const { store } = await create({ tab });
-    expect(store.tab()).toBe('stats');
+  it('?tab=coverage opens the Overview', async () => {
+    const { store } = await create({ tab: 'coverage' });
+    expect(store.tab()).toBe('coverage');
   });
 
-  it('ignores a saved return state on a hidden tab', async () => {
-    savePfmReturnState({ scope: 'all', tab: 'queue', filters: { project: null, sp: null, type: null }, chip: null, openGroups: [], groupViews: {}, resultCode: null });
+  it('?tab=queue (the removed Results queue tab) falls back to the Overview', async () => {
+    const { el, store } = await create({ tab: 'queue' });
+    expect(store.tab()).toBe('coverage');
+    expect(el.querySelector('[data-testid="pfm-tab-queue"]')).toBeNull();
+    expect(el.querySelector('[data-testid="pfm-panel-coverage"]')).not.toBeNull();
+  });
+
+  it('ignores a saved return state on the removed queue tab', async () => {
+    savePfmReturnState({
+      scope: 'all',
+      tab: 'queue' as never,
+      filters: { project: null, sp: null, type: null },
+      chip: null,
+      openGroups: [],
+      groupViews: {},
+      resultCode: null
+    });
+    const { store } = await create();
+    expect(store.tab()).toBe('coverage');
+  });
+
+  it('a saved return state on the Stats tab is restored', async () => {
+    savePfmReturnState({
+      scope: 'all',
+      tab: 'stats',
+      filters: { project: null, sp: null, type: null },
+      chip: null,
+      openGroups: [],
+      groupViews: {},
+      resultCode: null
+    });
     const { store } = await create();
     expect(store.tab()).toBe('stats');
   });
 
-  it('a hidden tab cannot be selected, and a chart click does not open the Results queue', async () => {
+  it('a tab that does not exist cannot be selected', async () => {
     const { store } = await create();
-
-    store.setTab('queue');
-    store.openQueue({ chip: 'rejected' });
-
-    expect(store.tab()).toBe('stats');
-    expect(store.chip()).toBeNull();
+    store.setTab('queue' as never);
+    expect(store.tab()).toBe('coverage');
   });
 });

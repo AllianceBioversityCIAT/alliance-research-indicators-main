@@ -1,6 +1,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PfmScopeEnum } from './enum/pfm-scope.enum';
 import { PfmChipEnum } from './enum/pfm-chip.enum';
+import { PfmSyncedStatusEnum } from './enum/pfm-synced-status.enum';
 import { PooledFundingMonitorService } from './pooled-funding-monitor.service';
 import {
   PfmMonitoredRow,
@@ -310,6 +311,190 @@ describe('PooledFundingMonitorService', () => {
         chip: PfmChipEnum.SYNCED,
       });
       expect(out).toEqual([]);
+    });
+  });
+
+  describe('synced results', () => {
+    const sp2 = { code: 'SP02', name: 'Beta', color: null, category: null };
+    const sent = (o: Partial<PfmMonitoredRow>) =>
+      row({ is_synced_to_prms: true, ...o });
+    // 7 rows: 5 in PRMS (3 statuses, two SPs, two types, one out of scope but synced), 2 not sent.
+    const fixture = [
+      sent({
+        result_id: 1,
+        result_official_code: 1001,
+        prms_history_status: 'APPROVED',
+        updated_at: new Date('2026-10-05T00:00:00Z'),
+      }),
+      sent({
+        result_id: 2,
+        result_official_code: 1002,
+        prms_history_status: null,
+        indicator_id: 2,
+        indicator_name: 'Capacity Sharing',
+        updated_at: new Date('2026-10-07T00:00:00Z'),
+      }),
+      sent({
+        result_id: 3,
+        result_official_code: 1003,
+        prms_history_status: 'REJECTED',
+        primary_sp: sp2,
+        title: 'Rice Genetics',
+        project_code: 'P-B',
+        project_name: 'Beta Project',
+        updated_at: null,
+      }),
+      sent({
+        result_id: 4,
+        result_official_code: 1004,
+        prms_history_status: 'APPROVED',
+        platform_code: 'TIP',
+        indicator_id: 2,
+        indicator_name: 'Capacity Sharing',
+        updated_at: new Date('2026-10-05T00:00:00Z'),
+      }),
+      sent({
+        result_id: 5,
+        result_official_code: 1005,
+        prms_history_status: 'APPROVED',
+        has_contribution: false,
+        updated_at: new Date('2026-09-01T00:00:00Z'),
+      }),
+      row({ result_id: 6, result_official_code: 1006 }),
+      row({ result_id: 7, result_official_code: 1007, primary_sp: sp2 }),
+    ];
+    const load = (query = {}) => service.getSyncedResults(5, query);
+    const summary = () => service.getSummary(5);
+
+    beforeEach(() => {
+      repo.findMonitoredResults.mockResolvedValue(fixture);
+    });
+
+    it('no filter lists every result in PRMS: total = sum of the three stage values', async () => {
+      const { pipeline } = await summary();
+      const stage = (k: string) =>
+        pipeline.stages.find((s) => s.key === k)?.value ?? 0;
+      const sum =
+        stage('approved') + stage('pending_review') + stage('rejected');
+      const page = await load({ limit: 100 });
+      expect(page.total).toBe(sum);
+      expect(page.total).toBe(5);
+      expect(page.items.map((i) => i.official_code)).not.toContain(1006);
+    });
+
+    it.each([
+      [PfmSyncedStatusEnum.APPROVED, 'approved'],
+      [PfmSyncedStatusEnum.PENDING_REVIEW, 'pending_review'],
+      [PfmSyncedStatusEnum.REJECTED, 'rejected'],
+    ])('status=%s total equals pipeline stage %s', async (status, key) => {
+      const { pipeline } = await summary();
+      const expected = pipeline.stages.find((s) => s.key === key)?.value;
+      expect(expected).toBeGreaterThan(0);
+      const page = await load({ status });
+      expect(page.total).toBe(expected);
+    });
+
+    it('sp=X total equals sp_coverage synced (primary only, out of scope excluded)', async () => {
+      const { sp_coverage } = await summary();
+      for (const sp of sp_coverage) {
+        const page = await load({ sp: sp.code });
+        expect(page.total).toBe(sp.synced);
+      }
+      // SP01 has 4 synced rows, one of them out of scope: 3 counted.
+      expect((await load({ sp: 'SP01' })).total).toBe(3);
+      expect((await load({ sp: 'SP02' })).total).toBe(1);
+      expect((await load({ sp: 'SP99' })).total).toBe(0);
+    });
+
+    it('type=N total equals synced_by_type for N', async () => {
+      const { synced_by_type } = await summary();
+      for (const t of synced_by_type) {
+        expect((await load({ type: t.id })).total).toBe(t.synced);
+      }
+      expect((await load({ type: 1 })).total).toBe(3);
+      expect((await load({ type: 2 })).total).toBe(2);
+    });
+
+    it('combines filters with AND', async () => {
+      const page = await load({
+        sp: 'SP01',
+        type: 2,
+        status: PfmSyncedStatusEnum.APPROVED,
+      });
+      expect(page.items.map((i) => i.official_code)).toEqual([1004]);
+    });
+
+    it('searches code (with and without platform), title, project code and name, case-insensitively', async () => {
+      const codes = async (search: string) =>
+        (await load({ search })).items.map((i) => i.official_code);
+      expect(await codes('star-1003')).toEqual([1003]);
+      expect(await codes('STAR 1003')).toEqual([1003]);
+      expect(await codes('1003')).toEqual([1003]);
+      expect(await codes('rice gen')).toEqual([1003]);
+      expect(await codes('p-b')).toEqual([1003]);
+      expect(await codes('BETA PROJ')).toEqual([1003]);
+      expect(await codes('TIP-1004')).toEqual([1004]);
+      expect(await codes('  1003  ')).toEqual([1003]);
+      expect(await codes('nothing-here')).toEqual([]);
+    });
+
+    it('sorts by updated_at desc, nulls last, then official code desc', async () => {
+      const page = await load({ limit: 100 });
+      // 1002 (10-07), then 10-05 tie -> 1004 before 1001, then 1005 (09-01), then null 1003.
+      expect(page.items.map((i) => i.official_code)).toEqual([
+        1002, 1004, 1001, 1005, 1003,
+      ]);
+    });
+
+    it('paginates after filtering and echoes page and limit', async () => {
+      const p1 = await load({ page: 1, limit: 2 });
+      const p3 = await load({ page: 3, limit: 2 });
+      const p4 = await load({ page: 4, limit: 2 });
+      expect(p1).toMatchObject({ total: 5, page: 1, limit: 2 });
+      expect(p1.items).toHaveLength(2);
+      expect(p3.items.map((i) => i.official_code)).toEqual([1003]);
+      expect(p4.items).toEqual([]);
+      expect((await load()).limit).toBe(10);
+    });
+
+    it('maps a row to the contract shape', async () => {
+      const [first] = (await load({ search: '1004' })).items;
+      expect(first).toEqual({
+        result_code: 'TIP-1004',
+        platform_code: 'TIP',
+        is_external: true,
+        official_code: 1004,
+        report_year: 2026,
+        snapshot_years: [2025],
+        star_status_id: 6,
+        title: 'T',
+        indicator_id: 2,
+        type: 'Capacity Sharing',
+        project_code: 'P-A',
+        project_name: 'Project A',
+        primary_sp: { code: 'SP01', name: 'Alpha', color: '#111' },
+        prms_status: 'Approved',
+      });
+    });
+
+    it('mine scope hands the authenticated user to the repository', async () => {
+      await service.getSyncedResults(5, {});
+      expect(repo.findMonitoredResults).toHaveBeenCalledWith({
+        scope: PfmScopeEnum.MINE,
+        userId: 5,
+        reportYear: 2031,
+      });
+      await service.getSyncedResults(5, { scope: PfmScopeEnum.ALL });
+      expect(repo.findMonitoredResults).toHaveBeenLastCalledWith({
+        scope: PfmScopeEnum.ALL,
+        reportYear: 2031,
+      });
+    });
+
+    it('refuses a missing user id', async () => {
+      await expect(
+        service.getSyncedResults(undefined as unknown as number, {}),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });

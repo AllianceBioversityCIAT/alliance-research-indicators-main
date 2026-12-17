@@ -227,10 +227,17 @@ export class BilateralProjectMappingController {
     );
   }
 
+  // Also open to the PI / active delegate of the mapping's project (CGIAR Portfolio monitor,
+  // "no results this year"); the per-project rule is in service.assertCanChangeStatus.
   @Patch(':id/activate')
+  @Roles(
+    SecRolesEnum.CENTER_ADMIN,
+    SecRolesEnum.SYSTEM_ADMIN,
+    SecRolesEnum.CONTRIBUTOR,
+  )
   @ApiOperation({
     summary:
-      'Reactivate a current-year bilateral project mapping. A prior-year id is not found.',
+      'Reactivate a current-year bilateral project mapping. A prior-year id is not found. Admins, or the PI / an active delegate of the project.',
   })
   @ApiParam({ name: 'id', type: Number })
   @ApiBody({ type: BilateralProjectMappingNotesDto, required: false })
@@ -246,6 +253,12 @@ export class BilateralProjectMappingController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body?: BilateralProjectMappingNotesDto,
   ) {
+    await this.service.assertCanChangeStatus(
+      id,
+      request.user,
+      'activate',
+      body?.clarisa_project_id,
+    );
     return this.service
       .activate(
         id,
@@ -264,9 +277,14 @@ export class BilateralProjectMappingController {
   }
 
   @Patch(':id/deactivate')
+  @Roles(
+    SecRolesEnum.CENTER_ADMIN,
+    SecRolesEnum.SYSTEM_ADMIN,
+    SecRolesEnum.CONTRIBUTOR,
+  )
   @ApiOperation({
     summary:
-      'Soft-deactivate a bilateral project mapping. A justification is required.',
+      'Soft-deactivate a bilateral project mapping. A justification is required. Admins, or the PI / an active delegate of a project with no monitored result this year.',
   })
   @ApiParam({ name: 'id', type: Number })
   @ApiBody({ type: DeactivateBilateralProjectMappingDto, required: true })
@@ -282,6 +300,7 @@ export class BilateralProjectMappingController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: DeactivateBilateralProjectMappingDto,
   ) {
+    await this.service.assertCanChangeStatus(id, request.user, 'deactivate');
     return this.service
       .deactivate(id, request.user, body.justification, body.notes)
       .then((data) =>

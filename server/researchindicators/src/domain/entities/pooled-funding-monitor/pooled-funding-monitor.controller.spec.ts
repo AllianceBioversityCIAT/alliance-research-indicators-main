@@ -11,6 +11,7 @@ describe('PooledFundingMonitorController', () => {
   const service = {
     getSummary: jest.fn().mockResolvedValue({ s: 1 }),
     getQueue: jest.fn().mockResolvedValue({ q: 1 }),
+    getSyncedResults: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     getProjectResults: jest.fn().mockResolvedValue([{ r: 1 }]),
   } as unknown as jest.Mocked<PooledFundingMonitorService>;
   const controller = new PooledFundingMonitorController(service);
@@ -38,5 +39,13 @@ describe('PooledFundingMonitorController', () => {
     );
     expect(service.getProjectResults).toHaveBeenCalledWith(12, 'P-A', {});
     expect(res.data).toEqual([{ r: 1 }]);
+  });
+
+  it('synced results pass the authenticated id and the whole query', async () => {
+    const query = { scope: PfmScopeEnum.ALL, sp: 'SP01', page: 2 };
+    const res = await controller.getSyncedResults(req, query);
+    expect(service.getSyncedResults).toHaveBeenCalledWith(12, query);
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.data).toEqual({ items: [], total: 0 });
   });
 });

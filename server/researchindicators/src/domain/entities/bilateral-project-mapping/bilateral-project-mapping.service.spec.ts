@@ -1,5 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { HttpException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  NotFoundException,
+} from '@nestjs/common';
+import { SecRolesEnum } from '../../shared/enum/sec_role.enum';
 import { join } from 'path';
 import { DataSource, SelectQueryBuilder } from 'typeorm';
 import { BilateralProjectMappingService } from './bilateral-project-mapping.service';
@@ -109,6 +115,7 @@ describe('BilateralProjectMappingService', () => {
   });
 
   const mockDataSource = {
+    query: jest.fn(),
     transaction: jest
       .fn()
       .mockImplementation(async (fn) => fn({ getRepository: txGetRepository })),
@@ -163,6 +170,7 @@ describe('BilateralProjectMappingService', () => {
       projects: bilateralFeed,
       available: true,
     });
+    mockDataSource.query.mockReset();
     mockDataSource.transaction.mockReset();
     mockDataSource.transaction.mockImplementation(async (fn) =>
       fn({ getRepository: txGetRepository }),
@@ -1031,6 +1039,111 @@ describe('BilateralProjectMappingService', () => {
         service.update(5, { notes: 'x' }, fakeUser),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(repoSave).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('assertCanChangeStatus (PFM "no results this year")', () => {
+    const row = {
+      id: 5,
+      agresso_agreement_id: 'A1368',
+      is_active: true,
+      reporting_year: CURRENT_YEAR,
+    };
+    const pi = { sec_user_id: 7, roles: [SecRolesEnum.CONTRIBUTOR] };
+
+    it('lets an admin through without loading the row or querying', async () => {
+      for (const role of [
+        SecRolesEnum.SYSTEM_ADMIN,
+        SecRolesEnum.CENTER_ADMIN,
+      ]) {
+        await expect(
+          service.assertCanChangeStatus(
+            5,
+            { sec_user_id: 1, roles: [role] },
+            'deactivate',
+            12,
+          ),
+        ).resolves.toBeUndefined();
+      }
+      expect(repoFindOne).not.toHaveBeenCalled();
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('lets the PI / a delegate inactivate a project with no monitored result', async () => {
+      repoFindOne.mockResolvedValueOnce(row);
+      mockDataSource.query
+        .mockResolvedValueOnce([{ ok: 1 }])
+        .mockResolvedValueOnce([{ total: '0' }]);
+
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'deactivate'),
+      ).resolves.toBeUndefined();
+
+      const [manageSql, manageParams] = mockDataSource.query.mock.calls[0];
+      expect(manageSql).toContain('pi_delegates');
+      expect(manageParams).toEqual(['A1368', 7, 7]);
+      const [countSql, countParams] = mockDataSource.query.mock.calls[1];
+      expect(countSql).toContain('rc.is_primary = 1');
+      expect(countParams.slice(0, 2)).toEqual(['A1368', CURRENT_YEAR]);
+    });
+
+    it('refuses (403) someone who is not PI / delegate of the project', async () => {
+      repoFindOne.mockResolvedValueOnce(row);
+      mockDataSource.query.mockResolvedValueOnce([]);
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'deactivate'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      repoFindOne.mockResolvedValueOnce(row);
+      mockDataSource.query.mockResolvedValueOnce([]);
+      await expect(
+        service.assertCanChangeStatus(5, { sec_user_id: 7 }, 'activate'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('refuses (409) to inactivate a project that already has results', async () => {
+      repoFindOne.mockResolvedValueOnce(row);
+      mockDataSource.query
+        .mockResolvedValueOnce([{ ok: 1 }])
+        .mockResolvedValueOnce([{ total: 2 }]);
+
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'deactivate'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('does not count results to reactivate, or to re-justify an already inactive mapping', async () => {
+      repoFindOne.mockResolvedValueOnce(row);
+      mockDataSource.query.mockResolvedValueOnce([{ ok: 1 }]);
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'activate'),
+      ).resolves.toBeUndefined();
+
+      repoFindOne.mockResolvedValueOnce({ ...row, is_active: false });
+      mockDataSource.query.mockResolvedValueOnce([{ ok: 1 }]);
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'deactivate'),
+      ).resolves.toBeUndefined();
+
+      expect(mockDataSource.query).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses (403) a CLARISA project change from a non-admin', async () => {
+      repoFindOne.mockResolvedValueOnce(row);
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'activate', 99),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('a prior-year id is not found for a non-admin either', async () => {
+      repoFindOne.mockResolvedValueOnce({
+        ...row,
+        reporting_year: CURRENT_YEAR - 1,
+      });
+      await expect(
+        service.assertCanChangeStatus(5, pi, 'deactivate'),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

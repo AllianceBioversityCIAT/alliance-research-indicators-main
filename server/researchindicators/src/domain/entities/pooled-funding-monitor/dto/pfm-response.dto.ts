@@ -83,6 +83,14 @@ export class PfmProjectDelegateDto {
   is_active: boolean;
 }
 
+export class PfmProjectMappingDto {
+  @ApiProperty() id: number;
+  @ApiProperty() is_active: boolean;
+  @ApiProperty({ nullable: true }) justification: string | null;
+  @ApiProperty({ nullable: true }) changed_at: string | null;
+  @ApiProperty({ nullable: true }) changed_by: string | null;
+}
+
 export class PfmPortfolioProjectDto {
   @ApiProperty() code: string;
   @ApiProperty({ nullable: true }) name: string | null;
@@ -95,6 +103,13 @@ export class PfmPortfolioProjectDto {
   delegates: PfmProjectDelegateDto[];
   @ApiProperty({ description: 'Monitored results of the project.' })
   results: number;
+  @ApiProperty({
+    type: PfmProjectMappingDto,
+    nullable: true,
+    description:
+      'Current-year bilateral mapping. Inactive = declared "no results this year" (the project stays listed, out of the journey). Null when the project has no mapping.',
+  })
+  mapping: PfmProjectMappingDto | null;
 }
 
 export class PfmMonthlyDto {
@@ -361,4 +376,33 @@ export class PfmResultRowDto {
     description: 'updated_at as ISO-8601 UTC, for sorting; null when unknown.',
   })
   updated_at_iso: string | null;
+}
+
+export class PfmSyncedResultRowDto {
+  @ApiProperty({ example: 'STAR-1234' }) result_code: string;
+  @ApiProperty({ example: 'STAR' }) platform_code: string;
+  @ApiProperty({ description: 'Reported in TIP.' }) is_external: boolean;
+  @ApiProperty({ example: 1234 }) official_code: number;
+  @ApiProperty() report_year: number;
+  @ApiProperty({ type: [Number] }) snapshot_years: number[];
+  @ApiProperty() star_status_id: number;
+  @ApiProperty({ nullable: true, type: String }) title: string | null;
+  @ApiProperty() indicator_id: number;
+  @ApiProperty({ nullable: true, type: String, description: 'Indicator name.' })
+  type: string | null;
+  @ApiProperty() project_code: string;
+  @ApiProperty({ nullable: true, type: String }) project_name: string | null;
+  @ApiProperty({ type: PfmSpRefDto, nullable: true })
+  primary_sp: PfmSpRefDto | null;
+  @ApiProperty({ enum: ['Pending Review', 'Approved', 'Rejected'] })
+  prms_status: string;
+}
+
+export class PfmSyncedResultsResponseDto {
+  @ApiProperty({ type: [PfmSyncedResultRowDto] })
+  items: PfmSyncedResultRowDto[];
+  @ApiProperty({ description: 'Rows matching the filters, before paging.' })
+  total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
 }

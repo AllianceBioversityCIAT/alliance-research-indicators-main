@@ -3,6 +3,7 @@ import { SubmitResultContentComponent } from './submit-result-content.component'
 import { AllModalsService } from '@services/cache/all-modals.service';
 import { GetMetadataService } from '@shared/services/get-metadata.service';
 import { ApiService } from '@shared/services/api.service';
+import { BilateralService } from '@shared/services/bilateral.service';
 import { CacheService } from '@shared/services/cache/cache.service';
 import { SubmissionService } from '../../../../services/submission.service';
 import { ActionsService } from '@shared/services/actions.service';
@@ -23,6 +24,7 @@ describe('SubmitResultContentComponent', () => {
   let mockSubmissionService: Partial<SubmissionService>;
   let mockActionsService: Partial<ActionsService>;
   let mockRouter: Partial<Router>;
+  let mockBilateralService: { markPrmsAutoSyncTriggered: jest.Mock };
   let mockCurrentResultService: Partial<CurrentResultService>;
   let mockProjectResultsTableService: Partial<ProjectResultsTableService>;
   let mockResultsCenterService: Partial<ResultsCenterService>;
@@ -116,6 +118,8 @@ describe('SubmitResultContentComponent', () => {
       showToast: jest.fn()
     };
 
+    mockBilateralService = { markPrmsAutoSyncTriggered: jest.fn() };
+
     mockRouter = {
       url: '/test-url?param=value',
       navigate: jest.fn().mockResolvedValue(true)
@@ -146,7 +150,8 @@ describe('SubmitResultContentComponent', () => {
         { provide: Router, useValue: mockRouter },
         { provide: CurrentResultService, useValue: mockCurrentResultService },
         { provide: ProjectResultsTableService, useValue: mockProjectResultsTableService },
-        { provide: ResultsCenterService, useValue: mockResultsCenterService }
+        { provide: ResultsCenterService, useValue: mockResultsCenterService },
+        { provide: BilateralService, useValue: mockBilateralService }
       ]
     }).compileComponents();
 
@@ -691,6 +696,52 @@ describe('SubmitResultContentComponent', () => {
     const alertSpy = jest.spyOn(component.actions, 'showGlobalAlert').mockImplementation(() => undefined);
     (component as any).showReviewConfirmation(statusId);
     expect(alertSpy).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', summary }));
+  });
+
+  describe('prms-auto-sync T-07: approval confirmation copy', () => {
+    const approve = async (data?: unknown) => {
+      (mockApiService.PATCH_SubmitResult as jest.Mock).mockResolvedValue({ successfulRequest: true, ...(data === undefined ? {} : { data }) });
+      (mockApiService.GET_Versions as jest.Mock).mockResolvedValue({ data: { versions: [{ report_year_id: 2024 }] } });
+      (mockSubmissionService.statusSelected as any).set({ statusId: 6 });
+      await (component as any).handlePostSubmitForLegacyFlow();
+    };
+
+    it('flag true: the alert says the information was sent to CGIAR and the signal is set before navigating', async () => {
+      await approve({ prms_sync_triggered: true });
+
+      expect(mockActionsService.showGlobalAlert).toHaveBeenCalledWith({
+        severity: 'success',
+        hasNoButton: true,
+        summary: 'RESULT APPROVED',
+        detail: 'The result was approved successfully and its information was sent to CGIAR.'
+      });
+      expect(mockBilateralService.markPrmsAutoSyncTriggered).toHaveBeenCalledTimes(1);
+      expect(mockBilateralService.markPrmsAutoSyncTriggered.mock.invocationCallOrder[0]).toBeLessThan(
+        (mockRouter.navigate as jest.Mock).mock.invocationCallOrder[0]
+      );
+    });
+
+    it.each([
+      ['false', { prms_sync_triggered: false }],
+      ['absent', {}],
+      ['no data', undefined]
+    ])('flag %s: today\'s copy is kept and the signal is not set', async (_label, data) => {
+      await approve(data);
+
+      expect(mockActionsService.showGlobalAlert).toHaveBeenCalledWith({
+        severity: 'success',
+        hasNoButton: true,
+        summary: 'RESULT APPROVED',
+        detail: 'The result was approved successfully.'
+      });
+      expect(mockBilateralService.markPrmsAutoSyncTriggered).not.toHaveBeenCalled();
+    });
+
+    it('still navigates to the newest version through the shared helper', async () => {
+      await approve({ prms_sync_triggered: true });
+
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/test-url'], { queryParams: { version: 2024 }, replaceUrl: true });
+    });
   });
 
   it.each([
