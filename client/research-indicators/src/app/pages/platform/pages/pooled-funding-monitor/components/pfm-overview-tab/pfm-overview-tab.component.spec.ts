@@ -216,11 +216,11 @@ describe('PfmOverviewTabComponent', () => {
       expect(row('not_rejected')).toEqual(['Approved or pending QA', '10']);
     });
 
-    it('"With results" and "Approved or pending QA" are plain rows, every other legend row is a button', () => {
-      expect(q('pfm-overview-item-with')?.tagName).toBe('DIV');
-      expect(q('pfm-overview-item-not_rejected')?.tagName).toBe('DIV');
-      expect(q('pfm-overview-item-no_sp')?.tagName).toBe('DIV');
-      for (const key of ['without', 'sent', 'not_sent', 'rejected']) {
+    it('"With results", "Approved or pending QA" and every results-card row are plain rows; the others are buttons', () => {
+      for (const key of ['with', 'not_rejected', 'sent', 'no_sp', 'not_sent']) {
+        expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('DIV');
+      }
+      for (const key of ['without', 'rejected']) {
         expect(q(`pfm-overview-item-${key}`)?.tagName).toBe('BUTTON');
       }
     });
@@ -311,11 +311,6 @@ describe('PfmOverviewTabComponent', () => {
       expect(store.attentionTab()).toBe('nores');
     });
 
-    it('"Not yet finalized" opens the not-sent folder', () => {
-      q('pfm-overview-item-not_sent')!.click();
-      expect(store.attentionTab()).toBe('notsent');
-    });
-
     it('"Rejected in QA" opens the rejected folder, which loads its list', async () => {
       q('pfm-overview-item-rejected')!.click();
       await settle();
@@ -323,21 +318,11 @@ describe('PfmOverviewTabComponent', () => {
       expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: 'rejected' }));
     });
 
-    it('"Finalized and synced with PRMS" opens Stats with the sent list unfiltered', async () => {
-      const spy = jest.spyOn(store, 'openSentList');
-      q('pfm-overview-item-sent')!.click();
-      expect(spy).toHaveBeenCalledWith(null);
-      await settle();
-      expect(store.tab()).toBe('stats');
-      expect(store.sentOpen()).toBe(true);
-      expect(store.sentFilter()).toBeNull();
-      expect(api.GET_PfmSyncedResults).toHaveBeenCalledWith(expect.objectContaining({ status: null, page: 1 }));
-    });
-
-    it('"With results" and "Approved or pending QA" do nothing', () => {
+    it('"With results", "Approved or pending QA" and the results-card rows do nothing', () => {
+      const openSentList = jest.spyOn(store, 'openSentList');
       const before = { tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() };
-      q('pfm-overview-item-with')!.click();
-      q('pfm-overview-item-not_rejected')!.click();
+      for (const key of ['with', 'not_rejected', 'sent', 'no_sp', 'not_sent']) q(`pfm-overview-item-${key}`)!.click();
+      expect(openSentList).not.toHaveBeenCalled();
       expect({ tab: store.tab(), folder: store.attentionTab(), sent: store.sentOpen() }).toEqual(before);
     });
 
