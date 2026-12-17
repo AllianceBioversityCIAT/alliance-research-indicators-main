@@ -26,6 +26,7 @@ import { AllModalsService } from '@shared/services/cache/all-modals.service';
 import { CreateResultManagementService } from '@shared/components/all-modals/modals-content/create-result-modal/services/create-result-management.service';
 import { PfmAttentionTab, PfmGroup, PfmPortfolioProject, PfmSummary, PfmSyncedResultRow, isNoResultsDeclared } from '../../pfm.interfaces';
 import { PFM_HELP } from '../../pfm-help';
+import { statusColor } from '@shared/constants/pfm-status-colors';
 import { PFM_ATTENTION_PAGE_SIZES, PfmStoreService } from '../../services/pfm-store.service';
 
 /** One legend row of a summary card. `go` is where a click leads; none = not clickable. */
@@ -73,6 +74,8 @@ export const PFM_OV_COLOR = {
   withResults: 'var(--ac-pfm-ov-sent)',
   noResults: 'var(--ac-pfm-ov-nores)',
   notSent: 'var(--ac-pfm-ov-notsent)',
+  /** Not contributing to an SP/Accelerator: the No SP contribution status colour, the same as its table tag. */
+  noSp: statusColor({ mapping: 'No SP contribution' }),
   rejectedTab: 'var(--ac-pfm-ov-rejected)',
   rejectedCard: 'var(--ac-pfm-ov-rejected-deep)',
   /** The part of the PRMS results that was not rejected: the same navy as the other 'all good' slices, never grey. */
@@ -135,7 +138,12 @@ export class PfmOverviewTabComponent implements OnDestroy {
       without_results: this.projectsWithout().filter(p => !isNoResultsDeclared(p)).length
     };
     const sent = s.pipeline.in_prms;
-    const notSent = s.pipeline.not_synced;
+    // Owner 2026-12-17: every result of a mapped project, in three parts that add up to it.
+    // Finalized - not contributing = approved (or Completed in TIP) and answered "No" to the CGIAR
+    // contribution, so never sent to PRMS. Not yet finalized = the rest: draft, submitted but not
+    // approved, or approved with the contribution module still to fill in.
+    const noSp = s.journey?.answer.no_sp ?? 0;
+    const notFinalized = Math.max(0, s.pipeline.total - sent - noSp);
     // QA rejection rate: rejected over everything that reached CGIAR (PRMS), whatever its review status.
     const rejected = this.stage('rejected');
     const rate = sent ? (rejected / sent) * 100 : 0;
@@ -151,11 +159,12 @@ export class PfmOverviewTabComponent implements OnDestroy {
       },
       {
         key: 'results',
-        title: 'W3/BLTR results reported in STAR',
-        total: sent + notSent,
+        title: 'W3/BLTR projects mapped results reported in STAR',
+        total: sent + noSp + notFinalized,
         items: [
-          { key: 'sent', label: 'Submitted to CGIAR (PRMS)', value: sent, color: PFM_OV_COLOR.sent, go: { sent: 'all' } },
-          { key: 'not_sent', label: 'Not yet submitted', value: notSent, color: PFM_OV_COLOR.notSent, go: { attention: 'notsent' } }
+          { key: 'sent', label: 'Finalized and synced with PRMS', value: sent, color: PFM_OV_COLOR.sent, go: { sent: 'all' } },
+          { key: 'no_sp', label: 'Finalized - Not contributing to SP/A', value: noSp, color: PFM_OV_COLOR.noSp },
+          { key: 'not_sent', label: 'Not yet finalized', value: notFinalized, color: PFM_OV_COLOR.notSent, go: { attention: 'notsent' } }
         ]
       },
       {
