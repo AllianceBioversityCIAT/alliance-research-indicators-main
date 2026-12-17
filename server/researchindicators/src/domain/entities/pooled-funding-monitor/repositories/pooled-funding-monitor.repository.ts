@@ -194,7 +194,7 @@ const PRMS_REF_AS_TEXT_SQL = `(CAST(IF(r.platform_code = 'STAR', r.result_offici
  * between them fails with ER 1267 (illegal mix of collations). The explicit
  * COLLATE goes on the alignment side so the CLARISA lookup can still use its index.
  */
-const SP_CATALOG_JOIN_SQL = `LEFT JOIN clarisa_science_programs csp
+export const SP_CATALOG_JOIN_SQL = `LEFT JOIN clarisa_science_programs csp
             ON csp.official_code = (sp.sp_code COLLATE utf8mb4_unicode_520_ci)`;
 
 /**
@@ -213,7 +213,7 @@ const SAME_RESULT_YEAR_SQL = (
             AND ${alias}.is_active = 1`;
 
 /** Newest active alignment of the result-year, whichever row (live or version) holds it. */
-const ALIGNMENT_ID_SQL = `(
+export const ALIGNMENT_ID_SQL = `(
           SELECT MAX(a.id)
           FROM result_pool_funding_alignment a
           INNER JOIN results ra ON ra.result_id = a.result_id
@@ -272,7 +272,7 @@ const toConfigObject = (value: unknown): PfmStarStatusConfig | null => {
     : null;
 };
 
-interface SpJson {
+export interface SpJson {
   code: string;
   role: string | null;
   name: string | null;
