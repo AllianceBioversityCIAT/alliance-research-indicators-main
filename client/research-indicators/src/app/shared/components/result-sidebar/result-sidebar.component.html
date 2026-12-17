@@ -181,18 +181,18 @@
 
   @if (hasPoolFundingOption()) {
     <div class="flex flex-col mx-[25px] mt-2 mb-6">
-      @if (poolFundingFlags.prmsSyncButtonEnabled() && bilateralService.currentAlignment()?.version_locked !== true && bilateralService.currentAlignment()?.display_only !== true) {
+      @if (prmsSyncButtonVisible()) {
         <button
           type="button"
           class="font-medium cursor-pointer disabled:cursor-default disabled:bg-[#E8EBED] disabled:text-[#A2A9AF] text-sm text-white px-6 py-2.5 rounded-xl transition-all duration-300 flex items-center justify-center gap-2"
           [ngClass]="{
-            'bg-[#035BA9] hover:bg-[#024987]': canSyncPrms() && !prmsSyncInFlight() && !prmsAlreadySynced() && !prmsPushStatusLoading() && !prmsHeldByPrms(),
-            'bg-[#E8EBED] !text-[#8D9299]': !canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced() || prmsPushStatusLoading() || prmsHeldByPrms()
+            'bg-[#035BA9] hover:bg-[#024987]': canSyncPrms() && !prmsSyncInFlight() && !prmsAlreadySynced() && !prmsPushStatusLoading() && !prmsHeldByPrms() && !prmsSendingToPrms(),
+            'bg-[#E8EBED] !text-[#8D9299]': !canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced() || prmsPushStatusLoading() || prmsHeldByPrms() || prmsSendingToPrms()
           }"
           [pTooltip]="prmsSyncTooltip()"
           tooltipPosition="bottom"
-          [disabled]="!canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced() || prmsPushStatusLoading() || prmsHeldByPrms()"
-          [attr.aria-busy]="prmsSyncInFlight() ? 'true' : null"
+          [disabled]="!canSyncPrms() || prmsSyncInFlight() || prmsAlreadySynced() || prmsPushStatusLoading() || prmsHeldByPrms() || prmsSendingToPrms()"
+          [attr.aria-busy]="prmsSyncInFlight() || prmsSendingToPrms() ? 'true' : null"
           (click)="onPrmsSync()"
           data-testid="sidebar-prms-sync-button">
           PRMS SYNC
@@ -200,8 +200,28 @@
                stays and `pi-spin` is added on top, so the arrows the user just
                clicked are the thing that turns -- the icon never swaps out
                mid-request. `prefers-reduced-motion` is handled by primeicons. -->
-          <i class="pi pi-sync !text-[12px]" [class.pi-spin]="prmsSyncInFlight()" aria-hidden="true"></i>
+          <i class="pi pi-sync !text-[12px]" [class.pi-spin]="prmsSyncInFlight() || prmsSendingToPrms()" aria-hidden="true"></i>
         </button>
+      }
+      @if (prmsSendingToPrms()) {
+        <div
+          class="mt-2 flex items-center justify-center gap-2 text-[13px] atc-grey-600"
+          data-testid="prms-sync-sending"
+          role="status"
+          aria-live="polite">
+          <i class="pi pi-spinner pi-spin" aria-hidden="true"></i>
+          <span>Sending to PRMS…</span>
+        </div>
+      }
+      @if (prmsFailureNotice(); as failureNotice) {
+        <div
+          class="mt-2 flex items-start gap-2 text-[13px] text-[var(--ac-pfm-danger-fg)]"
+          data-testid="prms-sync-failed-notice"
+          role="status"
+          aria-live="polite">
+          <i class="pi pi-exclamation-triangle mt-[3px]" aria-hidden="true"></i>
+          <span>{{ failureNotice }}</span>
+        </div>
       }
       @if (prmsHistoryPhase() === 'loading') {
         <div

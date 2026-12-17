@@ -1042,10 +1042,11 @@ export default class PoolFundingAlignmentComponent {
           sp_count: (result.data.selected_science_programs ?? []).length,
           toc_alignment_count: (body.toc_alignments ?? []).length
         });
+        if (result.data.prms_sync_triggered === true) this.bilateralService.markPrmsAutoSyncTriggered();
         this.actions.showToast({
           severity: 'success',
           summary: 'Pool Funding Alignment',
-          detail: 'Saved'
+          detail: result.data.prms_sync_triggered === true ? 'Your changes were saved and the information was sent to CGIAR.' : 'Saved'
         });
       }
       return;

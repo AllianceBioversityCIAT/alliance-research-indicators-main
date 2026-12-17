@@ -74,6 +74,10 @@ export class BilateralService {
   readonly loadingContract = signal(false);
   readonly savingTag = signal(false);
 
+  // prms-auto-sync T-07: epoch ms of the last action that returned
+  // `prms_sync_triggered: true`. Lives on the root service so it survives a
+  // sidebar re-render; T-08 reads it to refresh the PRMS status.
+  readonly prmsAutoSyncTriggered = signal<number | null>(null);
   readonly currentAlignment = signal<AlignmentResponse | null>(null);
   readonly loadingAlignment = signal(false);
   readonly savingAlignment = signal(false);
@@ -269,6 +273,10 @@ export class BilateralService {
         this.loadingSciencePrograms.set(false);
       }
     }
+  }
+
+  markPrmsAutoSyncTriggered(): void {
+    this.prmsAutoSyncTriggered.set(Date.now());
   }
 
   async patchAlignment(resultCode: string, body: UpdatePoolFundingAlignmentDto): Promise<PatchAlignmentResult> {

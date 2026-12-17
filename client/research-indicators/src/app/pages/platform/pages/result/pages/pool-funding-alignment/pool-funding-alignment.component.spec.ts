@@ -83,6 +83,7 @@ describe('PoolFundingAlignmentComponent', () => {
   let getScienceProgramsMock: jest.Mock;
   let getTocCatalogMock: jest.Mock;
   let patchAlignmentMock: jest.Mock;
+  let markPrmsAutoSyncTriggeredMock: jest.Mock;
   let routerNavigate: jest.Mock;
   let showToastMock: jest.Mock;
   let showGlobalAlertMock: jest.Mock;
@@ -124,6 +125,7 @@ describe('PoolFundingAlignmentComponent', () => {
     getScienceProgramsMock = jest.fn().mockResolvedValue([]);
     getTocCatalogMock = jest.fn().mockResolvedValue(null);
     patchAlignmentMock = jest.fn();
+    markPrmsAutoSyncTriggeredMock = jest.fn();
     routerNavigate = jest.fn().mockResolvedValue(true);
     showToastMock = jest.fn();
     showGlobalAlertMock = jest.fn();
@@ -148,6 +150,7 @@ describe('PoolFundingAlignmentComponent', () => {
       getSciencePrograms: getScienceProgramsMock,
       getTocCatalog: getTocCatalogMock,
       patchAlignment: patchAlignmentMock,
+      markPrmsAutoSyncTriggered: markPrmsAutoSyncTriggeredMock,
       catalogForSp,
       draftsFromSaved,
       writeDtoFromDrafts
@@ -1680,6 +1683,35 @@ describe('PoolFundingAlignmentComponent', () => {
       patchAlignmentMock.mockResolvedValue({ ok: true, data: { ...baseAlignment, has_contribution: false } } as PatchAlignmentResult);
       await component.onSave();
       expect(patchAlignmentMock).toHaveBeenCalledWith('RES-001', { has_contribution: false });
+    });
+
+    describe('prms-auto-sync T-07: save toast', () => {
+      const saveWith = async (extra: Record<string, unknown>) => {
+        currentAlignment.set({ ...baseAlignment, has_contribution: true, selected_science_programs: [{ code: 'SP01', name: 'A', role: 'PRIMARY' }] });
+        component.seedFromServer(currentAlignment()!);
+        component.onContributionChange(false);
+        patchAlignmentMock.mockResolvedValue({ ok: true, data: { ...baseAlignment, has_contribution: false, ...extra } } as PatchAlignmentResult);
+        await component.onSave();
+      };
+
+      it('flag true: the toast says the information was sent to CGIAR and the signal is set', async () => {
+        await saveWith({ prms_sync_triggered: true });
+        expect(showToastMock).toHaveBeenCalledWith({
+          severity: 'success',
+          summary: 'Pool Funding Alignment',
+          detail: 'Your changes were saved and the information was sent to CGIAR.'
+        });
+        expect(markPrmsAutoSyncTriggeredMock).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['false', { prms_sync_triggered: false }],
+        ['absent', {}]
+      ])('flag %s: keeps the Saved toast and does not set the signal', async (_label, extra) => {
+        await saveWith(extra);
+        expect(showToastMock).toHaveBeenCalledWith({ severity: 'success', summary: 'Pool Funding Alignment', detail: 'Saved' });
+        expect(markPrmsAutoSyncTriggeredMock).not.toHaveBeenCalled();
+      });
     });
 
     it('does not send justification on PATCH (RR-G)', async () => {
