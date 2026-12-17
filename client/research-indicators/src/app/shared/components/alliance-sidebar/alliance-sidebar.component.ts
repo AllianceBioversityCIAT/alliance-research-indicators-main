@@ -80,29 +80,6 @@ export class AllianceSidebarComponent implements OnInit, AfterViewInit, OnDestro
     return options;
   }
 
-  /**
-   * @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019 AC.1, D-RPT-9.
-   * A top-level group for EVERY signed-in user: it is deliberately not behind `canAccessOdsAdmin()` or any
-   * other role check (design §2.2, P-14). The link equals the route path in app.routes.ts (KZ-017).
-   */
-  institutionalIndicatorGroups(): AdministrationNavGroup[] {
-    return [
-      {
-        id: 'institutional-indicators',
-        label: 'Institutional Indicators',
-        icon: 'pi-chart-line',
-        children: [
-          {
-            label: 'Report KPIs',
-            link: '/institutional-indicators/report-kpis',
-            icon: 'pi-file-edit',
-            iconSize: '13px'
-          }
-        ]
-      }
-    ];
-  }
-
   administrationGroups(): AdministrationNavGroup[] {
     const groups: AdministrationNavGroup[] = [];
     if (this.rolesService.canAccessCenterAdmin()) {

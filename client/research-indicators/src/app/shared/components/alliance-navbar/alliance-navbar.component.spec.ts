@@ -9,7 +9,8 @@ import { ActionsService } from '@services/actions.service';
 import { AllModalsService } from '@services/cache/all-modals.service';
 import { DropdownsCacheService } from '../../services/cache/dropdowns-cache.service';
 import { ServiceLocatorService } from '@shared/services/service-locator.service';
-import { NavigationEnd, Router } from '@angular/router';
+import { IsActiveMatchOptions, NavigationEnd, Router, Routes } from '@angular/router';
+import { routes } from '../../../app.routes';
 import { Subject } from 'rxjs';
 // @akili-spec changes/profile-simulation
 import { ImpersonationService } from '@services/impersonation.service';
@@ -307,8 +308,45 @@ describe('AllianceNavbarComponent', () => {
       { label: 'Home', path: '/home', underConstruction: false },
       { label: 'Projects', path: '/projects', underConstruction: false },
       { label: 'Results Center', path: '/results-center', underConstruction: false, disabled: false },
-      { label: 'Results Dashboard', path: '/dashboard', underConstruction: false }
+      { label: 'Results Dashboard', path: '/dashboard', underConstruction: false },
+      { label: 'Institutional Indicators', path: '/institutional-indicators/report-kpis', underConstruction: false }
     ]);
+  });
+
+  // @akili-spec institutional-performance/kpi-reporting T-13a — R-RPT-019
+  describe('Institutional Indicators option', () => {
+    const REPORT_PATH = '/institutional-indicators/report-kpis';
+
+    it('is offered to a plain user, with no role-based hiding', () => {
+      const option = component.options.find(o => o.label === 'Institutional Indicators');
+      expect(option).toBeDefined();
+      expect(option?.hide).toBeFalsy();
+      expect(option?.disabled).toBeFalsy();
+    });
+
+    it('links to the route path declared in app.routes.ts', () => {
+      const paths: string[] = [];
+      const walk = (rs: Routes, prefix: string) =>
+        rs.forEach(r => {
+          const full = [prefix, r.path].filter(Boolean).join('/');
+          paths.push('/' + full);
+          if (r.children) walk(r.children, full);
+        });
+      walk(routes, '');
+      expect(component.options.find(o => o.label === 'Institutional Indicators')?.path).toBe(REPORT_PATH);
+      expect(paths).toContain(REPORT_PATH);
+    });
+
+    it('is active on a KPI page URL (prefix match) while Results Dashboard is not', async () => {
+      const r = TestBed.inject(Router);
+      const stub = class {};
+      r.resetConfig([{ path: '**', component: stub as never }]);
+      await r.navigateByUrl(REPORT_PATH + '/2026/12');
+      const kpi = component.matchOptionsFor(REPORT_PATH) as IsActiveMatchOptions;
+      const dash = component.matchOptionsFor('/dashboard') as IsActiveMatchOptions;
+      expect(r.isActive(r.parseUrl(REPORT_PATH), kpi)).toBe(true);
+      expect(r.isActive(r.parseUrl('/dashboard'), dash)).toBe(false);
+    });
   });
 
   it('should keep a menu option active when only the query string changes (Results Center filters)', () => {

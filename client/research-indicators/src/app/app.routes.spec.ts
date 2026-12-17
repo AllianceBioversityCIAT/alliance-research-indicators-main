@@ -341,20 +341,30 @@ describe('app.routes — Report KPIs routes (every signed-in user)', () => {
     return router.url;
   };
 
-  it.each(['institutional-indicators/report-kpis', 'institutional-indicators/report-kpis/:year/:kpiYearId'])(
-    'declares %s lazily with no guard of any kind',
-    path => {
-      const route = findRouteByPath(routes, path);
-      expect(route).toBeTruthy();
-      expect(route?.loadComponent).toEqual(expect.any(Function));
-      expect(route?.canMatch).toBeUndefined();
-      expect(route?.canActivate).toBeUndefined();
-      expect(route?.canActivateChild).toBeUndefined();
-    }
-  );
+  // T-13a: both pages are children of the Institutional Indicators shell (tab bar). The shell must be guard-free too,
+  // or a guard on it would silently gate both pages.
+  const shell = () => findRouteByPath(routes, 'institutional-indicators');
+  const child = (path: string) => (shell()?.children ?? []).find(r => r.path === path);
+  const noGuards = (route: Route | undefined) => {
+    expect(route?.canMatch).toBeUndefined();
+    expect(route?.canActivate).toBeUndefined();
+    expect(route?.canActivateChild).toBeUndefined();
+  };
 
-  it('keeps the sidebar link equal to the declared route path', () => {
-    expect(SIDEBAR_LINK).toBe(`/${findRouteByPath(routes, 'institutional-indicators/report-kpis')?.path}`);
+  it('declares the Institutional Indicators shell lazily with no guard of any kind', () => {
+    expect(shell()?.loadComponent).toEqual(expect.any(Function));
+    noGuards(shell());
+  });
+
+  it.each(['report-kpis', 'report-kpis/:year/:kpiYearId'])('declares the shell child %s lazily with no guard of any kind', path => {
+    const route = child(path);
+    expect(route).toBeTruthy();
+    expect(route?.loadComponent).toEqual(expect.any(Function));
+    noGuards(route);
+  });
+
+  it('keeps the navbar link equal to the declared route path (shell + child)', () => {
+    expect(SIDEBAR_LINK).toBe(`/${shell()?.path}/${child('report-kpis')?.path}`);
   });
 
   it('admits a user with no admin role to the sidebar link and to the KPI page url', async () => {

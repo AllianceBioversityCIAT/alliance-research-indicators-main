@@ -1,4 +1,6 @@
 // @akili-spec institutional-performance/kpi-reporting T-14 — tokens only (design §8.2). jsdom cannot judge colour or focus (KZ-017).
+// Layout and colours follow the mockup (Report KPIs.dc.html, "Reporting year" strip): the selected year is a filled
+// navy pill, the others a light grey outlined pill; segments size to their content.
 :host {
   display: block;
 }
@@ -7,10 +9,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .year-strip__label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ac-primary-blue-400);
+}
+
+.year-strip__note {
   font-size: 14px;
   color: var(--ac-grey-800);
 }
@@ -19,36 +28,34 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .year-strip__tag {
-  padding: 1px 8px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ac-grey-800);
   background: var(--ac-grey-200);
 }
 
-
-// Year selector — every segment has the same size, shape and tag pill; only the surface/weight differs by state.
-// Selected is not colour-only: white surface + border + bold year (NFR-RPT-004).
+// Selected is not colour-only: filled surface + white text + the tag text (NFR-RPT-004).
 .year-strip ::ng-deep .p-selectbutton {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .year-strip ::ng-deep .p-selectbutton .p-togglebutton {
-  flex: 0 0 11.5rem; // wide enough for "2027 Not open yet"
-  justify-content: center;
-  height: auto;
-  padding: 6px 12px;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 6px 0 12px;
   border: 1px solid var(--ac-grey-300);
   border-radius: 6px;
   background: var(--ac-grey-100);
   color: var(--ac-grey-800);
-  font-size: 14px;
-  font-weight: 400;
   cursor: pointer;
   box-shadow: none;
 
@@ -59,26 +66,34 @@
     box-shadow: none;
     border-radius: 6px;
     padding: 0;
-  }
-
-  .p-togglebutton-content {
-    justify-content: center;
-    width: 100%;
+    color: inherit;
   }
 
   &:focus-visible {
     outline: 2px solid var(--ac-pfm-info-fg);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 
   &.p-togglebutton-checked {
-    background: var(--ac-pfm-surface);
-    font-weight: 700;
+    border-color: var(--ac-primary-blue-400);
+    background: var(--ac-primary-blue-400);
+    color: var(--ac-white-1);
   }
 
+  // The tag melts into a disabled segment, as in the mockup ("2027  Opens Jan 1, 2027").
   &.p-disabled,
   &[aria-disabled='true'] {
-    color: var(--ac-grey-600);
     cursor: not-allowed;
+    opacity: 1;
+
+    .year-strip__tag {
+      background: transparent;
+      padding-left: 4px;
+    }
+  }
+
+  .year-strip__tag--open {
+    color: var(--ac-green-600);
+    background: var(--ac-green-100);
   }
 }

@@ -163,7 +163,8 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 - The **reporting-year strip** shows:
   - the reporting year, tagged *Open* when the switch is on, *Closed* when it is off;
   - earlier years that have published KPI-years, read-only, tagged *Closed*;
-  - the next year, disabled, tagged *Not open yet*.
+  - the next year, disabled, tagged *Opens Jan 1, <year>* (mockup wording, owner 2026-12-17);
+  - the note *Closed years are read-only.* after the strip.
 - Writes are accepted only for KPI-years of the reporting year; any other year → `409`, for every user, ODS editors included. This matches KPI setup, where earlier years are read-only.
 - A Draft KPI-year never appears in *Report KPIs*, and its reports cannot be written (`409`).
 
@@ -463,11 +464,11 @@ A new page, **Institutional Indicators › Report KPIs**, lets each contributing
 ### R-RPT-019 — Navigation and access to the page (D-8, D-9)
 
 **Details**
-- A new top-level sidebar item **Institutional Indicators** with **Report KPIs**, visible to every signed-in user. Child 6 adds *Dashboard* later.
+- A new top navbar item **Institutional Indicators**, after *Results Dashboard*, opening **Report KPIs**, visible to every signed-in user; it is not in the sidebar (mockup `1797349256-bef7` header; owner 2026-12-16). Child 6 adds *Dashboard* later.
 - A badge at the top right of the page shows the user's editable units, or *Viewer* when there are none (src S1).
 
 **Acceptance criteria**
-- [ ] AC.1 — The item and route are available to every signed-in user; KPI setup and the ODS Admin group are unchanged.
+- [ ] AC.1 — The navbar item and route are available to every signed-in user, and the item stays active on the KPI page; the sidebar has no *Institutional Indicators* group; KPI setup and the ODS Admin group are unchanged.
 
 ### F. Shared contributions [I2]
 

@@ -7,7 +7,9 @@
     <alliance-sidebar></alliance-sidebar>
   </div>
   <div id="content" class="content">
+    @if (!hideSectionHeader()) {
     <app-section-header></app-section-header>
+    }
     <!-- @akili-spec changes/profile-simulation — D-imp-14 (corrected 2026-08-28): the hardcoded pt-[88px]/[109px]
          offset is replaced by the MEASURED navbar height PLUS the fixed section-header height. The section-header
          floats `position: fixed` above this content, so the offset must clear navbar + banner + header — using
@@ -17,7 +19,7 @@
          re-hardcoded, or a taller banner/header variant clips again. -->
     <div [ngStyle]="{
         paddingLeft: hss ? (cache.isSidebarCollapsed() ? '64px' : '250px') : cache.isSidebarCollapsed() ? '64px' : '250px'
-      }" [style.paddingTop.px]="cache.navbarHeight() + cache.headerHeight()">
+      }" [style.paddingTop.px]="cache.navbarHeight() + (hideSectionHeader() ? 0 : cache.headerHeight())">
       <router-outlet></router-outlet>
     </div>
   </div>

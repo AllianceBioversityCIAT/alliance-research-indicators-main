@@ -198,4 +198,51 @@ describe('PlatformComponent', () => {
       tick();
     }).not.toThrow();
   }));
+
+  // @akili-spec institutional-performance/kpi-reporting T-13a — the section header is hidden only where a route opts in.
+  describe('hideSectionHeader (route data opt-in)', () => {
+    const branch = (...datas: Record<string, unknown>[]) =>
+      datas.reduceRight<any>((child, data) => ({ data, firstChild: child }), null);
+    const navigateTo = (root: unknown) => {
+      (mockServices.routerMock as any).routerState = { snapshot: { root } };
+      routerEventsSubject.next(new NavigationEnd(1, '/x', '/x'));
+      tick();
+      fixture.detectChanges();
+    };
+    const header = () => fixture.nativeElement.querySelector('app-section-header');
+
+    afterEach(() => delete (mockServices.routerMock as any).routerState);
+
+    it('is true when a parent route sets the flag, so its children inherit it', () => {
+      expect(PlatformComponent.routeHidesSectionHeader(branch({}, { hideSectionHeader: true }, { title: 'Report KPIs' }))).toBe(true);
+    });
+
+    it('is false for a branch without the flag, and for a missing root', () => {
+      expect(PlatformComponent.routeHidesSectionHeader(branch({}, { title: 'Results Center' }))).toBe(false);
+      expect(PlatformComponent.routeHidesSectionHeader(undefined)).toBe(false);
+    });
+
+    it('hides the header on first render when the app loads directly on an opted-in route (reload / deep link)', fakeAsync(() => {
+      (mockServices.routerMock as any).routerState = { snapshot: { root: branch({}, { hideSectionHeader: true }) } };
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+      expect(component.hideSectionHeader()).toBe(true);
+      expect(header()).toBeNull();
+    }));
+
+    it('removes the section header on an opted-in route and brings it back elsewhere', fakeAsync(() => {
+      fixture.detectChanges();
+      tick();
+      expect(header()).not.toBeNull();
+
+      navigateTo(branch({}, { hideSectionHeader: true }, { title: 'Report KPIs' }));
+      expect(component.hideSectionHeader()).toBe(true);
+      expect(header()).toBeNull();
+
+      navigateTo(branch({}, { title: 'Results Center' }));
+      expect(component.hideSectionHeader()).toBe(false);
+      expect(header()).not.toBeNull();
+    }));
+  });
 });

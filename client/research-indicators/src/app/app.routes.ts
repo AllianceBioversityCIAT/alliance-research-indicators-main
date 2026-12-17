@@ -404,24 +404,34 @@ export const routes: Routes = [
       },
       // @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019 AC.1, D-RPT-9: open to every
       // signed-in user, so NO role guard (the platform shell's auth still applies). Each path must equal the
-      // sidebar link in alliance-sidebar.component.ts exactly (KZ-017).
+      // navbar option in alliance-navbar.component.ts exactly (KZ-017; moved from the sidebar by T-13a).
+      // T-13a: both pages render inside the Institutional Indicators shell (tab bar); a new tab is a new child.
       {
-        path: 'institutional-indicators/report-kpis',
+        path: 'institutional-indicators',
         loadComponent: () =>
-          import('@platform/pages/institutional-indicators/report-kpis/report-kpis.component').then(m => m.default),
-        data: {
-          title: 'Report KPIs',
-          isLoggedIn: true
-        }
-      },
-      {
-        path: 'institutional-indicators/report-kpis/:year/:kpiYearId',
-        loadComponent: () =>
-          import('@platform/pages/institutional-indicators/report-kpis/kpi-report-page/kpi-report-page.component').then(m => m.default),
-        data: {
-          title: 'KPI report',
-          isLoggedIn: true
-        }
+          import('@platform/pages/institutional-indicators/institutional-indicators-shell.component').then(m => m.default),
+        // The tab bar replaces the platform section header here, as in the mockup.
+        data: { hideSectionHeader: true },
+        children: [
+          {
+            path: 'report-kpis',
+            loadComponent: () =>
+              import('@platform/pages/institutional-indicators/report-kpis/report-kpis.component').then(m => m.default),
+            data: {
+              title: 'Report KPIs',
+              isLoggedIn: true
+            }
+          },
+          {
+            path: 'report-kpis/:year/:kpiYearId',
+            loadComponent: () =>
+              import('@platform/pages/institutional-indicators/report-kpis/kpi-report-page/kpi-report-page.component').then(m => m.default),
+            data: {
+              title: 'KPI report',
+              isLoggedIn: true
+            }
+          }
+        ]
       },
       {
         path: 'administration/configuration/prompt-manager',

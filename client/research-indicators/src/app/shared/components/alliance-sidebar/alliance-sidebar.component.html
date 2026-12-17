@@ -70,8 +70,8 @@
   }
   }
 
-  <!-- @akili-spec institutional-performance/kpi-reporting T-13 — one group, drawn by the Institutional Indicators
-       block (every signed-in user) and by the Administration block (role-gated): same markup, one definition. -->
+  <!-- @akili-spec institutional-performance/kpi-reporting T-13 — one group, drawn by the Administration block
+       (expanded and collapsed): same markup, one definition. -->
   <ng-template #navGroupExpanded let-group>
   <div class="flex w-full min-w-0 flex-col gap-1">
     <button type="button"
@@ -185,26 +185,6 @@
     }
   </div>
   </ng-template>
-
-  <!-- @akili-spec institutional-performance/kpi-reporting T-13 — R-RPT-019: visible to every signed-in user,
-       deliberately OUTSIDE the role gate of the Administration block below (D-RPT-9). -->
-  @if (!cache.isSidebarCollapsed()) {
-  <hr class="divider" />
-  <div class="sidebar-title text-[#8D9299] !text-[10.5px] uppercase font-[300] tracking-[4.5px] !font-[space_grotesk]">
-    INSTITUTIONAL INDICATORS</div>
-  <div class="indicators-block flex w-full min-w-0 flex-col gap-1 py-[15px]">
-    @for (group of this.institutionalIndicatorGroups(); track group.id) {
-    <ng-container *ngTemplateOutlet="navGroupExpanded; context: { $implicit: group }"></ng-container>
-    }
-  </div>
-  } @else {
-  <hr class="divider divider--collapsed-tight" />
-  <div class="indicators-block indicators-block--collapsed flex w-full min-w-0 flex-col">
-    @for (group of this.institutionalIndicatorGroups(); track group.id) {
-    <ng-container *ngTemplateOutlet="navGroupCollapsed; context: { $implicit: group }"></ng-container>
-    }
-  </div>
-  }
 
   @if (rolesService.canAccessCenterAdmin() || rolesService.canAccessAppConfiguration() || rolesService.canAccessOdsAdmin()) {
   @if (!cache.isSidebarCollapsed()) {
